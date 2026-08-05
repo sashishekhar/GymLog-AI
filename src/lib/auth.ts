@@ -1,0 +1,111 @@
+import { auth, clerkClient } from "@clerk/nextjs/server";
+import { db } from "@/lib/db";
+
+/**
+ * Gets the currently authenticated user from the local database.
+ *
+ * - Fast path: looks up existing user by Clerk externalId
+ * - First sign-in: creates a local User record synced from Clerk profile data
+ * - Seed migration: transfers data from the demo seed user to the new user
+ *
+ * Throws if unauthenticated — middleware handles redirect for pages,
+ * API routes catch the error and return 401.
+ */
+export async function getCurrentUser() {
+  const { userId: clerkUserId } = await auth();
+
+  if (!clerkUserId) {
+    throw new Error("Unauthenticated");
+  }
+
+  // Fast path — existing user
+  let user = await db.user.findUnique({
+    where: { externalId: clerkUserId },
+  });
+
+  if (user) {
+    return user;
+  }
+
+  // First-time sign-in — sync from Clerk and create local user
+  const client = await clerkClient();
+  const clerkUser = await client.users.getUser(clerkUserId);
+
+  user = await db.user.create({
+    data: {
+      externalId: clerkUserId,
+      email:
+        clerkUser.emailAddresses[0]?.emailAddress ??
+        `${clerkUserId}@placeholder.gymlog.ai`,
+      name:
+        `${clerkUser.firstName ?? ""} ${clerkUser.lastName ?? ""}`.trim() ||
+        clerkUser.username ||
+        "User",
+      imageUrl: clerkUser.imageUrl,
+    },
+  });
+
+  // Seed data migration — transfer data from development_user_id to this user
+  await migrateSeedData(user.id);
+
+  return user;
+}
+
+/**
+ * Transfers data from the development seed user to the new Clerk-authenticated user.
+ * Runs once on first sign-in. Safe to call multiple times (no-op if no seed user).
+ *
+ * Looks for seed users by either the hardcoded development_user_id
+ * or by the demo@gymlog.ai email (in case the seed was created by the
+ * old ensureDevelopmentUser() which used a CUID).
+ */
+async function migrateSeedData(toUserId: string) {
+  const demoUser =
+    (await db.user.findUnique({ where: { id: "development_user_id" } })) ??
+    (await db.user.findFirst({ where: { email: "demo@gymlog.ai", externalId: null } }));
+
+  if (!demoUser || demoUser.id === toUserId) return;
+
+  const hasData = await checkUserHasData(demoUser.id);
+  if (!hasData) return;
+
+  await db.$transaction(async (tx) => {
+    await tx.exercise.updateMany({
+      where: { userId: demoUser.id },
+      data: { userId: toUserId },
+    });
+    await tx.food.updateMany({
+      where: { userId: demoUser.id },
+      data: { userId: toUserId },
+    });
+    await tx.meal.updateMany({
+      where: { userId: demoUser.id },
+      data: { userId: toUserId },
+    });
+    await tx.bodyMeasurement.updateMany({
+      where: { userId: demoUser.id },
+      data: { userId: toUserId },
+    });
+    await tx.weightLog.updateMany({
+      where: { userId: demoUser.id },
+      data: { userId: toUserId },
+    });
+    await tx.workoutSession.updateMany({
+      where: { userId: demoUser.id },
+      data: { userId: toUserId },
+    });
+    await tx.workoutTemplate.updateMany({
+      where: { userId: demoUser.id },
+      data: { userId: toUserId },
+    });
+    await tx.user.delete({ where: { id: demoUser.id } });
+  });
+}
+
+async function checkUserHasData(userId: string): Promise<boolean> {
+  const [exerciseCount, sessionCount] = await Promise.all([
+    db.exercise.count({ where: { userId } }),
+    db.workoutSession.count({ where: { userId } }),
+  ]);
+  return exerciseCount > 0 || sessionCount > 0;
+}

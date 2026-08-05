@@ -1,0 +1,298 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ExerciseCategory {
+  STRENGTH
+  CARDIO
+  MOBILITY
+  BODYWEIGHT
+  OTHER
+}
+
+enum ExerciseForce {
+  PUSH
+  PULL
+  STATIC
+  OTHER
+}
+
+enum ExerciseMechanic {
+  COMPOUND
+  ISOLATION
+  OTHER
+}
+
+enum MealType {
+  BREAKFAST
+  LUNCH
+  DINNER
+  SNACK
+}
+
+enum WorkoutSessionStatus {
+  IN_PROGRESS
+  PAUSED
+  COMPLETED
+  CANCELED
+}
+
+enum DayOfWeek {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+model User {
+  id               String            @id @default(cuid())
+  externalId       String?           @unique
+  email            String            @unique
+  name             String?
+  imageUrl         String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  exercises        Exercise[]
+  foods            Food[]
+  meals            Meal[]
+  bodyMeasurements BodyMeasurement[]
+  weightLogs       WeightLog[]
+  workoutSessions  WorkoutSession[]
+  workoutTemplates WorkoutTemplate[]
+  weeklyRoutines   WeeklyRoutine[]
+
+  @@index([email])
+}
+
+model Exercise {
+  id                 String             @id @default(cuid())
+  userId             String?
+  name               String
+  category           ExerciseCategory   @default(STRENGTH)
+  primaryMuscleGroup String
+  secondaryMuscles   String[]           @default([])
+  equipment          String?
+  force              ExerciseForce?
+  mechanic           ExerciseMechanic?
+  instructions       String?
+  isPublic           Boolean            @default(false)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  user               User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  templateExercises  TemplateExercise[]
+  workoutExercises   WorkoutExercise[]
+
+  @@index([userId])
+  @@index([name])
+  @@index([primaryMuscleGroup])
+}
+
+model WorkoutTemplate {
+  id                String             @id @default(cuid())
+  userId            String
+  name              String
+  description       String?
+  isArchived        Boolean            @default(false)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  templateExercises TemplateExercise[]
+  workoutSessions   WorkoutSession[]
+  routineDays       RoutineDay[]
+
+  @@index([userId])
+}
+
+model WeeklyRoutine {
+  id         String       @id @default(cuid())
+  userId     String
+  name       String
+  isActive   Boolean      @default(false)
+  startDay   DayOfWeek    @default(MONDAY)
+  summaryDay DayOfWeek    @default(SUNDAY)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  days       RoutineDay[]
+
+  @@index([userId])
+}
+
+model RoutineDay {
+  id              String           @id @default(cuid())
+  routineId       String
+  dayOfWeek       DayOfWeek
+  templateId      String?
+  isRestDay       Boolean          @default(false)
+  order           Int              @default(0)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  routine         WeeklyRoutine    @relation(fields: [routineId], references: [id], onDelete: Cascade)
+  workoutTemplate WorkoutTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+
+  @@unique([routineId, dayOfWeek])
+  @@index([templateId])
+}
+
+model TemplateExercise {
+  id              String          @id @default(cuid())
+  templateId      String
+  exerciseId      String
+  order           Int
+  targetSets      Int?
+  targetRepsMin   Int?
+  targetRepsMax   Int?
+  targetWeightKg  Decimal?        @db.Decimal(6, 2)
+  notes           String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  exercise        Exercise        @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
+  workoutTemplate WorkoutTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, order])
+  @@index([exerciseId])
+}
+
+model WorkoutSession {
+  id               String               @id @default(cuid())
+  userId           String
+  templateId       String?
+  name             String
+  status           WorkoutSessionStatus @default(IN_PROGRESS)
+  startedAt        DateTime             @default(now())
+  pausedAt         DateTime?
+  completedAt      DateTime?
+  durationSeconds  Int?
+  notes            String?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  user             User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workoutTemplate  WorkoutTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  workoutExercises WorkoutExercise[]
+
+  @@index([userId, startedAt])
+  @@index([templateId])
+}
+
+model WorkoutExercise {
+  id             String         @id @default(cuid())
+  sessionId      String
+  exerciseId     String
+  order          Int
+  notes          String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  exercise       Exercise       @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
+  workoutSession WorkoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sets           WorkoutSet[]
+
+  @@unique([sessionId, order])
+  @@index([exerciseId])
+}
+
+model WorkoutSet {
+  id                String          @id @default(cuid())
+  workoutExerciseId String
+  order             Int
+  weightKg          Decimal?        @db.Decimal(6, 2)
+  reps              Int?
+  durationSeconds   Int?
+  distanceMeters    Decimal?        @db.Decimal(8, 2)
+  rpe               Decimal?        @db.Decimal(3, 1)
+  isWarmup          Boolean         @default(false)
+  isFailure         Boolean         @default(false)
+  notes             String?
+  completedAt       DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  workoutExercise   WorkoutExercise @relation(fields: [workoutExerciseId], references: [id], onDelete: Cascade)
+
+  @@unique([workoutExerciseId, order])
+}
+
+model Food {
+  id           String     @id @default(cuid())
+  userId       String?
+  name         String
+  brand        String?
+  servingSize  Decimal    @db.Decimal(8, 2)
+  servingUnit  String
+  calories     Decimal    @db.Decimal(8, 2)
+  proteinGrams Decimal    @db.Decimal(8, 2)
+  carbGrams    Decimal    @db.Decimal(8, 2)
+  fatGrams     Decimal    @db.Decimal(8, 2)
+  isPublic     Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  user         User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mealItems    MealItem[]
+
+  @@index([userId])
+  @@index([name])
+}
+
+model Meal {
+  id        String     @id @default(cuid())
+  userId    String
+  type      MealType
+  eatenAt   DateTime
+  notes     String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     MealItem[]
+
+  @@index([userId, eatenAt])
+}
+
+model MealItem {
+  id        String   @id @default(cuid())
+  mealId    String
+  foodId    String
+  quantity  Decimal  @db.Decimal(8, 2)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  food      Food     @relation(fields: [foodId], references: [id], onDelete: Restrict)
+  meal      Meal     @relation(fields: [mealId], references: [id], onDelete: Cascade)
+
+  @@index([foodId])
+  @@index([mealId])
+}
+
+model WeightLog {
+  id        String   @id @default(cuid())
+  userId    String
+  weightKg  Decimal  @db.Decimal(6, 2)
+  loggedAt  DateTime @default(now())
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, loggedAt])
+}
+
+model BodyMeasurement {
+  id          String   @id @default(cuid())
+  userId      String
+  chestCm     Decimal? @db.Decimal(6, 2)
+  waistCm     Decimal? @db.Decimal(6, 2)
+  armsCm      Decimal? @db.Decimal(6, 2)
+  thighsCm    Decimal? @db.Decimal(6, 2)
+  shouldersCm Decimal? @db.Decimal(6, 2)
+  loggedAt    DateTime @default(now())
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, loggedAt])
+}

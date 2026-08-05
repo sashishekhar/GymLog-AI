@@ -1,0 +1,181 @@
+# Development Roadmap
+
+## Phase 0 — Planning
+
+* [ ] Create repository
+* [ ] Write documentation
+* [ ] Finalize database entities
+* [ ] Design folder structure
+
+---
+
+# Phase 1 — Project Setup
+
+* [x] Initialize Next.js
+* [x] Configure Tailwind
+* [x] Configure Prisma
+* [x] Configure PostgreSQL
+* [x] Configure Authentication
+* [x] Configure ESLint
+* [x] Configure Prettier
+* [x] Configure Husky
+
+Milestone
+
+✅ Development environment ready
+
+---
+
+# Phase 2 — Database
+
+* [x] User
+* [x] Exercise
+* [x] Workout Template
+* [x] Template Exercise
+* [x] Workout Session
+* [x] Workout Exercise
+* [x] Workout Set
+* [x] Food
+* [x] Meal
+* [x] Meal Item
+* [x] Weight Log
+* [x] Body Measurement
+
+Milestone
+
+✅ Database complete
+
+---
+
+# Phase 3 — Workout System
+
+* [x] Workout template CRUD
+* [x] Exercise CRUD
+* [x] Start workout
+* [x] Add sets
+* [x] Edit sets
+* [x] Finish workout
+* [x] Workout history
+
+Milestone
+
+✅ Complete workout logging
+
+---
+
+# Phase 4 — Nutrition
+
+* [x] Food database
+* [x] Custom foods
+* [x] Meals
+* [x] Daily calories
+* [x] Daily protein
+* [x] Daily carbs
+* [x] Daily fat
+
+Milestone
+
+✅ Nutrition tracking complete
+
+---
+
+# Phase 5 — Progress
+
+* [x] Weight tracking
+* [x] Body measurements
+* [x] Charts
+* [x] PR tracking
+
+Milestone
+
+✅ Progress tracking complete
+
+---
+
+# Phase 6 — Dashboard
+
+* [x] Weekly summary
+* [x] Workout streak
+* [x] Latest workout
+* [x] Nutrition summary
+* [x] Progress cards
+
+Milestone
+
+✅ Dashboard complete
+
+---
+
+# Phase 7 — Analytics
+
+* [x] Workout volume
+* [x] Weekly analysis
+* [x] Monthly analysis
+* [x] Muscle frequency
+* [x] Progress charts
+* [x] Exercise trends
+
+Milestone
+
+✅ Analytics complete
+
+---
+
+# Phase 8 — AI
+
+* [ ] Weekly coach
+* [ ] Nutrition review
+* [ ] Progressive overload suggestions
+* [ ] Plateau detection
+* [ ] Recovery insights
+* [ ] Workout recommendations
+
+Milestone
+
+✅ AI coach complete
+
+---
+
+# Phase 9 — Production
+
+* [ ] Testing
+* [ ] Performance optimization
+* [ ] Error handling
+* [ ] Accessibility improvements
+* [ ] PWA support
+* [ ] Deployment
+* [ ] Monitoring
+* [ ] Backup strategy
+
+Milestone
+
+🚀 MVP Released
+
+---
+
+# Future Versions
+
+## v2
+
+* Progress photos
+* Barcode scanner
+* AI food recognition
+* Wearable integration
+* Water tracking
+* Sleep tracking
+
+## v3
+
+* Friends
+* Shared workouts
+* Challenges
+* Coach accounts
+* Trainer dashboard
+
+## v4
+
+* Full AI fitness assistant
+* Personalized training plans
+* Personalized nutrition planning
+* Recovery scoring
+* Predictive progress analytics

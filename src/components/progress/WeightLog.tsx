@@ -1,0 +1,192 @@
+'use client';
+
+import React from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useForm } from 'react-hook-form';
+import * as z from 'zod';
+
+import { Button } from '@/components/ui/button';
+import WeightChart from './WeightChart';
+
+interface WeightLogEntry {
+  id: string;
+  userId: string;
+  notes: string | null;
+  weightKg: number | string | null;
+  loggedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const weightLogSchema = z.object({
+  weightKg: z.preprocess(
+    (val) => parseFloat(String(val)),
+    z.number().positive('Weight must be a positive number'),
+  ),
+  loggedAt: z.string().min(1, 'Date is required'),
+  notes: z.string().optional(),
+});
+
+type WeightLogFormValues = z.infer<typeof weightLogSchema>;
+
+const WeightLog = () => {
+  const queryClient = useQueryClient();
+
+  const { data: weightLogs, isLoading } = useQuery<WeightLogEntry[]>({
+    queryKey: ['weightLogs'],
+    queryFn: async () => {
+      const response = await fetch('/api/weight');
+      if (!response.ok) {
+        throw new Error('Failed to fetch weight logs');
+      }
+      return response.json();
+    },
+  });
+
+  const mutation = useMutation({
+    mutationFn: async (newWeightLog: WeightLogFormValues) => {
+      const response = await fetch('/api/weight', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(newWeightLog),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to add weight log');
+      }
+
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['weightLogs'] });
+    },
+  });
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<WeightLogFormValues>();
+
+  const onSubmit = (data: WeightLogFormValues) => {
+    const validated = weightLogSchema.safeParse(data);
+
+    if (!validated.success) {
+      return;
+    }
+
+    mutation.mutate(validated.data);
+    reset();
+  };
+
+  const latestWeight = weightLogs?.[0];
+
+  return (
+    <div className="space-y-6">
+      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-[#EEFF00]">LATEST WEIGHT</p>
+            <p className="mt-2 text-2xl font-bold text-white font-heading">
+              {latestWeight ? `${Number(latestWeight.weightKg).toFixed(1)} kg` : 'No entries yet'}
+            </p>
+          </div>
+          <div className="rounded-lg border border-white/10 bg-[#131921]/60 px-3 py-2 text-sm text-[#94a3b8]">
+            {latestWeight ? new Date(latestWeight.loggedAt).toLocaleDateString() : 'Add your first log'}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 rounded-2xl border border-white/10 bg-[#131921]/60 backdrop-blur-md p-5">
+          <div className="space-y-1">
+            <h2 className="text-xl font-semibold">Log weight</h2>
+            <p className="text-sm text-[#94a3b8]">Capture today’s reading and jot a note if needed.</p>
+          </div>
+
+          <div>
+            <label htmlFor="weightKg" className="block text-sm font-medium text-white">
+              Weight (kg)
+            </label>
+            <input
+              id="weightKg"
+              type="number"
+              step="0.1"
+              {...register('weightKg')}
+              className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 backdrop-blur-md px-4 py-3 text-sm text-white outline-none transition focus:border-[#EEFF00]"
+            />
+            {errors.weightKg && <p className="mt-1 text-xs text-red-400">{errors.weightKg.message}</p>}
+          </div>
+
+          <div>
+            <label htmlFor="loggedAt" className="block text-sm font-medium text-white">
+              Date
+            </label>
+            <input
+              id="loggedAt"
+              type="datetime-local"
+              {...register('loggedAt')}
+              className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 backdrop-blur-md px-4 py-3 text-sm text-white outline-none transition focus:border-[#EEFF00]"
+            />
+            {errors.loggedAt && <p className="mt-1 text-xs text-red-400">{errors.loggedAt.message}</p>}
+          </div>
+
+          <div>
+            <label htmlFor="notes" className="block text-sm font-medium text-white">
+              Notes
+            </label>
+            <textarea
+              id="notes"
+              {...register('notes')}
+              rows={3}
+              className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 backdrop-blur-md px-4 py-3 text-sm text-white outline-none transition focus:border-[#EEFF00]"
+            />
+          </div>
+
+          <Button type="submit" disabled={mutation.isPending} className="w-full sm:w-auto">
+            {mutation.isPending ? 'Saving...' : 'Save weight'}
+          </Button>
+        </form>
+
+        <div className="space-y-4">
+          {weightLogs && weightLogs.length > 0 ? (
+            <>
+              <div className="rounded-2xl border border-white/10 bg-[#131921]/60 backdrop-blur-md p-4">
+                <div className="mb-3">
+                  <h3 className="text-lg font-semibold">Weight trend</h3>
+                  <p className="mt-1 text-sm text-[#94a3b8]">A quick view of your recent history.</p>
+                </div>
+                <WeightChart data={weightLogs} />
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-[#131921]/60 backdrop-blur-md p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-lg font-semibold">Recent entries</h3>
+                    <p className="text-sm text-[#94a3b8]">Latest measurements in reverse order.</p>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {weightLogs.map((log: WeightLogEntry) => (
+                    <div key={log.id} className="flex items-center justify-between rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm">
+                      <span>{new Date(log.loggedAt).toLocaleDateString()}</span>
+                      <span className="font-medium">{Number(log.weightKg).toFixed(1)} kg</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-white/10 p-6 text-sm text-[#94a3b8]">
+              {isLoading ? 'Loading your weight history...' : 'No weight entries yet. Add your first log to start tracking.'}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default WeightLog;

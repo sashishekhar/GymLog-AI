@@ -1,0 +1,268 @@
+'use client';
+
+import React from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useForm } from 'react-hook-form';
+import * as z from 'zod';
+
+import { Button } from '@/components/ui/button';
+import BodyMeasurementChart from './BodyMeasurementChart';
+
+type NumericValue = number | string | null;
+
+interface BodyMeasurementEntry {
+  id: string;
+  userId: string;
+  notes: string | null;
+  chestCm: NumericValue;
+  waistCm: NumericValue;
+  armsCm: NumericValue;
+  thighsCm: NumericValue;
+  shouldersCm: NumericValue;
+  loggedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const bodyMeasurementFormSchema = z.object({
+  chestCm: z.preprocess(
+    (val) => (val === '' || val === null ? undefined : Number(val)),
+    z.number().positive().optional(),
+  ),
+  waistCm: z.preprocess(
+    (val) => (val === '' || val === null ? undefined : Number(val)),
+    z.number().positive().optional(),
+  ),
+  armsCm: z.preprocess(
+    (val) => (val === '' || val === null ? undefined : Number(val)),
+    z.number().positive().optional(),
+  ),
+  thighsCm: z.preprocess(
+    (val) => (val === '' || val === null ? undefined : Number(val)),
+    z.number().positive().optional(),
+  ),
+  shouldersCm: z.preprocess(
+    (val) => (val === '' || val === null ? undefined : Number(val)),
+    z.number().positive().optional(),
+  ),
+  loggedAt: z.string().min(1, 'Date is required'),
+  notes: z.string().optional(),
+}).refine(
+  (data) =>
+    data.chestCm !== undefined ||
+    data.waistCm !== undefined ||
+    data.armsCm !== undefined ||
+    data.thighsCm !== undefined ||
+    data.shouldersCm !== undefined,
+  {
+    message: 'At least one measurement must be provided',
+    path: ['chestCm'],
+  },
+);
+
+type BodyMeasurementFormValues = {
+  chestCm?: number;
+  waistCm?: number;
+  armsCm?: number;
+  thighsCm?: number;
+  shouldersCm?: number;
+  loggedAt: string;
+  notes?: string;
+};
+
+const BodyMeasurementLog = () => {
+  const queryClient = useQueryClient();
+
+  const { data: bodyMeasurements, isLoading } = useQuery<BodyMeasurementEntry[]>({
+    queryKey: ['bodyMeasurements'],
+    queryFn: async () => {
+      const response = await fetch('/api/body-measurement');
+      if (!response.ok) {
+        throw new Error('Failed to fetch body measurements');
+      }
+      return response.json();
+    },
+  });
+
+  const mutation = useMutation({
+    mutationFn: async (newMeasurementLog: BodyMeasurementFormValues) => {
+      const response = await fetch('/api/body-measurement', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(newMeasurementLog),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to add body measurement log');
+      }
+
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['bodyMeasurements'] });
+    },
+  });
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors },
+  } = useForm<BodyMeasurementFormValues>();
+
+  const onSubmit = (data: BodyMeasurementFormValues) => {
+    const validated = bodyMeasurementFormSchema.safeParse(data);
+
+    if (!validated.success) {
+      const fieldErrors = validated.error.flatten().fieldErrors;
+      if (fieldErrors.chestCm?.[0]) {
+        setError('chestCm', { type: 'manual', message: fieldErrors.chestCm[0] });
+      }
+      if (fieldErrors.waistCm?.[0]) {
+        setError('waistCm', { type: 'manual', message: fieldErrors.waistCm[0] });
+      }
+      if (fieldErrors.armsCm?.[0]) {
+        setError('armsCm', { type: 'manual', message: fieldErrors.armsCm[0] });
+      }
+      if (fieldErrors.thighsCm?.[0]) {
+        setError('thighsCm', { type: 'manual', message: fieldErrors.thighsCm[0] });
+      }
+      if (fieldErrors.shouldersCm?.[0]) {
+        setError('shouldersCm', { type: 'manual', message: fieldErrors.shouldersCm[0] });
+      }
+      if (fieldErrors.loggedAt?.[0]) {
+        setError('loggedAt', { type: 'manual', message: fieldErrors.loggedAt[0] });
+      }
+      if (fieldErrors.notes?.[0]) {
+        setError('notes', { type: 'manual', message: fieldErrors.notes[0] });
+      }
+      return;
+    }
+
+    mutation.mutate(validated.data);
+    reset();
+  };
+
+  const latestMeasurement = bodyMeasurements?.[0];
+  const measurementFields = [
+    { key: 'chestCm', label: 'Chest' },
+    { key: 'waistCm', label: 'Waist' },
+    { key: 'armsCm', label: 'Arms' },
+    { key: 'thighsCm', label: 'Thighs' },
+    { key: 'shouldersCm', label: 'Shoulders' },
+  ] as const;
+
+  return (
+    <div className="space-y-6">
+      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium text-[#94a3b8]">Latest measurements</p>
+            <p className="mt-1 text-2xl font-semibold">
+              {latestMeasurement ? 'Body snapshot logged' : 'No entries yet'}
+            </p>
+          </div>
+          <div className="rounded-lg border border-white/10 bg-background px-3 py-2 text-sm text-[#94a3b8]">
+            {latestMeasurement ? new Date(latestMeasurement.loggedAt).toLocaleDateString() : 'Add your first log'}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[0.95fr_1.05fr]">
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 rounded-2xl border border-white/10 bg-[#131921]/60 backdrop-blur-md p-5">
+          <div className="space-y-1">
+            <h2 className="text-xl font-semibold">Log measurements</h2>
+            <p className="text-sm text-[#94a3b8]">Capture whichever body stats you want to track this week.</p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="chestCm" className="block text-sm font-medium text-white">Chest (cm)</label>
+              <input id="chestCm" type="number" step="0.1" {...register('chestCm')} className="mt-1 w-full rounded-lg border border-white/10 bg-background px-3 py-2 text-sm outline-none ring-0" />
+              {errors.chestCm && <p className="mt-1 text-xs text-red-400">{errors.chestCm.message}</p>}
+            </div>
+
+            <div>
+              <label htmlFor="waistCm" className="block text-sm font-medium text-white">Waist (cm)</label>
+              <input id="waistCm" type="number" step="0.1" {...register('waistCm')} className="mt-1 w-full rounded-lg border border-white/10 bg-background px-3 py-2 text-sm outline-none ring-0" />
+              {errors.waistCm && <p className="mt-1 text-xs text-red-400">{errors.waistCm.message}</p>}
+            </div>
+
+            <div>
+              <label htmlFor="armsCm" className="block text-sm font-medium text-white">Arms (cm)</label>
+              <input id="armsCm" type="number" step="0.1" {...register('armsCm')} className="mt-1 w-full rounded-lg border border-white/10 bg-background px-3 py-2 text-sm outline-none ring-0" />
+              {errors.armsCm && <p className="mt-1 text-xs text-red-400">{errors.armsCm.message}</p>}
+            </div>
+
+            <div>
+              <label htmlFor="thighsCm" className="block text-sm font-medium text-white">Thighs (cm)</label>
+              <input id="thighsCm" type="number" step="0.1" {...register('thighsCm')} className="mt-1 w-full rounded-lg border border-white/10 bg-background px-3 py-2 text-sm outline-none ring-0" />
+              {errors.thighsCm && <p className="mt-1 text-xs text-red-400">{errors.thighsCm.message}</p>}
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="shouldersCm" className="block text-sm font-medium text-white">Shoulders (cm)</label>
+            <input id="shouldersCm" type="number" step="0.1" {...register('shouldersCm')} className="mt-1 w-full rounded-lg border border-white/10 bg-background px-3 py-2 text-sm outline-none ring-0" />
+            {errors.shouldersCm && <p className="mt-1 text-xs text-red-400">{errors.shouldersCm.message}</p>}
+          </div>
+
+          <div>
+            <label htmlFor="loggedAt" className="block text-sm font-medium text-white">Date</label>
+            <input id="loggedAt" type="datetime-local" {...register('loggedAt')} className="mt-1 w-full rounded-lg border border-white/10 bg-background px-3 py-2 text-sm outline-none ring-0" />
+            {errors.loggedAt && <p className="mt-1 text-xs text-red-400">{errors.loggedAt.message}</p>}
+          </div>
+
+          <div>
+            <label htmlFor="notes" className="block text-sm font-medium text-white">Notes</label>
+            <textarea id="notes" {...register('notes')} rows={3} className="mt-1 w-full rounded-lg border border-white/10 bg-background px-3 py-2 text-sm outline-none ring-0" />
+          </div>
+
+          <Button type="submit" disabled={mutation.isPending} className="w-full sm:w-auto">
+            {mutation.isPending ? 'Saving...' : 'Save measurements'}
+          </Button>
+        </form>
+
+        <div className="space-y-4">
+          {bodyMeasurements && bodyMeasurements.length > 0 ? (
+            <>
+              <div className="rounded-2xl border border-white/10 bg-[#131921]/60 backdrop-blur-md p-4">
+                <div className="mb-3">
+                  <h3 className="text-lg font-semibold">Measurement chart</h3>
+                  <p className="mt-1 text-sm text-[#94a3b8]">See how your body composition has changed over time.</p>
+                </div>
+                <BodyMeasurementChart data={bodyMeasurements} />
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-[#131921]/60 backdrop-blur-md p-4">
+                <div className="mb-3">
+                  <h3 className="text-lg font-semibold">Latest snapshot</h3>
+                  <p className="text-sm text-[#94a3b8]">Most recent measurements saved.</p>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {measurementFields.map((field) => {
+                    const value = latestMeasurement?.[field.key];
+                    return (
+                      <div key={field.key} className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm">
+                        <span className="text-[#94a3b8]">{field.label}</span>
+                        <p className="mt-1 font-medium">{value !== null && value !== undefined && value !== '' ? `${value} cm` : '—'}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-white/10 p-6 text-sm text-[#94a3b8]">
+              {isLoading ? 'Loading your measurements...' : 'No measurement entries yet. Add your first log to start tracking.'}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default BodyMeasurementLog;

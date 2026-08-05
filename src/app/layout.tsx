@@ -1,0 +1,54 @@
+import type { Metadata } from "next";
+import { Inter, Space_Grotesk } from "next/font/google";
+import { ClerkProvider } from "@clerk/nextjs";
+import "./globals.css";
+import { Providers } from "./providers";
+import { SwRegister } from "@/components/common/sw-register";
+import { FloatingNav } from "@/components/navigation/floating-nav";
+import { LandingGuard } from "@/components/navigation/landing-guard";
+
+const inter = Inter({
+  variable: "--font-inter",
+  subsets: ["latin"],
+});
+
+const spaceGrotesk = Space_Grotesk({
+  variable: "--font-space-grotesk",
+  subsets: ["latin"],
+});
+
+export const metadata: Metadata = {
+  title: "GymLog AI",
+  description: "Your AI-powered fitness companion.",
+  manifest: "/manifest.webmanifest",
+  other: {
+    "apple-mobile-web-app-capable": "yes",
+    "apple-mobile-web-app-status-bar-style": "default",
+  },
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <ClerkProvider>
+      <html lang="en" className="dark" suppressHydrationWarning>
+        <head>
+          <meta name="theme-color" content="#0a0c10" />
+          <link rel="apple-touch-icon" href="/icon-192.png" />
+        </head>
+        <body className={`${inter.variable} ${spaceGrotesk.variable} font-sans antialiased`}>
+          <Providers>
+            {children}
+            <LandingGuard>
+              <FloatingNav />
+            </LandingGuard>
+          </Providers>
+          <SwRegister />
+        </body>
+      </html>
+    </ClerkProvider>
+  );
+}

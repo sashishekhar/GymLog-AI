@@ -1,0 +1,112 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ── Design tokens ── */
+:root {
+  --bg-primary: #0a0c10;
+  --bg-surface: #131921;
+  --bg-elevated: #1a1f2b;
+  --accent-lime: #eeff00;
+  --accent-purple: #3e25f5;
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-overlay: rgba(255, 255, 255, 0.05);
+  --text-primary: #ffffff;
+  --text-secondary: #94a3b8;
+  --text-muted: #475569;
+  --radius: 1.5rem;
+}
+
+/* ── Theme inline ── */
+@theme inline {
+  --color-background: var(--bg-primary);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-accent-lime: var(--accent-lime);
+  --color-accent-purple: var(--accent-purple);
+  --color-glass-border: var(--glass-border);
+  --color-glass-overlay: var(--glass-overlay);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+  --font-sans: "Inter", "Hubot Sans", system-ui, sans-serif;
+  --font-heading: "Space Grotesk", "Poly Sans", system-ui, sans-serif;
+}
+
+/* ── Base styles ── */
+body {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: rgba(238, 255, 0, 0.25);
+  color: var(--text-primary);
+}
+
+/* ── Glass utilities (plain CSS classes) ── */
+.glass-card {
+  background: rgba(19, 25, 33, 0.65);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+  border-radius: 1.5rem;
+}
+
+.glass-card-hover {
+  background: rgba(19, 25, 33, 0.65);
+  backdrop-filter: blur(16px) saturate(180%);
+  border: 1px solid var(--glass-border);
+  border-radius: 1.5rem;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.glass-card-hover:hover {
+  background: rgba(26, 31, 43, 0.7);
+  box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.5);
+  transform: translateY(-2px);
+}
+
+.glass-nav {
+  background: rgba(10, 12, 16, 0.85);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--glass-border);
+}
+
+.glass-button-lime {
+  background: rgba(238, 255, 0, 0.9);
+  color: #0a0c10;
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(238, 255, 0, 0.5);
+  box-shadow: 0 0 20px rgba(238, 255, 0, 0.25);
+  font-weight: 700;
+  border-radius: 1rem;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.glass-button-lime:hover {
+  background: #eeff00;
+  box-shadow: 0 0 30px rgba(238, 255, 0, 0.45);
+  transform: translateY(-2px);
+}
+
+.text-gradient-lime {
+  background: linear-gradient(135deg, #eeff00 0%, #a3b800 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.glow-lime {
+  box-shadow: 0 0 12px rgba(238, 255, 0, 0.5);
+}
+
+.glow-purple {
+  box-shadow: 0 0 12px rgba(62, 37, 245, 0.5);
+}

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="64" fill="#0a0a0a"/>
+  <g fill="none" stroke="#ffffff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Left weight plate -->
+    <rect x="80" y="120" width="48" height="272" rx="8"/>
+    <rect x="48" y="168" width="112" height="24" rx="4"/>
+    <rect x="48" y="320" width="112" height="24" rx="4"/>
+    <!-- Right weight plate -->
+    <rect x="384" y="120" width="48" height="272" rx="8"/>
+    <rect x="352" y="168" width="112" height="24" rx="4"/>
+    <rect x="352" y="320" width="112" height="24" rx="4"/>
+    <!-- Bar -->
+    <rect x="120" y="228" width="272" height="56" rx="28"/>
+  </g>
+</svg>
