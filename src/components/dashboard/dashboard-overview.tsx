@@ -35,10 +35,26 @@ interface NutritionMeal {
   id: string;
   type: string;
   eatenAt: string;
-  items?: Array<{ quantity: number | string; food: { calories: number | string; proteinGrams: number | string; carbGrams: number | string; fatGrams: number | string } }>;
+  items?: Array<{
+    quantity: number | string;
+    food: {
+      calories: number | string;
+      proteinGrams: number | string;
+      carbGrams: number | string;
+      fatGrams: number | string;
+    };
+  }>;
 }
-interface WeightLog { id: string; weightKg: number | string | null; loggedAt: string }
-interface BodyMeasurement { id: string; chestCm: number | string | null; loggedAt: string }
+interface WeightLog {
+  id: string;
+  weightKg: number | string | null;
+  loggedAt: string;
+}
+interface BodyMeasurement {
+  id: string;
+  chestCm: number | string | null;
+  loggedAt: string;
+}
 interface AgendaData {
   hasRoutine: boolean;
   isRestDay?: boolean;
@@ -46,7 +62,12 @@ interface AgendaData {
   template?: {
     id: string;
     name: string;
-    exercises: Array<{ exercise: { name: string }; targetSets?: number | null; targetRepsMin?: number | null; targetRepsMax?: number | null }>;
+    exercises: Array<{
+      exercise: { name: string };
+      targetSets?: number | null;
+      targetRepsMin?: number | null;
+      targetRepsMax?: number | null;
+    }>;
   };
 }
 
@@ -59,24 +80,43 @@ async function fetchJson<T>(url: string): Promise<T> {
 export function DashboardOverview() {
   const today = new Date().toISOString().slice(0, 10);
 
-  const { data: sessions = [] } = useQuery<WorkoutSession[]>({ queryKey: ["dash", "sessions"], queryFn: () => fetchJson("/api/workouts/sessions") });
-  const { data: meals = [] } = useQuery<NutritionMeal[]>({ queryKey: ["dash", "meals", today], queryFn: () => fetchJson(`/api/nutrition/meals?date=${today}`) });
-  const { data: weightLogs = [] } = useQuery<WeightLog[]>({ queryKey: ["dash", "weight"], queryFn: () => fetchJson("/api/weight") });
-  const { data: agenda } = useQuery<AgendaData>({ queryKey: ["dash", "agenda"], queryFn: () => fetchJson("/api/routines/today") });
+  const { data: sessions = [] } = useQuery<WorkoutSession[]>({
+    queryKey: ["dash", "sessions"],
+    queryFn: () => fetchJson("/api/workouts/sessions"),
+  });
+  const { data: meals = [] } = useQuery<NutritionMeal[]>({
+    queryKey: ["dash", "meals", today],
+    queryFn: () => fetchJson(`/api/nutrition/meals?date=${today}`),
+  });
+  const { data: weightLogs = [] } = useQuery<WeightLog[]>({
+    queryKey: ["dash", "weight"],
+    queryFn: () => fetchJson("/api/weight"),
+  });
+  const { data: agenda } = useQuery<AgendaData>({
+    queryKey: ["dash", "agenda"],
+    queryFn: () => fetchJson("/api/routines/today"),
+  });
 
   const summary = useMemo(() => {
     const totals = meals.reduce(
       (acc, m) => {
         m.items?.forEach((i) => {
           acc.cals += Number(i.food.calories || 0) * Number(i.quantity || 0);
-          acc.protein += Number(i.food.proteinGrams || 0) * Number(i.quantity || 0);
+          acc.protein +=
+            Number(i.food.proteinGrams || 0) * Number(i.quantity || 0);
         });
         return acc;
       },
       { cals: 0, protein: 0 },
     );
     const completed = sessions.filter((s) => s.status === "COMPLETED");
-    const uniqueDays = new Set(completed.map((s) => new Date(s.finishedAt ?? s.startedAt).toISOString().slice(0, 10)).filter(Boolean));
+    const uniqueDays = new Set(
+      completed
+        .map((s) =>
+          new Date(s.finishedAt ?? s.startedAt).toISOString().slice(0, 10),
+        )
+        .filter(Boolean),
+    );
     return { totals, streak: uniqueDays.size, latestWeight: weightLogs[0] };
   }, [meals, sessions, weightLogs]);
 
@@ -93,15 +133,25 @@ export function DashboardOverview() {
     <main className="min-h-dvh bg-[#0a0c10] pb-28">
       <div className="mx-auto max-w-6xl px-4 pt-8 sm:px-6 lg:px-8">
         {/* ── Header ── */}
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mb-8 flex items-start justify-between gap-4">
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-8 flex items-start justify-between gap-4"
+        >
           <div>
-            <h1 className="text-3xl font-bold text-white font-heading tracking-tight sm:text-4xl">
+            <h1 className="font-heading text-3xl font-bold tracking-tight text-white sm:text-4xl">
               Good morning
             </h1>
-            <p className="mt-1 text-sm text-[#94a3b8]">{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</p>
+            <p className="mt-1 text-sm text-[#94a3b8]">
+              {new Date().toLocaleDateString("en-US", {
+                weekday: "long",
+                month: "long",
+                day: "numeric",
+              })}
+            </p>
           </div>
           <PillBadge variant="lime">
-            <Flame className="-ml-0.5 mr-1 inline h-3 w-3" />
+            <Flame className="mr-1 -ml-0.5 inline h-3 w-3" />
             {summary.streak} day streak
           </PillBadge>
         </motion.div>
@@ -116,8 +166,12 @@ export function DashboardOverview() {
           >
             <div className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#eeff00]">TODAY&apos;S WORKOUT</p>
-                <h2 className="mt-2 text-2xl font-bold text-white font-heading tracking-tight">{agenda.template.name}</h2>
+                <p className="text-xs font-semibold tracking-wider text-[#eeff00] uppercase">
+                  TODAY&apos;S WORKOUT
+                </p>
+                <h2 className="font-heading mt-2 text-2xl font-bold tracking-tight text-white">
+                  {agenda.template.name}
+                </h2>
                 <p className="mt-2 text-sm text-[#94a3b8]">
                   {agenda.template.exercises.length} exercises
                 </p>
@@ -133,7 +187,10 @@ export function DashboardOverview() {
             <div className="border-t border-white/10 px-6 py-4">
               <div className="flex flex-wrap gap-2">
                 {agenda.template.exercises.slice(0, 6).map((ex, i) => (
-                  <span key={i} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-[#94a3b8]">
+                  <span
+                    key={i}
+                    className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-[#94a3b8]"
+                  >
                     {ex.exercise.name}
                   </span>
                 ))}
@@ -154,8 +211,12 @@ export function DashboardOverview() {
             transition={{ delay: 0.1 }}
             className="glass-card mb-8 p-6 text-center"
           >
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#eeff00]">REST DAY</p>
-            <p className="mt-2 text-lg text-[#94a3b8]">Recovery is part of the progress. Take it easy today.</p>
+            <p className="text-xs font-semibold tracking-wider text-[#eeff00] uppercase">
+              REST DAY
+            </p>
+            <p className="mt-2 text-lg text-[#94a3b8]">
+              Recovery is part of the progress. Take it easy today.
+            </p>
           </motion.div>
         )}
 
@@ -163,27 +224,65 @@ export function DashboardOverview() {
         <motion.div
           initial="hidden"
           animate="visible"
-          variants={{ hidden: {}, visible: { transition: { staggerChildren: 0.06, delayChildren: 0.15 } } }}
+          variants={{
+            hidden: {},
+            visible: {
+              transition: { staggerChildren: 0.06, delayChildren: 0.15 },
+            },
+          }}
           className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
         >
           {[
-            { label: "WORKOUTS THIS WEEK", value: summary.streak, icon: Dumbbell, trend: summary.streak > 0 ? "up" as const : undefined },
-            { label: "CALORIES TODAY", value: `${Math.round(summary.totals.cals)}`, icon: Flame },
-            { label: "PROTEIN TODAY", value: `${Math.round(summary.totals.protein)}g`, icon: Apple },
-            { label: "LATEST WEIGHT", value: summary.latestWeight ? `${Number(summary.latestWeight.weightKg ?? 0).toFixed(1)} kg` : "—", icon: Weight },
+            {
+              label: "WORKOUTS THIS WEEK",
+              value: summary.streak,
+              icon: Dumbbell,
+              trend: summary.streak > 0 ? ("up" as const) : undefined,
+            },
+            {
+              label: "CALORIES TODAY",
+              value: `${Math.round(summary.totals.cals)}`,
+              icon: Flame,
+            },
+            {
+              label: "PROTEIN TODAY",
+              value: `${Math.round(summary.totals.protein)}g`,
+              icon: Apple,
+            },
+            {
+              label: "LATEST WEIGHT",
+              value: summary.latestWeight
+                ? `${Number(summary.latestWeight.weightKg ?? 0).toFixed(1)} kg`
+                : "—",
+              icon: Weight,
+            },
           ].map((stat, i) => (
             <motion.div
               key={stat.label}
-              variants={{ hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 350, damping: 25 } } }}
+              variants={{
+                hidden: { opacity: 0, y: 20 },
+                visible: {
+                  opacity: 1,
+                  y: 0,
+                  transition: { type: "spring", stiffness: 350, damping: 25 },
+                },
+              }}
             >
-              <GlassStat label={stat.label} value={stat.value} icon={stat.icon} trend={stat.trend} />
+              <GlassStat
+                label={stat.label}
+                value={stat.value}
+                icon={stat.icon}
+                trend={stat.trend}
+              />
             </motion.div>
           ))}
         </motion.div>
 
         {/* ── Quick Action Grid ── */}
         <div className="mb-8">
-          <h2 className="mb-4 text-lg font-bold text-white font-heading">Quick actions</h2>
+          <h2 className="font-heading mb-4 text-lg font-bold text-white">
+            Quick actions
+          </h2>
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
             {quickLinks.map((link) => {
               const Icon = link.icon;
@@ -192,12 +291,14 @@ export function DashboardOverview() {
                   <motion.div
                     whileHover={{ scale: 1.03, y: -2 }}
                     whileTap={{ scale: 0.97 }}
-                    className="glass-card-hover flex flex-col items-center gap-2 p-4 text-center cursor-pointer"
+                    className="glass-card-hover flex cursor-pointer flex-col items-center gap-2 p-4 text-center"
                   >
                     <div className="flex size-10 items-center justify-center rounded-xl bg-[#eeff00]/10">
                       <Icon className="h-5 w-5 text-[#eeff00]" />
                     </div>
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">{link.label}</span>
+                    <span className="text-[11px] font-semibold tracking-wider text-[#94a3b8] uppercase">
+                      {link.label}
+                    </span>
                   </motion.div>
                 </Link>
               );
@@ -207,16 +308,23 @@ export function DashboardOverview() {
 
         {/* ── Recent Activity ── */}
         <GlassCard>
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center justify-between gap-3 p-4">
             <div>
-              <h3 className="text-lg font-bold text-white font-heading">Recent activity</h3>
-              <p className="mt-0.5 text-sm text-[#94a3b8]">Your latest workout sessions.</p>
+              <h3 className="font-heading text-lg font-bold text-white">
+                Recent activity
+              </h3>
+              <p className="mt-0.5 text-sm text-[#94a3b8]">
+                Your latest workout sessions.
+              </p>
             </div>
-            <Link href="/workouts" className="text-sm font-semibold text-[#eeff00] transition hover:opacity-80">
+            <Link
+              href="/workouts"
+              className="text-sm font-semibold text-[#eeff00] transition hover:opacity-80"
+            >
               View all →
             </Link>
           </div>
-          <div className="mt-6 space-y-3">
+          <div className="m-1 space-y-3">
             {sessions.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-white/10 p-8 text-center text-sm text-[#475569]">
                 No workout sessions yet. Start your first one to build momentum.
@@ -228,20 +336,35 @@ export function DashboardOverview() {
                   initial={{ opacity: 0, x: -10 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: i * 0.05 }}
-                  className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
+                  className="m-2 flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
                 >
                   <div>
-                    <p className="font-semibold text-white">{session.name ?? "Workout"}</p>
+                    <p className="font-semibold text-white">
+                      {session.name ?? "Workout"}
+                    </p>
                     <p className="text-xs text-[#475569]">
-                      {new Date(session.startedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                      {new Date(session.startedAt).toLocaleDateString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })}
                     </p>
                   </div>
-                  <span className={`rounded-full px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                    session.status === "COMPLETED" ? "bg-[#eeff00]/10 text-[#eeff00]" :
-                    session.status === "IN_PROGRESS" ? "bg-[#3e25f5]/10 text-[#3e25f5]" :
-                    "bg-white/5 text-[#475569]"
-                  }`}>
-                    {session.status === "COMPLETED" ? "Done" : session.status === "IN_PROGRESS" ? "Live" : session.status}
+                  <span
+                    className={`rounded-full px-3 py-0.5 text-[10px] font-bold tracking-wider uppercase ${
+                      session.status === "COMPLETED"
+                        ? "bg-[#eeff00]/10 text-[#eeff00]"
+                        : session.status === "IN_PROGRESS"
+                          ? "bg-[#3e25f5]/10 text-[#3e25f5]"
+                          : "bg-white/5 text-[#475569]"
+                    }`}
+                  >
+                    {session.status === "COMPLETED"
+                      ? "Done"
+                      : session.status === "IN_PROGRESS"
+                        ? "Live"
+                        : session.status}
                   </span>
                 </motion.div>
               ))
