@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
@@ -14,6 +14,7 @@ import {
   BarChart3,
   Sparkles,
   CalendarDays,
+  X,
 } from "lucide-react";
 
 import { GlassCard } from "@/components/ui/glass-card";
@@ -72,6 +73,7 @@ async function fetchJson<T>(url: string): Promise<T> {
 
 export function DashboardOverview() {
   const today = new Date().toISOString().slice(0, 10);
+  const [dismissNoRoutine, setDismissNoRoutine] = useState(false);
 
   const { data: sessions = [] } = useQuery<WorkoutSession[]>({
     queryKey: ["dash", "sessions"],
@@ -148,6 +150,33 @@ export function DashboardOverview() {
             {summary.streak} day streak
           </PillBadge>
         </motion.div>
+
+        {/* ── No Routine Notice (dismissible) ── */}
+        {agenda && !agenda.hasRoutine && !dismissNoRoutine && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+            className="glass-card mb-8 flex items-start justify-between gap-4 p-6"
+          >
+            <div>
+              <p className="text-xs font-semibold tracking-wider text-[#eeff00] uppercase">
+                NO ROUTINE SET
+              </p>
+              <p className="mt-2 text-sm leading-6 text-[#94a3b8]">
+                Set a weekly routine to see today&apos;s workout here. Until
+                then, your dashboard stays focused on your stats.
+              </p>
+            </div>
+            <button
+              onClick={() => setDismissNoRoutine(true)}
+              aria-label="Dismiss message"
+              className="flex size-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#94a3b8] transition hover:border-white/20 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </motion.div>
+        )}
 
         {/* ── Today's Agenda ── */}
         {agenda?.hasRoutine && agenda?.template && (

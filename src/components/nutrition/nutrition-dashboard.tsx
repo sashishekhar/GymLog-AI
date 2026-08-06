@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 
-import { Button } from "@/components/ui/button";
+import { GlassStat } from "@/components/ui/glass-stat";
 
 type MealItem = {
   id: string;
@@ -25,16 +25,26 @@ type Meal = {
   items: MealItem[];
 };
 
-export function NutritionDashboard({ hasGeminiKey }: { hasGeminiKey: boolean }) {
+export function NutritionDashboard({
+  hasGeminiKey,
+}: {
+  hasGeminiKey: boolean;
+}) {
   const [meals, setMeals] = useState<Meal[]>([]);
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(
+    new Date().toISOString().slice(0, 10),
+  );
   const [description, setDescription] = useState("");
   const [mealType, setMealType] = useState("BREAKFAST");
-  const [mealTime, setMealTime] = useState(new Date().toISOString().slice(0, 16));
+  const [mealTime, setMealTime] = useState(
+    new Date().toISOString().slice(0, 16),
+  );
   const [statusMessage, setStatusMessage] = useState("");
 
   const loadData = useCallback(async () => {
-    const mealsResponse = await fetch(`/api/nutrition/meals?date=${selectedDate}`);
+    const mealsResponse = await fetch(
+      `/api/nutrition/meals?date=${selectedDate}`,
+    );
     if (!mealsResponse.ok) {
       setStatusMessage("Unable to load meals for the selected date.");
       return;
@@ -85,16 +95,20 @@ export function NutritionDashboard({ hasGeminiKey }: { hasGeminiKey: boolean }) 
 
     if (!response.ok) {
       const body = await response.json().catch(() => null);
-      
+
       // FIX: Check if the error is a Zod validation object and flatten it into a string
       if (body?.error && typeof body.error === "object") {
         const messages = Object.entries(body.error)
-          .map(([field, msgs]) => `${field}: ${Array.isArray(msgs) ? msgs.join(", ") : String(msgs)}`)
+          .map(
+            ([field, msgs]) =>
+              `${field}: ${Array.isArray(msgs) ? msgs.join(", ") : String(msgs)}`,
+          )
           .join(" | ");
         setStatusMessage(messages || "Validation failed.");
       } else {
         setStatusMessage(
-          body?.error || "Could not analyze and log the meal. Ensure Gemini credentials are configured."
+          body?.error ||
+            "Could not analyze and log the meal. Ensure Gemini credentials are configured.",
         );
       }
       return;
@@ -107,139 +121,169 @@ export function NutritionDashboard({ hasGeminiKey }: { hasGeminiKey: boolean }) 
     await loadData();
   };
 
+  const inputClasses =
+    "w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#eeff00]";
+
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6 lg:px-8">
+    <div className="flex flex-col gap-8">
+      {/* Header */}
       <div className="flex flex-col gap-3">
-        <Link href="/dashboard" className="text-sm font-medium text-primary hover:underline">
-          ← Back to home
+        <Link
+          href="/dashboard"
+          className="text-sm font-semibold text-[#eeff00] transition hover:opacity-80"
+        >
+          ← Back to dashboard
         </Link>
         <div className="space-y-2">
-          <p className="text-sm font-medium uppercase tracking-[0.24em] text-muted-foreground">
-            Phase 4
+          <p className="text-xs font-semibold tracking-[0.24em] text-[#eeff00] uppercase">
+            Fuel tracker
           </p>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+          <h1 className="font-heading text-3xl font-bold tracking-tight text-white sm:text-4xl">
             Nutrition tracking
           </h1>
-          <p className="max-w-2xl text-sm leading-7 text-muted-foreground sm:text-base">
+          <p className="max-w-2xl text-sm leading-7 text-[#94a3b8] sm:text-base">
             Track meals, calories, and macro totals for the day.
           </p>
         </div>
       </div>
 
       {statusMessage ? (
-        <div className="rounded-lg border border-border/70 bg-muted/40 px-4 py-3 text-sm text-foreground">
+        <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-[#94a3b8]">
           {statusMessage}
         </div>
       ) : null}
 
-      <div className="grid gap-6">
-        <section className="rounded-2xl border border-border/70 bg-card p-5 shadow-sm">
-          <div className="mb-4">
-            <h2 className="text-xl font-semibold">Log a meal</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Describe your meal in plain language and Gemini will estimate the macros.
-            </p>
-          </div>
-          <form className="space-y-4" onSubmit={handleLogMeal}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="text-sm font-medium text-foreground">
-                Meal type
-                <select
-                  value={mealType}
-                  onChange={(event) => setMealType(event.target.value)}
-                  className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none ring-0"
-                >
-                  <option value="BREAKFAST">Breakfast</option>
-                  <option value="LUNCH">Lunch</option>
-                  <option value="DINNER">Dinner</option>
-                  <option value="SNACK">Snack</option>
-                </select>
-              </label>
-              <label className="text-sm font-medium text-foreground">
-                Time
-                <input
-                  type="datetime-local"
-                  value={mealTime}
-                  onChange={(event) => setMealTime(event.target.value)}
-                  className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none ring-0"
-                />
-              </label>
-            </div>
-
-            <label className="text-sm font-medium text-foreground">
-              Meal description
-              <textarea
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                className="mt-1 min-h-40 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none ring-0"
-                placeholder="Example: Grilled chicken salad with mixed greens, avocado, tomatoes, feta cheese, olive oil dressing, and a side of quinoa."
+      {/* Log a meal */}
+      <section className="rounded-2xl border border-white/10 bg-[#131921]/60 p-6 backdrop-blur-md">
+        <div className="mb-4">
+          <h2 className="font-heading text-xl font-bold tracking-tight text-white">
+            Log a meal
+          </h2>
+          <p className="mt-1 text-sm text-[#94a3b8]">
+            Describe your meal in plain language and Gemini will estimate the
+            macros.
+          </p>
+        </div>
+        <form className="space-y-4" onSubmit={handleLogMeal}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="text-sm font-medium text-white">
+              Meal type
+              <select
+                value={mealType}
+                onChange={(event) => setMealType(event.target.value)}
+                className={`mt-1 ${inputClasses}`}
+              >
+                <option value="BREAKFAST">Breakfast</option>
+                <option value="LUNCH">Lunch</option>
+                <option value="DINNER">Dinner</option>
+                <option value="SNACK">Snack</option>
+              </select>
+            </label>
+            <label className="text-sm font-medium text-white">
+              Time
+              <input
+                type="datetime-local"
+                value={mealTime}
+                onChange={(event) => setMealTime(event.target.value)}
+                className={`mt-1 ${inputClasses}`}
               />
             </label>
+          </div>
 
-            <Button type="submit" disabled={!hasGeminiKey}>
-              Analyze and log meal
-            </Button>
-          </form>
-        </section>
-      </div>
+          <label className="text-sm font-medium text-white">
+            Meal description
+            <textarea
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              className={`mt-1 min-h-40 ${inputClasses}`}
+              placeholder="Example: Grilled chicken salad with mixed greens, avocado, tomatoes, feta cheese, olive oil dressing, and a side of quinoa."
+            />
+          </label>
 
-      <section className="rounded-2xl border border-border/70 bg-card p-5 shadow-sm">
+          <button
+            type="submit"
+            disabled={!hasGeminiKey}
+            className="glass-button-lime inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Analyze and log meal
+          </button>
+          {!hasGeminiKey && (
+            <p className="text-xs text-[#475569]">
+              Gemini API key is not configured — meal logging is disabled.
+            </p>
+          )}
+        </form>
+      </section>
+
+      {/* Daily overview */}
+      <section className="rounded-2xl border border-white/10 bg-[#131921]/60 p-6 backdrop-blur-md">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-xl font-semibold">Daily nutrition overview</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
+            <h2 className="font-heading text-xl font-bold tracking-tight text-white">
+              Daily nutrition overview
+            </h2>
+            <p className="mt-1 text-sm text-[#94a3b8]">
               Review your totals for the selected day.
             </p>
           </div>
-          <label className="text-sm font-medium text-foreground">
+          <label className="text-sm font-medium text-white">
             Date
             <input
               type="date"
               value={selectedDate}
               onChange={(event) => setSelectedDate(event.target.value)}
-              className="ml-2 rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none ring-0"
+              className={`ml-2 ${inputClasses} py-2!`}
             />
           </label>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-xl border border-border/70 bg-muted/20 p-4">
-            <p className="text-sm text-muted-foreground">Calories</p>
-            <p className="mt-2 text-2xl font-semibold">{summary.calories.toFixed(0)}</p>
-          </div>
-          <div className="rounded-xl border border-border/70 bg-muted/20 p-4">
-            <p className="text-sm text-muted-foreground">Protein</p>
-            <p className="mt-2 text-2xl font-semibold">{summary.protein.toFixed(0)} g</p>
-          </div>
-          <div className="rounded-xl border border-border/70 bg-muted/20 p-4">
-            <p className="text-sm text-muted-foreground">Carbs</p>
-            <p className="mt-2 text-2xl font-semibold">{summary.carbs.toFixed(0)} g</p>
-          </div>
-          <div className="rounded-xl border border-border/70 bg-muted/20 p-4">
-            <p className="text-sm text-muted-foreground">Fat</p>
-            <p className="mt-2 text-2xl font-semibold">{summary.fat.toFixed(0)} g</p>
-          </div>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <GlassStat
+            label="CALORIES"
+            value={summary.calories.toFixed(0)}
+            hover={false}
+          />
+          <GlassStat
+            label="PROTEIN"
+            value={`${summary.protein.toFixed(0)} g`}
+            hover={false}
+          />
+          <GlassStat
+            label="CARBS"
+            value={`${summary.carbs.toFixed(0)} g`}
+            hover={false}
+          />
+          <GlassStat
+            label="FAT"
+            value={`${summary.fat.toFixed(0)} g`}
+            hover={false}
+          />
         </div>
 
         <div className="mt-6 space-y-3">
           {meals.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border/70 p-6 text-sm text-muted-foreground">
+            <div className="rounded-xl border border-dashed border-white/10 p-6 text-sm text-[#475569]">
               No meals logged for this day yet.
             </div>
           ) : (
             meals.map((meal) => (
-              <div key={meal.id} className="rounded-xl border border-border/70 p-4">
+              <div
+                key={meal.id}
+                className="rounded-xl border border-white/10 bg-white/5 p-4"
+              >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h3 className="font-semibold">{meal.type}</h3>
-                    <p className="mt-1 text-sm text-muted-foreground">
+                    <h3 className="font-heading font-semibold text-white">
+                      {meal.type.charAt(0) + meal.type.slice(1).toLowerCase()}
+                    </h3>
+                    <p className="mt-1 text-sm text-[#475569]">
                       {new Date(meal.eatenAt).toLocaleString(undefined, {
                         hour: "numeric",
                         minute: "2-digit",
                       })}
                     </p>
                     {meal.notes ? (
-                      <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">
+                      <p className="mt-2 text-sm whitespace-pre-wrap text-[#94a3b8]">
                         {String(meal.notes)}
                       </p>
                     ) : null}
@@ -247,9 +291,14 @@ export function NutritionDashboard({ hasGeminiKey }: { hasGeminiKey: boolean }) 
                 </div>
                 <ul className="mt-3 space-y-2">
                   {meal.items.map((item) => (
-                    <li key={item.id} className="flex items-center justify-between rounded-lg bg-muted/20 px-3 py-2 text-sm">
-                      <span>{item.food.name}</span>
-                      <span className="text-muted-foreground">{String(item.quantity)} serving(s)</span>
+                    <li
+                      key={item.id}
+                      className="flex items-center justify-between rounded-lg border border-white/10 bg-[#131921]/60 px-3 py-2 text-sm"
+                    >
+                      <span className="text-white">{item.food.name}</span>
+                      <span className="text-[#94a3b8]">
+                        {String(item.quantity)} serving(s)
+                      </span>
                     </li>
                   ))}
                 </ul>

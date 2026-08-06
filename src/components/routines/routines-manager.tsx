@@ -1,8 +1,9 @@
-'use client';
+"use client";
 
-import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import Link from 'next/link';
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { Play, Pencil, Trash2 } from "lucide-react";
 
 /* -------------------------------------------------------------------------- */
 /*  Types                                                                     */
@@ -35,7 +36,13 @@ interface Routine {
 /* -------------------------------------------------------------------------- */
 
 const DAYS_OF_WEEK = [
-  'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY',
+  "MONDAY",
+  "TUESDAY",
+  "WEDNESDAY",
+  "THURSDAY",
+  "FRIDAY",
+  "SATURDAY",
+  "SUNDAY",
 ] as const;
 
 function dayLabel(day: string) {
@@ -44,7 +51,7 @@ function dayLabel(day: string) {
 
 async function fetchJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
-  if (!res.ok) throw new Error('Request failed');
+  if (!res.ok) throw new Error("Request failed");
   return res.json() as Promise<T>;
 }
 
@@ -57,34 +64,34 @@ export function RoutinesManager() {
   const [editRoutine, setEditRoutine] = useState<Routine | null>(null);
 
   const { data: templates = [] } = useQuery<Template[]>({
-    queryKey: ['templates'],
-    queryFn: () => fetchJson('/api/templates'),
+    queryKey: ["templates"],
+    queryFn: () => fetchJson("/api/templates"),
   });
 
   const { data: routines = [], isLoading } = useQuery<Routine[]>({
-    queryKey: ['routines'],
-    queryFn: () => fetchJson('/api/routines'),
+    queryKey: ["routines"],
+    queryFn: () => fetchJson("/api/routines"),
   });
 
   const activateMutation = useMutation({
     mutationFn: (routineId: string) =>
-      fetch('/api/routines/active', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      fetch("/api/routines/active", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ routineId }),
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['routines'] });
-      queryClient.invalidateQueries({ queryKey: ['routines-today'] });
+      queryClient.invalidateQueries({ queryKey: ["routines"] });
+      queryClient.invalidateQueries({ queryKey: ["routines-today"] });
     },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (routineId: string) =>
-      fetch(`/api/routines/${routineId}`, { method: 'DELETE' }),
+      fetch(`/api/routines/${routineId}`, { method: "DELETE" }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['routines'] });
-      queryClient.invalidateQueries({ queryKey: ['routines-today'] });
+      queryClient.invalidateQueries({ queryKey: ["routines"] });
+      queryClient.invalidateQueries({ queryKey: ["routines-today"] });
     },
   });
 
@@ -96,19 +103,19 @@ export function RoutinesManager() {
   }) => {
     const url = editRoutine
       ? `/api/routines/${editRoutine.id}`
-      : '/api/routines';
-    const method = editRoutine ? 'PUT' : 'POST';
+      : "/api/routines";
+    const method = editRoutine ? "PUT" : "POST";
 
     const res = await fetch(url, {
       method,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     });
 
     if (res.ok) {
       setEditRoutine(null);
-      queryClient.invalidateQueries({ queryKey: ['routines'] });
-      queryClient.invalidateQueries({ queryKey: ['routines-today'] });
+      queryClient.invalidateQueries({ queryKey: ["routines"] });
+      queryClient.invalidateQueries({ queryKey: ["routines-today"] });
     }
   };
 
@@ -116,17 +123,21 @@ export function RoutinesManager() {
     <div className="flex flex-col gap-8">
       {/* Header */}
       <div className="flex flex-col gap-3">
-        <p className="text-sm font-medium uppercase tracking-[0.24em] text-muted-foreground">Phase 9</p>
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Weekly routine</h1>
-        <p className="max-w-2xl text-sm leading-7 text-muted-foreground sm:text-base">
-          Set up a weekly training schedule. Assign templates to each day, mark rest days, and
-          your dashboard will show what&apos;s on the agenda.
+        <p className="text-xs font-semibold tracking-[0.24em] text-[#eeff00] uppercase">
+          Weekly split
+        </p>
+        <h1 className="font-heading text-3xl font-bold tracking-tight text-white sm:text-4xl">
+          Weekly routine
+        </h1>
+        <p className="max-w-2xl text-sm leading-7 text-[#94a3b8] sm:text-base">
+          Set up a weekly training schedule. Assign templates to each day, mark
+          rest days, and your dashboard will show what&apos;s on the agenda.
         </p>
       </div>
 
       {/* Create / Edit form */}
       <RoutineForm
-        key={editRoutine?.id ?? 'new'}
+        key={editRoutine?.id ?? "new"}
         templates={templates}
         initial={editRoutine}
         onSave={saveRoutine}
@@ -135,7 +146,7 @@ export function RoutinesManager() {
 
       {/* Routine list */}
       {isLoading ? (
-        <div className="rounded-2xl border border-border/70 bg-card p-5 text-sm text-muted-foreground shadow-sm">
+        <div className="rounded-2xl border border-white/10 bg-white/5 p-5 text-sm text-[#94a3b8]">
           Loading routines...
         </div>
       ) : routines.length > 0 ? (
@@ -143,44 +154,50 @@ export function RoutinesManager() {
           {routines.map((routine) => (
             <div
               key={routine.id}
-              className="rounded-2xl border border-border/70 bg-card p-5 shadow-sm"
+              className="rounded-2xl border border-white/10 bg-[#131921]/60 p-5 backdrop-blur-md"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-3">
-                    <h3 className="text-lg font-semibold">{routine.name}</h3>
+                    <h3 className="font-heading text-lg font-bold tracking-tight text-white">
+                      {routine.name}
+                    </h3>
                     {routine.isActive && (
-                      <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                      <span className="rounded-full border border-[#eeff00]/20 bg-[#eeff00]/10 px-2.5 py-0.5 text-xs font-medium text-[#eeff00]">
                         Active
                       </span>
                     )}
                   </div>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Start: {dayLabel(routine.startDay)} &middot; Summary:{' '}
+                  <p className="mt-1 text-sm text-[#94a3b8]">
+                    Start: {dayLabel(routine.startDay)} &middot; Summary:{" "}
                     {dayLabel(routine.summaryDay)}
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex shrink-0 gap-2">
                   {!routine.isActive && (
                     <button
                       onClick={() => activateMutation.mutate(routine.id)}
-                      className="cursor-pointer rounded-lg bg-foreground px-3 py-1.5 text-xs font-medium text-background transition hover:opacity-80"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#eeff00]/20 bg-[#eeff00]/10 px-3 py-1.5 text-xs font-medium text-[#eeff00] transition hover:bg-[#eeff00]/20"
                     >
+                      <Play className="h-3 w-3 fill-current" />
                       Activate
                     </button>
                   )}
                   <button
                     onClick={() => setEditRoutine(routine)}
-                    className="cursor-pointer rounded-lg border border-border/70 bg-muted/20 px-3 py-1.5 text-xs font-medium transition hover:bg-muted"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/10"
                   >
+                    <Pencil className="h-3 w-3" />
                     Edit
                   </button>
                   <button
                     onClick={() => {
-                      if (confirm('Delete this routine?')) deleteMutation.mutate(routine.id);
+                      if (confirm("Delete this routine?"))
+                        deleteMutation.mutate(routine.id);
                     }}
-                    className="cursor-pointer rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-500/20 dark:text-red-400"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-500/20"
                   >
+                    <Trash2 className="h-3 w-3" />
                     Delete
                   </button>
                 </div>
@@ -192,8 +209,8 @@ export function RoutinesManager() {
                     key={day.dayOfWeek}
                     className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
                       day.isRestDay
-                        ? 'border-border/50 bg-muted/20 text-muted-foreground'
-                        : 'border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                        ? "border-white/10 bg-white/5 text-[#475569]"
+                        : "border-[#eeff00]/20 bg-[#eeff00]/10 text-[#eeff00]"
                     }`}
                   >
                     {dayLabel(day.dayOfWeek)}
@@ -208,16 +225,20 @@ export function RoutinesManager() {
           ))}
         </div>
       ) : (
-        <div className="rounded-2xl border border-dashed border-border/70 bg-card p-8 text-center shadow-sm">
-          <p className="text-sm text-muted-foreground">
-            No routines yet. Fill out the form above to create your first weekly schedule.
+        <div className="rounded-2xl border border-dashed border-white/10 bg-white/5 p-8 text-center">
+          <p className="text-sm text-[#94a3b8]">
+            No routines yet. Fill out the form above to create your first weekly
+            schedule.
           </p>
         </div>
       )}
 
       {/* Back link */}
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Link href="/dashboard" className="font-medium text-primary hover:underline">
+      <div className="flex items-center gap-2 text-sm text-[#94a3b8]">
+        <Link
+          href="/dashboard"
+          className="font-medium text-[#eeff00] transition hover:opacity-80"
+        >
           Back to dashboard
         </Link>
       </div>
@@ -237,18 +258,23 @@ function RoutineForm({
 }: {
   templates: Template[];
   initial: Routine | null;
-  onSave: (data: { name: string; startDay: string; summaryDay: string; days: RoutineDay[] }) => void;
+  onSave: (data: {
+    name: string;
+    startDay: string;
+    summaryDay: string;
+    days: RoutineDay[];
+  }) => void;
   onCancel: () => void;
 }) {
-  const [name, setName] = useState(initial?.name ?? '');
-  const [startDay, setStartDay] = useState(initial?.startDay ?? 'MONDAY');
-  const [summaryDay, setSummaryDay] = useState(initial?.summaryDay ?? 'SUNDAY');
+  const [name, setName] = useState(initial?.name ?? "");
+  const [startDay, setStartDay] = useState(initial?.startDay ?? "MONDAY");
+  const [summaryDay, setSummaryDay] = useState(initial?.summaryDay ?? "SUNDAY");
   const [days, setDays] = useState<RoutineDay[]>(
     initial?.days ??
       DAYS_OF_WEEK.map((d) => ({
         dayOfWeek: d,
         templateId: null,
-        isRestDay: d === 'SUNDAY',
+        isRestDay: d === "SUNDAY",
       })),
   );
 
@@ -262,48 +288,58 @@ function RoutineForm({
   };
 
   return (
-    <section className="rounded-2xl border border-border/70 bg-card p-5 shadow-sm">
-      <h2 className="text-xl font-semibold">
-        {initial ? `Edit: ${initial.name}` : 'Create new routine'}
+    <section className="rounded-2xl border border-white/10 bg-[#131921]/60 p-6 backdrop-blur-md">
+      <h2 className="font-heading text-xl font-bold tracking-tight text-white">
+        {initial ? `Edit: ${initial.name}` : "Create new routine"}
       </h2>
-      <p className="mt-1 text-sm text-muted-foreground">
+      <p className="mt-1 text-sm text-[#94a3b8]">
         {initial
-          ? 'Update the routine name, day assignments, or template selections.'
-          : 'Give your routine a name and assign a template to each day of the week.'}
+          ? "Update the routine name, day assignments, or template selections."
+          : "Give your routine a name and assign a template to each day of the week."}
       </p>
 
       <div className="mt-5 grid gap-4 sm:grid-cols-3">
         <div>
-          <label className="text-sm font-medium text-foreground">Routine name</label>
+          <label className="mb-1 block text-sm font-medium text-white">
+            Routine name
+          </label>
           <input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Upper/Lower Split"
-            className="mt-1 w-full rounded-lg border border-border/70 bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-foreground"
+            className="w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#eeff00]"
           />
         </div>
         <div>
-          <label className="text-sm font-medium text-foreground">Start day</label>
+          <label className="mb-1 block text-sm font-medium text-white">
+            Start day
+          </label>
           <select
             value={startDay}
             onChange={(e) => setStartDay(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-border/70 bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-foreground"
+            className="w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#eeff00]"
           >
             {DAYS_OF_WEEK.map((d) => (
-              <option key={d} value={d}>{dayLabel(d)}</option>
+              <option key={d} value={d}>
+                {dayLabel(d)}
+              </option>
             ))}
           </select>
         </div>
         <div>
-          <label className="text-sm font-medium text-foreground">Summary day</label>
+          <label className="mb-1 block text-sm font-medium text-white">
+            Summary day
+          </label>
           <select
             value={summaryDay}
             onChange={(e) => setSummaryDay(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-border/70 bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-foreground"
+            className="w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#eeff00]"
           >
             {DAYS_OF_WEEK.map((d) => (
-              <option key={d} value={d}>{dayLabel(d)}</option>
+              <option key={d} value={d}>
+                {dayLabel(d)}
+              </option>
             ))}
           </select>
         </div>
@@ -315,13 +351,15 @@ function RoutineForm({
             key={day.dayOfWeek}
             className={`rounded-xl border p-3 ${
               day.isRestDay
-                ? 'border-border/50 bg-muted/10'
-                : 'border-border/70 bg-muted/20'
+                ? "border-white/10 bg-white/5"
+                : "border-white/10 bg-[#131921]/60"
             }`}
           >
-            <p className="text-sm font-semibold">{dayLabel(day.dayOfWeek)}</p>
+            <p className="text-sm font-semibold text-white">
+              {dayLabel(day.dayOfWeek)}
+            </p>
 
-            <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+            <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs text-[#94a3b8]">
               <input
                 type="checkbox"
                 checked={day.isRestDay}
@@ -331,24 +369,26 @@ function RoutineForm({
                     templateId: e.target.checked ? null : day.templateId,
                   })
                 }
-                className="cursor-pointer"
+                className="cursor-pointer accent-[#eeff00]"
               />
               Rest day
             </label>
 
             {!day.isRestDay && (
               <select
-                value={day.templateId ?? ''}
+                value={day.templateId ?? ""}
                 onChange={(e) =>
                   updateDay(day.dayOfWeek, {
                     templateId: e.target.value || null,
                   })
                 }
-                className="mt-2 w-full rounded-lg border border-border/70 bg-background px-2 py-1.5 text-xs text-foreground outline-none focus:border-foreground"
+                className="mt-2 w-full rounded-lg border border-white/10 bg-[#131921]/60 px-2 py-1.5 text-xs text-white outline-none focus:border-[#eeff00]"
               >
                 <option value="">— Select template —</option>
                 {templates.map((t) => (
-                  <option key={t.id} value={t.id}>{t.name}</option>
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
                 ))}
               </select>
             )}
@@ -371,14 +411,14 @@ function RoutineForm({
               })),
             })
           }
-          className="cursor-pointer rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
+          className="cursor-pointer rounded-xl border border-[#eeff00]/20 bg-[#eeff00]/10 px-4 py-2 text-sm font-medium text-[#eeff00] transition hover:bg-[#eeff00]/20 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {initial ? 'Save changes' : 'Create routine'}
+          {initial ? "Save changes" : "Create routine"}
         </button>
         {initial && (
           <button
             onClick={onCancel}
-            className="cursor-pointer rounded-lg border border-border/70 bg-muted/20 px-4 py-2 text-sm font-medium transition hover:bg-muted"
+            className="cursor-pointer rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10"
           >
             Cancel
           </button>
