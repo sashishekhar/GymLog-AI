@@ -4,8 +4,11 @@ import { usePathname } from "next/navigation";
 
 export function LandingGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isLanding = pathname === "/";
+  const isPublicPage =
+    pathname === "/" ||
+    pathname.startsWith("/sign-in") ||
+    pathname.startsWith("/sign-up");
 
-  if (isLanding) return null;
+  if (isPublicPage) return null;
   return <>{children}</>;
 }
