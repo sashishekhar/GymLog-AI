@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
@@ -10,10 +10,8 @@ import {
   Apple,
   Weight,
   Play,
-  ArrowRight,
   Trophy,
   BarChart3,
-  Brain,
   Sparkles,
   CalendarDays,
 } from "lucide-react";
@@ -48,11 +46,6 @@ interface NutritionMeal {
 interface WeightLog {
   id: string;
   weightKg: number | string | null;
-  loggedAt: string;
-}
-interface BodyMeasurement {
-  id: string;
-  chestCm: number | string | null;
   loggedAt: string;
 }
 interface AgendaData {
@@ -256,7 +249,7 @@ export function DashboardOverview() {
                 : "—",
               icon: Weight,
             },
-          ].map((stat, i) => (
+          ].map((stat) => (
             <motion.div
               key={stat.label}
               variants={{
@@ -273,6 +266,7 @@ export function DashboardOverview() {
                 value={stat.value}
                 icon={stat.icon}
                 trend={stat.trend}
+                hover={false}
               />
             </motion.div>
           ))}
@@ -307,7 +301,7 @@ export function DashboardOverview() {
         </div>
 
         {/* ── Recent Activity ── */}
-        <GlassCard>
+        <GlassCard hover={false}>
           <div className="flex items-center justify-between gap-3 p-4">
             <div>
               <h3 className="font-heading text-lg font-bold text-white">

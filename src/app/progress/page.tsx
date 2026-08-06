@@ -26,7 +26,7 @@ const ProgressPage = () => {
         </div>
 
         <div className="mb-8 grid gap-4 md:grid-cols-3">
-          <GlassCard className="p-4">
+          <GlassCard hover={false} className="p-4">
             <p className="text-xs font-semibold tracking-wider text-[#eeff00] uppercase">
               WEIGHT TREND
             </p>
@@ -37,7 +37,7 @@ const ProgressPage = () => {
               Keep a consistent record of your body weight over time.
             </p>
           </GlassCard>
-          <GlassCard className="p-4">
+          <GlassCard hover={false} className="p-4">
             <p className="text-xs font-semibold tracking-wider text-[#eeff00] uppercase">
               BODY MEASUREMENTS
             </p>
@@ -48,7 +48,7 @@ const ProgressPage = () => {
               Monitor chest, waist, arms, thighs, and shoulders.
             </p>
           </GlassCard>
-          <GlassCard className="p-4">
+          <GlassCard hover={false} className="p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold tracking-wider text-[#eeff00] uppercase">
