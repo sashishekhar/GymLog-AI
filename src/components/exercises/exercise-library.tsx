@@ -4,6 +4,8 @@ import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { GlassSelect } from "@/components/ui/glass-select";
+import { SkeletonChart } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
 
 interface Exercise {
   id: string;
@@ -128,13 +130,20 @@ export function ExerciseLibrary() {
 
         {/* Exercise grid */}
         {isLoading ? (
-          <div className="rounded-xl border border-white/10 bg-white/5 p-6 text-sm text-[#94a3b8]">
-            Loading exercises...
-          </div>
+          <SkeletonChart />
         ) : filtered.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-white/10 p-6 text-sm text-[#94a3b8]">
-            No exercises match your filters. Try adjusting your search criteria.
-          </div>
+          <EmptyState
+            title="No exercises found"
+            message="Nothing matches your current search and filters."
+            action={{
+              label: "Clear filters",
+              onClick: () => {
+                setSearch("");
+                setCategoryFilter("All");
+                setMuscleFilter("All");
+              },
+            }}
+          />
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {filtered.map((ex) => (

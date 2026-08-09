@@ -3,6 +3,7 @@
 import { useState, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /* -------------------------------------------------------------------------- */
 /*  Types                                                                     */
@@ -238,8 +239,11 @@ function IdleState({ label }: { label: string }) {
 
 function LoadingState() {
   return (
-    <div className="rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-[#94a3b8]">
-      Analysing your training data&hellip;
+    <div className="space-y-2.5 rounded-xl border border-white/10 bg-white/5 p-4">
+      <Skeleton className="h-3.5 w-3/4" />
+      <Skeleton className="h-3.5 w-full" />
+      <Skeleton className="h-3.5 w-5/6" />
+      <Skeleton className="h-3.5 w-2/3" />
     </div>
   );
 }

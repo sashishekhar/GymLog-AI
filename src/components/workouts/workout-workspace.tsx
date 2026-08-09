@@ -6,6 +6,9 @@ import Link from "next/link";
 import { ActiveWorkoutSession } from "@/components/workouts/active-workout-session";
 import { ExerciseSelector } from "@/components/exercises/exercise-selector";
 import { GlassSelect } from "@/components/ui/glass-select";
+import { useToast } from "@/components/ui/toast";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 type Exercise = {
   id: string;
@@ -84,7 +87,9 @@ export function WorkoutWorkspace() {
   const [activeSession, setActiveSession] = useState<WorkoutSession | null>(
     null,
   );
-  const [statusMessage, setStatusMessage] = useState("");
+  const [templateToDelete, setTemplateToDelete] =
+    useState<WorkoutTemplate | null>(null);
+  const toast = useToast();
 
   const loadData = async () => {
     const [exercisesResponse, templatesResponse, sessionsResponse] =
@@ -163,7 +168,7 @@ export function WorkoutWorkspace() {
     });
 
     if (!response.ok) {
-      setStatusMessage("Could not create the exercise.");
+      toast.error("Could not create the exercise.");
       return;
     }
 
@@ -171,7 +176,7 @@ export function WorkoutWorkspace() {
     setPrimaryMuscleGroup("");
     setExerciseCategory("STRENGTH");
     setExerciseEquipment("");
-    setStatusMessage("Exercise created.");
+    toast.success("Exercise created.");
     await loadData();
   };
 
@@ -189,14 +194,14 @@ export function WorkoutWorkspace() {
     });
 
     if (!response.ok) {
-      setStatusMessage("Could not create the template.");
+      toast.error("Could not create the template.");
       return;
     }
 
     setTemplateName("");
     setTemplateDescription("");
     setTemplateExercises([{ exerciseId: "", order: 1 }]);
-    setStatusMessage("Template created.");
+    toast.success("Template created.");
     await loadData();
   };
 
@@ -206,11 +211,11 @@ export function WorkoutWorkspace() {
     });
 
     if (!response.ok) {
-      setStatusMessage("Could not delete the template.");
+      toast.error("Could not delete the template.");
       return;
     }
 
-    setStatusMessage("Template removed.");
+    toast.success("Template removed.");
     await loadData();
   };
 
@@ -222,13 +227,13 @@ export function WorkoutWorkspace() {
     });
 
     if (!response.ok) {
-      setStatusMessage("Could not start the workout.");
+      toast.error("Could not start the workout.");
       return;
     }
 
     const nextSession = await response.json();
     setActiveSession(nextSession);
-    setStatusMessage(`Started ${nextSession.name}.`);
+    toast.success(`Started ${nextSession.name}.`);
     await loadData();
   };
 
@@ -240,13 +245,13 @@ export function WorkoutWorkspace() {
     });
 
     if (!response.ok) {
-      setStatusMessage("Could not start a blank workout.");
+      toast.error("Could not start a blank workout.");
       return;
     }
 
     const nextSession = await response.json();
     setActiveSession(nextSession);
-    setStatusMessage(`Started ${nextSession.name}.`);
+    toast.success(`Started ${nextSession.name}.`);
     await loadData();
   };
 
@@ -256,12 +261,12 @@ export function WorkoutWorkspace() {
     });
 
     if (!response.ok) {
-      setStatusMessage("Could not discard the workout.");
+      toast.error("Could not discard the workout.");
       return;
     }
 
     setActiveSession(null);
-    setStatusMessage("Workout discarded.");
+    toast.success("Workout discarded.");
     await loadData();
   };
 
@@ -309,12 +314,6 @@ export function WorkoutWorkspace() {
             templates.
           </p>
         </div>
-
-        {statusMessage ? (
-          <div className="mb-8 rounded-2xl border border-white/10 bg-[#131921]/60 px-5 py-4 text-sm text-white backdrop-blur-md">
-            {statusMessage}
-          </div>
-        ) : null}
 
         <div className="grid gap-6">
           <section className="glass-card p-6">
@@ -389,7 +388,7 @@ export function WorkoutWorkspace() {
             </form>
           </section>
 
-          <section className="glass-card mb-6 p-6">
+          <section id="create-template-form" className="glass-card mb-6 p-6">
             <div className="mb-6">
               <p className="mb-2 text-xs font-semibold tracking-widest text-[#EEFF00] uppercase">
                 CREATE TEMPLATE
@@ -532,7 +531,6 @@ export function WorkoutWorkspace() {
             onRefresh={() => loadData()}
             onClose={() => setActiveSession(null)}
             onDiscard={() => discardSession(activeSession.id)}
-            onStatusMessageChange={setStatusMessage}
           />
         ) : null}
 
@@ -559,9 +557,18 @@ export function WorkoutWorkspace() {
           </div>
 
           {templates.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-white/10 p-6 text-sm text-[#94a3b8]">
-              No templates yet. Create your first one to start logging workouts.
-            </div>
+            <EmptyState
+              title="No templates yet"
+              message="Create your first template to start logging structured workouts."
+              action={{
+                label: "Create a template",
+                onClick: () => {
+                  document
+                    .getElementById("create-template-form")
+                    ?.scrollIntoView({ behavior: "smooth" });
+                },
+              }}
+            />
           ) : (
             <div className="space-y-4">
               {templates.map((template) => (
@@ -588,7 +595,7 @@ export function WorkoutWorkspace() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void deleteTemplate(template.id)}
+                        onClick={() => setTemplateToDelete(template)}
                         className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-5 py-2.5 text-sm font-medium text-red-400 transition hover:bg-red-500/20"
                       >
                         Delete
@@ -706,6 +713,22 @@ export function WorkoutWorkspace() {
             </div>
           )}
         </section>
+
+        <ConfirmDialog
+          open={templateToDelete !== null}
+          onOpenChange={(open) => {
+            if (!open) setTemplateToDelete(null);
+          }}
+          title="Delete this template?"
+          description="This permanently removes the template and its exercise structure. This action cannot be undone."
+          confirmLabel="Delete"
+          onConfirm={() => {
+            if (templateToDelete) {
+              void deleteTemplate(templateToDelete.id);
+            }
+            setTemplateToDelete(null);
+          }}
+        />
       </div>
     </main>
   );

@@ -7,6 +7,8 @@ import { GlassStat } from "@/components/ui/glass-stat";
 import { DatePicker } from "@/components/ui/date-picker";
 import { TimePicker } from "@/components/ui/time-picker";
 import { GlassSelect } from "@/components/ui/glass-select";
+import { useToast } from "@/components/ui/toast";
+import { EmptyState } from "@/components/ui/empty-state";
 
 function toDateInput(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -49,14 +51,14 @@ export function NutritionDashboard({
   const [mealType, setMealType] = useState("BREAKFAST");
   const [mealDate, setMealDate] = useState(() => toDateInput(new Date()));
   const [mealTime, setMealTime] = useState(() => toTimeInput(new Date()));
-  const [statusMessage, setStatusMessage] = useState("");
+  const toast = useToast();
 
   const loadData = useCallback(async () => {
     const mealsResponse = await fetch(
       `/api/nutrition/meals?date=${selectedDate}`,
     );
     if (!mealsResponse.ok) {
-      setStatusMessage("Unable to load meals for the selected date.");
+      toast.error("Unable to load meals for the selected date.");
       return;
     }
 
@@ -89,7 +91,7 @@ export function NutritionDashboard({
     event.preventDefault();
 
     if (!description.trim()) {
-      setStatusMessage("Please describe your meal before logging it.");
+      toast.error("Please describe your meal before logging it.");
       return;
     }
 
@@ -114,9 +116,9 @@ export function NutritionDashboard({
               `${field}: ${Array.isArray(msgs) ? msgs.join(", ") : String(msgs)}`,
           )
           .join(" | ");
-        setStatusMessage(messages || "Validation failed.");
+        toast.error(messages || "Validation failed.");
       } else {
-        setStatusMessage(
+        toast.error(
           body?.error ||
             "Could not analyze and log the meal. Ensure Gemini credentials are configured.",
         );
@@ -129,7 +131,7 @@ export function NutritionDashboard({
     const now = new Date();
     setMealDate(toDateInput(now));
     setMealTime(toTimeInput(now));
-    setStatusMessage("Meal logged and analyzed.");
+    toast.success("Meal logged and analyzed.");
     await loadData();
   };
 
@@ -156,14 +158,11 @@ export function NutritionDashboard({
         </div>
       </div>
 
-      {statusMessage ? (
-        <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-[#94a3b8]">
-          {statusMessage}
-        </div>
-      ) : null}
-
       {/* Log a meal */}
-      <section className="rounded-2xl border border-white/10 bg-[#131921]/60 p-6 backdrop-blur-md">
+      <section
+        id="log-meal-form"
+        className="rounded-2xl border border-white/10 bg-[#131921]/60 p-6 backdrop-blur-md"
+      >
         <div className="mb-4">
           <h2 className="font-heading text-xl font-bold tracking-tight text-white">
             Log a meal
@@ -278,9 +277,18 @@ export function NutritionDashboard({
 
         <div className="mt-6 space-y-3">
           {meals.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-white/10 p-6 text-sm text-[#475569]">
-              No meals logged for this day yet.
-            </div>
+            <EmptyState
+              title="Nothing logged yet"
+              message="No meals recorded for this day."
+              action={{
+                label: "Log a meal",
+                onClick: () => {
+                  document
+                    .getElementById("log-meal-form")
+                    ?.scrollIntoView({ behavior: "smooth" });
+                },
+              }}
+            />
           ) : (
             meals.map((meal) => (
               <div

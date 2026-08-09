@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Pencil, Trash2, Play, Pause, Flag, Check } from "lucide-react";
 import { GlassSelect } from "@/components/ui/glass-select";
+import { useToast } from "@/components/ui/toast";
 
 type WorkoutSet = {
   id: string;
@@ -37,7 +38,6 @@ type Props = {
   onRefresh: () => Promise<void>;
   onClose: () => void;
   onDiscard: () => Promise<void>;
-  onStatusMessageChange?: (message: string) => void;
 };
 
 export function ActiveWorkoutSession({
@@ -46,12 +46,11 @@ export function ActiveWorkoutSession({
   onRefresh,
   onClose,
   onDiscard,
-  onStatusMessageChange,
 }: Props) {
+  const toast = useToast();
   const [pendingWeight, setPendingWeight] = useState("");
   const [pendingReps, setPendingReps] = useState("");
   const [pendingNotes, setPendingNotes] = useState("");
-  const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [selectedExerciseToAddId, setSelectedExerciseToAddId] = useState("");
   const [editingSetId, setEditingSetId] = useState<string | null>(null);
   const [editWeight, setEditWeight] = useState("");
@@ -115,7 +114,7 @@ export function ActiveWorkoutSession({
 
   const addExerciseToSession = async (exerciseId: string) => {
     if (!exerciseId) {
-      setActionMessage("Choose an exercise before adding it.");
+      toast.error("Choose an exercise before adding it.");
       return;
     }
 
@@ -129,7 +128,7 @@ export function ActiveWorkoutSession({
     );
 
     if (!response.ok) {
-      setActionMessage("Could not add that exercise. Please try again.");
+      toast.error("Could not add that exercise. Please try again.");
       return;
     }
 
@@ -138,13 +137,12 @@ export function ActiveWorkoutSession({
     } | null;
     setSelectedExerciseId(addedExercise?.id ?? exerciseId);
     setSelectedExerciseToAddId(exerciseId);
-    setActionMessage(null);
     await onRefresh();
   };
 
   const addSet = async () => {
     if (!selectedExercise) {
-      setActionMessage("Choose an exercise before logging a set.");
+      toast.error("Choose an exercise before logging a set.");
       return;
     }
 
@@ -163,14 +161,13 @@ export function ActiveWorkoutSession({
     );
 
     if (!response.ok) {
-      setActionMessage("Could not save the set. Please try again.");
+      toast.error("Could not save the set. Please try again.");
       return;
     }
 
     setPendingWeight("");
     setPendingReps("");
     setPendingNotes("");
-    setActionMessage(null);
     await onRefresh();
   };
 
@@ -182,12 +179,11 @@ export function ActiveWorkoutSession({
     });
 
     if (!response.ok) {
-      setActionMessage("Could not update the workout status.");
+      toast.error("Could not update the workout status.");
       return;
     }
 
-    setActionMessage(null);
-    onStatusMessageChange?.(
+    toast.success(
       nextStatus === "PAUSED"
         ? `Paused ${session.name}.`
         : `Resumed ${session.name}.`,
@@ -203,11 +199,10 @@ export function ActiveWorkoutSession({
     });
 
     if (!response.ok) {
-      setActionMessage("Could not save the session notes.");
+      toast.error("Could not save the session notes.");
       return;
     }
 
-    setActionMessage(null);
     await onRefresh();
   };
 
@@ -234,7 +229,7 @@ export function ActiveWorkoutSession({
     });
 
     if (!response.ok) {
-      setActionMessage("Could not update that set.");
+      toast.error("Could not update that set.");
       return;
     }
 
@@ -242,7 +237,6 @@ export function ActiveWorkoutSession({
     setEditWeight("");
     setEditReps("");
     setEditNotes("");
-    setActionMessage(null);
     await onRefresh();
   };
 
@@ -251,11 +245,10 @@ export function ActiveWorkoutSession({
       method: "DELETE",
     });
     if (!response.ok) {
-      setActionMessage("Could not delete that set.");
+      toast.error("Could not delete that set.");
       return;
     }
 
-    setActionMessage(null);
     await onRefresh();
   };
 
@@ -267,12 +260,11 @@ export function ActiveWorkoutSession({
     });
 
     if (!response.ok) {
-      setActionMessage("Could not finish the workout. Please try again.");
+      toast.error("Could not finish the workout. Please try again.");
       return;
     }
 
-    setActionMessage(null);
-    onStatusMessageChange?.(`Finished ${session.name}.`);
+    toast.success(`Finished ${session.name}.`);
     await onRefresh();
     onClose();
   };
@@ -389,12 +381,6 @@ export function ActiveWorkoutSession({
           ))}
         </div>
       </div>
-
-      {actionMessage ? (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-300">
-          {actionMessage}
-        </div>
-      ) : null}
 
       {/* Log sets for selected exercise */}
       {selectedExercise ? (

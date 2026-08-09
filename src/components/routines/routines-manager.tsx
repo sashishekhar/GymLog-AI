@@ -5,6 +5,9 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { Play, Pencil, Trash2 } from "lucide-react";
 import { GlassSelect } from "@/components/ui/glass-select";
+import { SkeletonCard } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 /* -------------------------------------------------------------------------- */
 /*  Types                                                                     */
@@ -63,6 +66,7 @@ async function fetchJson<T>(url: string): Promise<T> {
 export function RoutinesManager() {
   const queryClient = useQueryClient();
   const [editRoutine, setEditRoutine] = useState<Routine | null>(null);
+  const [routineToDelete, setRoutineToDelete] = useState<Routine | null>(null);
 
   const { data: templates = [] } = useQuery<Template[]>({
     queryKey: ["templates"],
@@ -152,9 +156,7 @@ export function RoutinesManager() {
 
       {/* Routine list */}
       {isLoading ? (
-        <div className="rounded-2xl border border-white/10 bg-white/5 p-5 text-sm text-[#94a3b8]">
-          Loading routines...
-        </div>
+        <SkeletonCard />
       ) : routines.length > 0 ? (
         <div className="space-y-4">
           {routines.map((routine) => (
@@ -197,10 +199,7 @@ export function RoutinesManager() {
                     Edit
                   </button>
                   <button
-                    onClick={() => {
-                      if (confirm("Delete this routine?"))
-                        deleteMutation.mutate(routine.id);
-                    }}
+                    onClick={() => setRoutineToDelete(routine)}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-500/20"
                   >
                     <Trash2 className="h-3 w-3" />
@@ -231,15 +230,29 @@ export function RoutinesManager() {
           ))}
         </div>
       ) : (
-        <div className="rounded-2xl border border-dashed border-white/10 bg-white/5 p-8 text-center">
-          <p className="text-sm text-[#94a3b8]">
-            No routines yet. Fill out the form above to create your first weekly
-            schedule.
-          </p>
-        </div>
+        <EmptyState
+          title="No routines yet"
+          message="Fill out the form above to create your first weekly schedule."
+        />
       )}
 
       {/* Back link */}
+
+      <ConfirmDialog
+        open={routineToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setRoutineToDelete(null);
+        }}
+        title="Delete this routine?"
+        description="This permanently removes the routine and its weekly schedule. This action cannot be undone."
+        confirmLabel="Delete"
+        onConfirm={() => {
+          if (routineToDelete) {
+            deleteMutation.mutate(routineToDelete.id);
+          }
+          setRoutineToDelete(null);
+        }}
+      />
     </div>
   );
 }

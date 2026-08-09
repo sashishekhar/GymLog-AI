@@ -2,6 +2,7 @@
 
 import React, { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { SkeletonCard } from "@/components/ui/skeleton";
 
 interface PR {
   reps: number;
@@ -65,9 +66,7 @@ const PRs: React.FC<PRsProps> = ({ exerciseId }) => {
       </div>
 
       {isLoading ? (
-        <div className="rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-[#94a3b8]">
-          Loading PRs...
-        </div>
+        <SkeletonCard />
       ) : prs?.length ? (
         <div className="overflow-hidden rounded-xl border border-white/10">
           <table className="min-w-full divide-y divide-white/10">

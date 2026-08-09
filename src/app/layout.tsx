@@ -7,6 +7,7 @@ import { SwRegister } from "@/components/common/sw-register";
 import { FloatingNav } from "@/components/navigation/floating-nav";
 import { MobileNav } from "@/components/navigation/mobile-nav";
 import { LandingGuard } from "@/components/navigation/landing-guard";
+import { ToastProvider } from "@/components/ui/toast";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -44,11 +45,13 @@ export default function RootLayout({
           className={`${inter.variable} ${spaceGrotesk.variable} font-sans antialiased`}
         >
           <Providers>
-            {children}
-            <LandingGuard>
-              <FloatingNav />
-              <MobileNav />
-            </LandingGuard>
+            <ToastProvider>
+              {children}
+              <LandingGuard>
+                <FloatingNav />
+                <MobileNav />
+              </LandingGuard>
+            </ToastProvider>
           </Providers>
           <SwRegister />
         </body>

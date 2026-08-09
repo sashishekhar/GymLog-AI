@@ -6,6 +6,8 @@ import { Controller, useForm } from "react-hook-form";
 import * as z from "zod";
 
 import { DatePicker, toDefaultValue } from "@/components/ui/date-picker";
+import { SkeletonCard } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
 import BodyMeasurementChart from "./BodyMeasurementChart";
 
 type NumericValue = number | string | null;
@@ -204,6 +206,7 @@ const BodyMeasurementLog = () => {
 
       <div className="grid gap-6 lg:grid-cols-[0.95fr_1.05fr]">
         <form
+          id="body-measurement-log-form"
           onSubmit={handleSubmit(onSubmit)}
           className="space-y-4 rounded-2xl border border-white/10 bg-[#131921]/60 p-5 backdrop-blur-md"
         >
@@ -409,12 +412,21 @@ const BodyMeasurementLog = () => {
                 </div>
               </div>
             </>
+          ) : isLoading ? (
+            <SkeletonCard className="w-full" />
           ) : (
-            <div className="rounded-2xl border border-dashed border-white/10 p-6 text-sm text-[#94a3b8]">
-              {isLoading
-                ? "Loading your measurements..."
-                : "No measurement entries yet. Add your first log to start tracking."}
-            </div>
+            <EmptyState
+              title="No measurements yet"
+              message="Start tracking your body measurements to see changes over time."
+              action={{
+                label: "Log your first entry",
+                onClick: () => {
+                  document
+                    .getElementById("body-measurement-log-form")
+                    ?.scrollIntoView({ behavior: "smooth" });
+                },
+              }}
+            />
           )}
         </div>
       </div>

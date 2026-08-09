@@ -6,6 +6,8 @@ import { Controller, useForm } from "react-hook-form";
 import * as z from "zod";
 
 import { DatePicker, toDefaultValue } from "@/components/ui/date-picker";
+import { SkeletonCard } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
 import WeightChart from "./WeightChart";
 
 interface WeightLogEntry {
@@ -116,6 +118,7 @@ const WeightLog = () => {
 
       <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
         <form
+          id="weight-log-form"
           onSubmit={handleSubmit(onSubmit)}
           className="space-y-4 rounded-2xl border border-white/10 bg-[#131921]/60 p-5 backdrop-blur-md"
         >
@@ -232,12 +235,21 @@ const WeightLog = () => {
                 </div>
               </div>
             </>
+          ) : isLoading ? (
+            <SkeletonCard className="w-full" />
           ) : (
-            <div className="rounded-2xl border border-dashed border-white/10 p-6 text-sm text-[#94a3b8]">
-              {isLoading
-                ? "Loading your weight history..."
-                : "No weight entries yet. Add your first log to start tracking."}
-            </div>
+            <EmptyState
+              title="No weight entries yet"
+              message="Start tracking your body weight to see it trend over time."
+              action={{
+                label: "Log your first entry",
+                onClick: () => {
+                  document
+                    .getElementById("weight-log-form")
+                    ?.scrollIntoView({ behavior: "smooth" });
+                },
+              }}
+            />
           )}
         </div>
       </div>

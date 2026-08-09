@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import PRs from "@/components/progress/PRs";
 import { Exercise } from "@/generated/prisma/client";
 import { GlassSelect } from "@/components/ui/glass-select";
+import { SkeletonCard } from "@/components/ui/skeleton";
 
 const PRsPage = () => {
   const [selectedExercise, setSelectedExercise] = useState<string>("");
@@ -96,9 +97,7 @@ const PRsPage = () => {
         </div>
 
         {isLoading ? (
-          <div className="glass-card p-6 text-sm text-[#94a3b8]">
-            Loading exercises...
-          </div>
+          <SkeletonCard className="glass-card" />
         ) : selectedExercise ? (
           <PRs exerciseId={selectedExercise} />
         ) : (

@@ -7,6 +7,7 @@ import { BarChart3, Dumbbell, TrendingUp, Weight } from "lucide-react";
 
 import { GlassCard } from "@/components/ui/glass-card";
 import { GlassStat } from "@/components/ui/glass-stat";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface AnalyticsSummary {
   completedSessions: number;
@@ -103,10 +104,7 @@ export function AnalyticsOverview() {
             <div className="mt-4 space-y-2">
               {isLoading ? (
                 Array.from({ length: 5 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="h-11 animate-pulse rounded-2xl bg-white/5"
-                  />
+                  <Skeleton key={i} className="h-11 w-full" />
                 ))
               ) : data?.weeklyTrend.some((p) => p.volume > 0) ? (
                 data.weeklyTrend.map((point) => (
@@ -138,10 +136,7 @@ export function AnalyticsOverview() {
             <div className="mt-4 space-y-2">
               {isLoading ? (
                 Array.from({ length: 3 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="h-11 animate-pulse rounded-2xl bg-white/5"
-                  />
+                  <Skeleton key={i} className="h-11 w-full" />
                 ))
               ) : data?.topExercises.length ? (
                 data.topExercises.map((ex) => (
@@ -174,10 +169,7 @@ export function AnalyticsOverview() {
           <div className="mt-4 space-y-2">
             {isLoading ? (
               Array.from({ length: 4 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="h-11 animate-pulse rounded-2xl bg-white/5"
-                />
+                <Skeleton key={i} className="h-11 w-full" />
               ))
             ) : data?.monthlyTrend.some((p) => p.volume > 0) ? (
               data.monthlyTrend.map((point) => (
