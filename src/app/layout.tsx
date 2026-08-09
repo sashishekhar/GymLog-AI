@@ -5,6 +5,7 @@ import "./globals.css";
 import { Providers } from "./providers";
 import { SwRegister } from "@/components/common/sw-register";
 import { FloatingNav } from "@/components/navigation/floating-nav";
+import { MobileNav } from "@/components/navigation/mobile-nav";
 import { LandingGuard } from "@/components/navigation/landing-guard";
 
 const inter = Inter({
@@ -39,11 +40,14 @@ export default function RootLayout({
           <meta name="theme-color" content="#0a0c10" />
           <link rel="apple-touch-icon" href="/icon-192.png" />
         </head>
-        <body className={`${inter.variable} ${spaceGrotesk.variable} font-sans antialiased`}>
+        <body
+          className={`${inter.variable} ${spaceGrotesk.variable} font-sans antialiased`}
+        >
           <Providers>
             {children}
             <LandingGuard>
               <FloatingNav />
+              <MobileNav />
             </LandingGuard>
           </Providers>
           <SwRegister />

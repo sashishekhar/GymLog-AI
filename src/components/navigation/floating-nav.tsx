@@ -34,7 +34,7 @@ export function FloatingNav() {
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center px-3"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-50 hidden justify-center px-3 sm:flex"
       style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 1rem)" }}
     >
       <nav className="glass-nav pointer-events-auto flex w-full max-w-lg items-center gap-0.5 rounded-full px-1.5 py-1.5 shadow-2xl sm:gap-1 sm:px-2 sm:py-2">
