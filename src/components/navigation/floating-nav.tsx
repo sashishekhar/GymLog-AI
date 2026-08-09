@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   LayoutDashboard,
   Dumbbell,
@@ -42,37 +42,42 @@ export function FloatingNav() {
           const active = isActive(tab.href);
           const Icon = tab.icon;
           return (
-            <motion.button
+            <button
               key={tab.id}
               type="button"
               onClick={() => router.push(tab.href)}
-              whileTap={{ scale: 0.92 }}
-              transition={{ type: "spring", stiffness: 500, damping: 35 }}
               aria-current={active ? "page" : undefined}
               className={`relative flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl px-1 py-2 text-xs font-medium transition-colors sm:gap-1 sm:px-2 ${
                 active ? "text-[#0a0c10]" : "text-[#475569] hover:text-white"
               }`}
             >
-              <AnimatePresence initial={false}>
-                {active && (
-                  <motion.div
-                    layoutId="nav-pill"
-                    className="absolute inset-0 rounded-4xl bg-[#eeff00] shadow-[0_0_24px_rgba(238,255,0,0.45)]"
-                    transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                  />
-                )}
-              </AnimatePresence>
-              <span className="relative z-10 flex items-center justify-center">
-                <Icon className={`h-5 w-5 ${active ? "text-[#0a0c10]" : ""}`} />
-              </span>
-              <span
-                className={`relative z-10 max-w-full truncate text-[9px] leading-none tracking-wider uppercase sm:text-[10px] ${
-                  active ? "font-bold" : "font-medium"
-                }`}
+              {active && (
+                <motion.div
+                  layoutId="nav-pill"
+                  initial={false}
+                  className="absolute inset-0 rounded-4xl bg-[#eeff00] shadow-[0_0_24px_rgba(238,255,0,0.45)]"
+                  transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                />
+              )}
+              <motion.span
+                whileTap={{ scale: 0.9 }}
+                transition={{ type: "spring", stiffness: 500, damping: 35 }}
+                className="relative z-10 flex flex-col items-center gap-0.5 sm:gap-1"
               >
-                {tab.label}
-              </span>
-            </motion.button>
+                <span className="flex items-center justify-center">
+                  <Icon
+                    className={`h-5 w-5 ${active ? "text-[#0a0c10]" : ""}`}
+                  />
+                </span>
+                <span
+                  className={`max-w-full truncate text-[9px] leading-none tracking-wider uppercase sm:text-[10px] ${
+                    active ? "font-bold" : "font-medium"
+                  }`}
+                >
+                  {tab.label}
+                </span>
+              </motion.span>
+            </button>
           );
         })}
       </nav>

@@ -1,8 +1,17 @@
+"use client";
 
-'use client';
-
-import React from 'react';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import React from "react";
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+} from "recharts";
+import { GlassChartTooltip } from "./chart-tooltip";
 
 interface BodyMeasurementChartEntry {
   loggedAt: string;
@@ -17,9 +26,22 @@ interface BodyMeasurementChartProps {
   data: BodyMeasurementChartEntry[];
 }
 
-const BodyMeasurementChart: React.FC<BodyMeasurementChartProps> = ({ data }) => {
+const SERIES = [
+  { key: "chest", name: "Chest", color: "#eeff00" },
+  { key: "waist", name: "Waist", color: "#38bdf8" },
+  { key: "arms", name: "Arms", color: "#f472b6" },
+  { key: "thighs", name: "Thighs", color: "#a78bfa" },
+  { key: "shoulders", name: "Shoulders", color: "#fb923c" },
+] as const;
+
+const BodyMeasurementChart: React.FC<BodyMeasurementChartProps> = ({
+  data,
+}) => {
   const chartData = data.map((log) => ({
-    date: new Date(log.loggedAt).toLocaleDateString(),
+    date: new Date(log.loggedAt).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+    }),
     chest: Number(log.chestCm ?? 0),
     waist: Number(log.waistCm ?? 0),
     arms: Number(log.armsCm ?? 0),
@@ -29,17 +51,54 @@ const BodyMeasurementChart: React.FC<BodyMeasurementChartProps> = ({ data }) => 
 
   return (
     <ResponsiveContainer width="100%" height={300}>
-      <LineChart data={chartData}>
-        <CartesianGrid strokeDasharray="3 3" />
-        <XAxis dataKey="date" />
-        <YAxis />
-        <Tooltip />
-        <Legend />
-        <Line type="monotone" dataKey="chest" stroke="#8884d8" name="Chest (cm)" />
-        <Line type="monotone" dataKey="waist" stroke="#82ca9d" name="Waist (cm)" />
-        <Line type="monotone" dataKey="arms" stroke="#ffc658" name="Arms (cm)" />
-        <Line type="monotone" dataKey="thighs" stroke="#ff8042" name="Thighs (cm)" />
-        <Line type="monotone" dataKey="shoulders" stroke="#0088FE" name="Shoulders (cm)" />
+      <LineChart
+        data={chartData}
+        margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+      >
+        <CartesianGrid
+          strokeDasharray="3 3"
+          stroke="rgba(255,255,255,0.08)"
+          vertical={false}
+        />
+        <XAxis
+          dataKey="date"
+          stroke="rgba(255,255,255,0.08)"
+          tick={{ fill: "#94a3b8", fontSize: 12 }}
+          tickLine={false}
+          axisLine={false}
+        />
+        <YAxis
+          stroke="rgba(255,255,255,0.08)"
+          tick={{ fill: "#94a3b8", fontSize: 12 }}
+          tickLine={false}
+          axisLine={false}
+          width={36}
+        />
+        <Tooltip
+          content={<GlassChartTooltip />}
+          cursor={{ stroke: "#eeff00", strokeWidth: 1 }}
+        />
+        <Legend
+          wrapperStyle={{ fontSize: 12, color: "#94a3b8" }}
+          iconType="circle"
+        />
+        {SERIES.map((series) => (
+          <Line
+            key={series.key}
+            type="monotone"
+            dataKey={series.key}
+            name={`${series.name} (cm)`}
+            stroke={series.color}
+            strokeWidth={2.5}
+            dot={{ r: 3, fill: series.color, strokeWidth: 0 }}
+            activeDot={{
+              r: 6,
+              fill: series.color,
+              strokeWidth: 2,
+              stroke: "#0a0c10",
+            }}
+          />
+        ))}
       </LineChart>
     </ResponsiveContainer>
   );

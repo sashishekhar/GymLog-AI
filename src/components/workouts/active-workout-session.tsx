@@ -1,8 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-
-import { Button } from "@/components/ui/button";
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  X,
+  Play,
+  Pause,
+  Flag,
+  Check,
+} from "lucide-react";
 
 type WorkoutSet = {
   id: string;
@@ -39,7 +47,13 @@ type Props = {
   onStatusMessageChange?: (message: string) => void;
 };
 
-export function ActiveWorkoutSession({ session, availableExercises, onRefresh, onClose, onStatusMessageChange }: Props) {
+export function ActiveWorkoutSession({
+  session,
+  availableExercises,
+  onRefresh,
+  onClose,
+  onStatusMessageChange,
+}: Props) {
   const [pendingWeight, setPendingWeight] = useState("");
   const [pendingReps, setPendingReps] = useState("");
   const [pendingNotes, setPendingNotes] = useState("");
@@ -56,13 +70,18 @@ export function ActiveWorkoutSession({ session, availableExercises, onRefresh, o
 
   useEffect(() => {
     setSessionNotes(session.notes ?? "");
-    setSelectedExerciseId((current) => current || session.workoutExercises[0]?.id || "");
+    setSelectedExerciseId(
+      (current) => current || session.workoutExercises[0]?.id || "",
+    );
   }, [session.notes, session.workoutExercises]);
 
   useEffect(() => {
     if (availableExercises.length > 0) {
       setSelectedExerciseToAddId((current) => {
-        if (current && availableExercises.some((exercise) => exercise.id === current)) {
+        if (
+          current &&
+          availableExercises.some((exercise) => exercise.id === current)
+        ) {
           return current;
         }
         return availableExercises[0]?.id ?? "";
@@ -106,20 +125,23 @@ export function ActiveWorkoutSession({ session, availableExercises, onRefresh, o
       return;
     }
 
-    const response = await fetch(`/api/workouts/sessions/${session.id}/exercises`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ exerciseId }),
-    });
+    const response = await fetch(
+      `/api/workouts/sessions/${session.id}/exercises`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ exerciseId }),
+      },
+    );
 
     if (!response.ok) {
       setActionMessage("Could not add that exercise. Please try again.");
       return;
     }
 
-    const addedExercise = (await response.json().catch(() => null)) as
-      | { id?: string }
-      | null;
+    const addedExercise = (await response.json().catch(() => null)) as {
+      id?: string;
+    } | null;
     setSelectedExerciseId(addedExercise?.id ?? exerciseId);
     setSelectedExerciseToAddId(exerciseId);
     setActionMessage(null);
@@ -132,16 +154,19 @@ export function ActiveWorkoutSession({ session, availableExercises, onRefresh, o
       return;
     }
 
-    const response = await fetch(`/api/workouts/exercises/${selectedExercise.id}/sets`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        order: selectedExercise.sets.length + 1,
-        weightKg: pendingWeight ? Number(pendingWeight) : undefined,
-        reps: pendingReps ? Number(pendingReps) : undefined,
-        notes: pendingNotes || undefined,
-      }),
-    });
+    const response = await fetch(
+      `/api/workouts/exercises/${selectedExercise.id}/sets`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          order: selectedExercise.sets.length + 1,
+          weightKg: pendingWeight ? Number(pendingWeight) : undefined,
+          reps: pendingReps ? Number(pendingReps) : undefined,
+          notes: pendingNotes || undefined,
+        }),
+      },
+    );
 
     if (!response.ok) {
       setActionMessage("Could not save the set. Please try again.");
@@ -169,7 +194,9 @@ export function ActiveWorkoutSession({ session, availableExercises, onRefresh, o
 
     setActionMessage(null);
     onStatusMessageChange?.(
-      nextStatus === "PAUSED" ? `Paused ${session.name}.` : `Resumed ${session.name}.`,
+      nextStatus === "PAUSED"
+        ? `Paused ${session.name}.`
+        : `Resumed ${session.name}.`,
     );
     await onRefresh();
   };
@@ -226,7 +253,9 @@ export function ActiveWorkoutSession({ session, availableExercises, onRefresh, o
   };
 
   const deleteSet = async (setId: string) => {
-    const response = await fetch(`/api/workouts/sets/${setId}`, { method: "DELETE" });
+    const response = await fetch(`/api/workouts/sets/${setId}`, {
+      method: "DELETE",
+    });
     if (!response.ok) {
       setActionMessage("Could not delete that set.");
       return;
@@ -254,39 +283,68 @@ export function ActiveWorkoutSession({ session, availableExercises, onRefresh, o
     onClose();
   };
 
+  const inputClasses =
+    "w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#eeff00]";
+
   return (
-    <div className="space-y-5 rounded-2xl border border-border/70 bg-card p-5 shadow-sm">
+    <div className="space-y-5 rounded-2xl border border-white/10 bg-[#131921]/60 p-6 shadow-2xl backdrop-blur-md">
+      {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-sm font-medium uppercase tracking-[0.24em] text-muted-foreground">
+          <p className="text-xs font-semibold tracking-[0.24em] text-[#eeff00] uppercase">
             Active workout
           </p>
-          <h2 className="text-2xl font-semibold">{session.name}</h2>
+          <h2 className="font-heading mt-1 text-2xl font-bold tracking-tight text-white">
+            {session.name}
+          </h2>
         </div>
-        <Button type="button" variant="outline" onClick={onClose}>
+        <button
+          type="button"
+          onClick={onClose}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10"
+        >
+          <X className="h-4 w-4" />
           Close
-        </Button>
+        </button>
       </div>
 
-      <div className="grid gap-3 rounded-xl border border-border/70 bg-muted/20 p-4 sm:grid-cols-3">
+      {/* Summary stats */}
+      <div className="grid gap-3 rounded-xl border border-white/10 bg-white/5 p-4 sm:grid-cols-3">
         <div>
-          <p className="text-sm font-medium text-muted-foreground">Exercises</p>
-          <p className="mt-1 text-lg font-semibold">{summary.exerciseCount}</p>
+          <p className="text-xs font-medium tracking-wider text-[#94a3b8] uppercase">
+            Exercises
+          </p>
+          <p className="font-heading mt-1 text-lg font-bold text-white">
+            {summary.exerciseCount}
+          </p>
         </div>
         <div>
-          <p className="text-sm font-medium text-muted-foreground">Sets logged</p>
-          <p className="mt-1 text-lg font-semibold">{summary.totalSets}</p>
+          <p className="text-xs font-medium tracking-wider text-[#94a3b8] uppercase">
+            Sets logged
+          </p>
+          <p className="font-heading mt-1 text-lg font-bold text-white">
+            {summary.totalSets}
+          </p>
         </div>
         <div>
-          <p className="text-sm font-medium text-muted-foreground">Volume</p>
-          <p className="mt-1 text-lg font-semibold">{summary.totalVolume.toFixed(1)} kg</p>
+          <p className="text-xs font-medium tracking-wider text-[#94a3b8] uppercase">
+            Volume
+          </p>
+          <p className="font-heading mt-1 text-lg font-bold text-white">
+            {summary.totalVolume.toFixed(1)} kg
+          </p>
         </div>
       </div>
 
-      <div className="space-y-3 rounded-xl border border-border/70 p-4">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-lg font-semibold">Exercises in this workout</h3>
-          <span className="text-sm text-muted-foreground">Add one to start logging</span>
+      {/* Add exercise */}
+      <div className="space-y-3 rounded-xl border border-white/10 bg-white/5 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-heading text-lg font-bold tracking-tight text-white">
+            Exercises in this workout
+          </h3>
+          <span className="text-sm text-[#94a3b8]">
+            Add one to start logging
+          </span>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
@@ -294,8 +352,10 @@ export function ActiveWorkoutSession({ session, availableExercises, onRefresh, o
             <>
               <select
                 value={selectedExerciseToAddId}
-                onChange={(event) => setSelectedExerciseToAddId(event.target.value)}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none ring-0"
+                onChange={(event) =>
+                  setSelectedExerciseToAddId(event.target.value)
+                }
+                className={inputClasses}
               >
                 <option value="">Select exercise</option>
                 {availableExercises.map((exercise) => (
@@ -304,16 +364,19 @@ export function ActiveWorkoutSession({ session, availableExercises, onRefresh, o
                   </option>
                 ))}
               </select>
-              <Button
+              <button
                 type="button"
-                variant="outline"
-                onClick={() => void addExerciseToSession(selectedExerciseToAddId)}
+                onClick={() =>
+                  void addExerciseToSession(selectedExerciseToAddId)
+                }
+                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#eeff00]/20 bg-[#eeff00]/10 px-4 py-2 text-sm font-medium text-[#eeff00] transition hover:bg-[#eeff00]/20"
               >
+                <Plus className="h-4 w-4" />
                 Add exercise
-              </Button>
+              </button>
             </>
           ) : (
-            <div className="sm:col-span-2 rounded-lg border border-dashed border-border/70 bg-muted/20 px-3 py-3 text-sm text-muted-foreground">
+            <div className="rounded-lg border border-dashed border-white/10 bg-[#131921]/60 px-3 py-3 text-sm text-[#94a3b8] sm:col-span-2">
               Create an exercise in the library above before adding it here.
             </div>
           )}
@@ -321,69 +384,84 @@ export function ActiveWorkoutSession({ session, availableExercises, onRefresh, o
 
         <div className="flex flex-wrap gap-2">
           {session.workoutExercises.map((exercise) => (
-          <button
-            key={exercise.id}
-            type="button"
-            onClick={() => setSelectedExerciseId(exercise.id)}
-            className={`rounded-full border px-3 py-1.5 text-sm ${selectedExerciseId === exercise.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background"}`}
-          >
-            {exercise.exercise.name}
-          </button>
-        ))}
+            <button
+              key={exercise.id}
+              type="button"
+              onClick={() => setSelectedExerciseId(exercise.id)}
+              className={`cursor-pointer rounded-full border px-3 py-1.5 text-sm transition ${
+                selectedExerciseId === exercise.id
+                  ? "border-[#eeff00]/20 bg-[#eeff00]/10 font-medium text-[#eeff00]"
+                  : "border-white/10 bg-white/5 text-[#94a3b8] hover:text-white"
+              }`}
+            >
+              {exercise.exercise.name}
+            </button>
+          ))}
         </div>
       </div>
 
       {actionMessage ? (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-300">
           {actionMessage}
         </div>
       ) : null}
 
+      {/* Log sets for selected exercise */}
       {selectedExercise ? (
-        <div className="space-y-4 rounded-xl border border-border/70 p-4">
+        <div className="space-y-4 rounded-xl border border-white/10 bg-white/5 p-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold">{selectedExercise.exercise.name}</h3>
-            <span className="text-sm text-muted-foreground">
+            <h3 className="font-heading text-lg font-bold tracking-tight text-white">
+              {selectedExercise.exercise.name}
+            </h3>
+            <span className="text-sm text-[#94a3b8]">
               {selectedExercise.sets.length} set(s)
             </span>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
-            <label className="text-sm font-medium text-foreground">
+            <label className="text-sm font-medium text-white">
               Weight (kg)
               <input
                 type="number"
                 value={pendingWeight}
                 onChange={(event) => setPendingWeight(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none ring-0"
+                className={`mt-1 ${inputClasses}`}
               />
             </label>
-            <label className="text-sm font-medium text-foreground">
+            <label className="text-sm font-medium text-white">
               Reps
               <input
                 type="number"
                 value={pendingReps}
                 onChange={(event) => setPendingReps(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none ring-0"
+                className={`mt-1 ${inputClasses}`}
               />
             </label>
-            <label className="text-sm font-medium text-foreground">
+            <label className="text-sm font-medium text-white">
               Notes
               <input
                 value={pendingNotes}
                 onChange={(event) => setPendingNotes(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none ring-0"
+                className={`mt-1 ${inputClasses}`}
               />
             </label>
           </div>
 
-          <Button type="button" onClick={() => void addSet()}>
+          <button
+            type="button"
+            onClick={() => void addSet()}
+            className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm"
+          >
+            <Check className="h-4 w-4" />
             Log set
-          </Button>
+          </button>
 
           <div className="space-y-2">
             {selectedExercise.sets.map((set) => (
-              <div key={set.id} className="rounded-lg bg-muted/30 px-3 py-2 text-sm">
+              <div
+                key={set.id}
+                className="rounded-lg border border-white/10 bg-[#131921]/60 px-3 py-2 text-sm"
+              >
                 {editingSetId === set.id ? (
                   <div className="space-y-2">
                     <div className="grid gap-2 sm:grid-cols-3">
@@ -391,42 +469,64 @@ export function ActiveWorkoutSession({ session, availableExercises, onRefresh, o
                         type="number"
                         value={editWeight}
                         onChange={(event) => setEditWeight(event.target.value)}
-                        className="rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none ring-0"
+                        className={`rounded-xl border border-white/10 bg-[#131921]/60 px-3 py-2 text-sm text-white outline-none focus:border-[#eeff00]`}
                         placeholder="Weight"
                       />
                       <input
                         type="number"
                         value={editReps}
                         onChange={(event) => setEditReps(event.target.value)}
-                        className="rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none ring-0"
+                        className={`rounded-xl border border-white/10 bg-[#131921]/60 px-3 py-2 text-sm text-white outline-none focus:border-[#eeff00]`}
                         placeholder="Reps"
                       />
                       <input
                         value={editNotes}
                         onChange={(event) => setEditNotes(event.target.value)}
-                        className="rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none ring-0"
+                        className={`rounded-xl border border-white/10 bg-[#131921]/60 px-3 py-2 text-sm text-white outline-none focus:border-[#eeff00]`}
                         placeholder="Notes"
                       />
                     </div>
                     <div className="flex gap-2">
-                      <Button type="button" size="sm" onClick={() => void saveEditedSet()}>
+                      <button
+                        type="button"
+                        onClick={() => void saveEditedSet()}
+                        className="cursor-pointer rounded-lg border border-[#eeff00]/20 bg-[#eeff00]/10 px-3 py-1.5 text-xs font-medium text-[#eeff00] transition hover:bg-[#eeff00]/20"
+                      >
                         Save
-                      </Button>
-                      <Button type="button" size="sm" variant="outline" onClick={() => setEditingSetId(null)}>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingSetId(null)}
+                        className="cursor-pointer rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/10"
+                      >
                         Cancel
-                      </Button>
+                      </button>
                     </div>
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span>
-                      Set {set.order}: {set.weightKg ?? "—"} kg · {set.reps ?? "—"} reps
+                    <span className="text-white">
+                      Set {set.order}:{" "}
+                      <span className="text-[#eeff00]">
+                        {set.weightKg ?? "—"}
+                      </span>{" "}
+                      kg · {set.reps ?? "—"} reps
                     </span>
                     <div className="flex gap-2">
-                      <button type="button" className="text-sm text-primary" onClick={() => startEditSet(set)}>
+                      <button
+                        type="button"
+                        className="inline-flex cursor-pointer items-center gap-1 text-sm text-[#eeff00] transition hover:opacity-80"
+                        onClick={() => startEditSet(set)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
                         Edit
                       </button>
-                      <button type="button" className="text-sm text-destructive" onClick={() => void deleteSet(set.id)}>
+                      <button
+                        type="button"
+                        className="inline-flex cursor-pointer items-center gap-1 text-sm text-red-400 transition hover:opacity-80"
+                        onClick={() => void deleteSet(set.id)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
                         Delete
                       </button>
                     </div>
@@ -438,32 +538,52 @@ export function ActiveWorkoutSession({ session, availableExercises, onRefresh, o
         </div>
       ) : null}
 
-      <div className="space-y-3 rounded-xl border border-border/70 p-4">
-        <label className="text-sm font-medium text-foreground">
+      {/* Session actions */}
+      <div className="space-y-3 rounded-xl border border-white/10 bg-white/5 p-4">
+        <label className="text-sm font-medium text-white">
           Session notes
           <textarea
             value={sessionNotes}
             onChange={(event) => setSessionNotes(event.target.value)}
-            className="mt-1 min-h-20 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none ring-0"
+            className={`mt-1 min-h-20 ${inputClasses}`}
             placeholder="How did the workout feel?"
           />
         </label>
         <div className="flex flex-wrap gap-3">
-          <Button type="button" variant="outline" onClick={() => void saveSessionNotes()}>
+          <button
+            type="button"
+            onClick={() => void saveSessionNotes()}
+            className="cursor-pointer rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10"
+          >
             Save notes
-          </Button>
+          </button>
           {session.status === "PAUSED" ? (
-            <Button type="button" onClick={() => void updateSessionStatus("IN_PROGRESS")}>
+            <button
+              type="button"
+              onClick={() => void updateSessionStatus("IN_PROGRESS")}
+              className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm"
+            >
+              <Play className="h-4 w-4 fill-current" />
               Resume workout
-            </Button>
+            </button>
           ) : (
-            <Button type="button" variant="outline" onClick={() => void updateSessionStatus("PAUSED")}>
+            <button
+              type="button"
+              onClick={() => void updateSessionStatus("PAUSED")}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-white/10"
+            >
+              <Pause className="h-4 w-4" />
               Pause workout
-            </Button>
+            </button>
           )}
-          <Button type="button" variant="outline" onClick={() => void finishSession()}>
+          <button
+            type="button"
+            onClick={() => void finishSession()}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-5 py-2.5 text-sm font-medium text-red-400 transition hover:bg-red-500/20"
+          >
+            <Flag className="h-4 w-4" />
             Finish workout
-          </Button>
+          </button>
         </div>
       </div>
     </div>

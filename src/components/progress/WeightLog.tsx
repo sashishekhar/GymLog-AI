@@ -2,10 +2,10 @@
 
 import React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import * as z from "zod";
 
-import { Button } from "@/components/ui/button";
+import { DatePicker, toDefaultValue } from "@/components/ui/date-picker";
 import WeightChart from "./WeightChart";
 
 interface WeightLogEntry {
@@ -68,8 +68,16 @@ const WeightLog = () => {
     register,
     handleSubmit,
     reset,
+    control,
     formState: { errors },
-  } = useForm<WeightLogFormValues>();
+  } = useForm<WeightLogFormValues>({
+    defaultValues: {
+      loggedAt: toDefaultValue(),
+    },
+  });
+
+  const inputClasses =
+    "w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#eeff00]";
 
   const onSubmit = (data: WeightLogFormValues) => {
     const validated = weightLogSchema.safeParse(data);
@@ -130,7 +138,7 @@ const WeightLog = () => {
               type="number"
               step="0.1"
               {...register("weightKg")}
-              className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#EEFF00]"
+              className={`mt-1 ${inputClasses}`}
             />
             {errors.weightKg && (
               <p className="mt-1 text-xs text-red-400">
@@ -146,11 +154,16 @@ const WeightLog = () => {
             >
               Date
             </label>
-            <input
-              id="loggedAt"
-              type="datetime-local"
-              {...register("loggedAt")}
-              className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#EEFF00]"
+            <Controller
+              control={control}
+              name="loggedAt"
+              render={({ field }) => (
+                <DatePicker
+                  value={field.value}
+                  onChange={field.onChange}
+                  className="mt-1"
+                />
+              )}
             />
             {errors.loggedAt && (
               <p className="mt-1 text-xs text-red-400">
@@ -170,17 +183,17 @@ const WeightLog = () => {
               id="notes"
               {...register("notes")}
               rows={3}
-              className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#EEFF00]"
+              className={`mt-1 ${inputClasses}`}
             />
           </div>
 
-          <Button
+          <button
             type="submit"
             disabled={mutation.isPending}
-            className="w-full sm:w-auto"
+            className="glass-button-lime w-full cursor-pointer px-5 py-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
             {mutation.isPending ? "Saving..." : "Save weight"}
-          </Button>
+          </button>
         </form>
 
         <div className="space-y-4">

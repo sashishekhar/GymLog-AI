@@ -2,10 +2,10 @@
 
 import React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import * as z from "zod";
 
-import { Button } from "@/components/ui/button";
+import { DatePicker, toDefaultValue } from "@/components/ui/date-picker";
 import BodyMeasurementChart from "./BodyMeasurementChart";
 
 type NumericValue = number | string | null;
@@ -114,8 +114,16 @@ const BodyMeasurementLog = () => {
     handleSubmit,
     reset,
     setError,
+    control,
     formState: { errors },
-  } = useForm<BodyMeasurementFormValues>();
+  } = useForm<BodyMeasurementFormValues>({
+    defaultValues: {
+      loggedAt: toDefaultValue(),
+    },
+  });
+
+  const inputClasses =
+    "w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#eeff00]";
 
   const onSubmit = (data: BodyMeasurementFormValues) => {
     const validated = bodyMeasurementFormSchema.safeParse(data);
@@ -186,7 +194,7 @@ const BodyMeasurementLog = () => {
               {latestMeasurement ? "Body snapshot logged" : "No entries yet"}
             </p>
           </div>
-          <div className="bg-background rounded-lg border border-white/10 px-3 py-2 text-sm text-[#94a3b8]">
+          <div className="rounded-lg border border-white/10 bg-[#131921]/60 px-3 py-2 text-sm text-[#94a3b8]">
             {latestMeasurement
               ? new Date(latestMeasurement.loggedAt).toLocaleDateString()
               : "Add your first log"}
@@ -219,7 +227,7 @@ const BodyMeasurementLog = () => {
                 type="number"
                 step="0.1"
                 {...register("chestCm")}
-                className="bg-background mt-1 w-full rounded-lg border border-white/10 px-3 py-2 text-sm ring-0 outline-none"
+                className={`mt-1 ${inputClasses}`}
               />
               {errors.chestCm && (
                 <p className="mt-1 text-xs text-red-400">
@@ -240,7 +248,7 @@ const BodyMeasurementLog = () => {
                 type="number"
                 step="0.1"
                 {...register("waistCm")}
-                className="bg-background mt-1 w-full rounded-lg border border-white/10 px-3 py-2 text-sm ring-0 outline-none"
+                className={`mt-1 ${inputClasses}`}
               />
               {errors.waistCm && (
                 <p className="mt-1 text-xs text-red-400">
@@ -261,7 +269,7 @@ const BodyMeasurementLog = () => {
                 type="number"
                 step="0.1"
                 {...register("armsCm")}
-                className="bg-background mt-1 w-full rounded-lg border border-white/10 px-3 py-2 text-sm ring-0 outline-none"
+                className={`mt-1 ${inputClasses}`}
               />
               {errors.armsCm && (
                 <p className="mt-1 text-xs text-red-400">
@@ -282,7 +290,7 @@ const BodyMeasurementLog = () => {
                 type="number"
                 step="0.1"
                 {...register("thighsCm")}
-                className="bg-background mt-1 w-full rounded-lg border border-white/10 px-3 py-2 text-sm ring-0 outline-none"
+                className={`mt-1 ${inputClasses}`}
               />
               {errors.thighsCm && (
                 <p className="mt-1 text-xs text-red-400">
@@ -304,7 +312,7 @@ const BodyMeasurementLog = () => {
               type="number"
               step="0.1"
               {...register("shouldersCm")}
-              className="bg-background mt-1 w-full rounded-lg border border-white/10 px-3 py-2 text-sm ring-0 outline-none"
+              className={`mt-1 ${inputClasses}`}
             />
             {errors.shouldersCm && (
               <p className="mt-1 text-xs text-red-400">
@@ -320,11 +328,16 @@ const BodyMeasurementLog = () => {
             >
               Date
             </label>
-            <input
-              id="loggedAt"
-              type="datetime-local"
-              {...register("loggedAt")}
-              className="bg-background mt-1 w-full rounded-lg border border-white/10 px-3 py-2 text-sm ring-0 outline-none"
+            <Controller
+              control={control}
+              name="loggedAt"
+              render={({ field }) => (
+                <DatePicker
+                  value={field.value}
+                  onChange={field.onChange}
+                  className="mt-1"
+                />
+              )}
             />
             {errors.loggedAt && (
               <p className="mt-1 text-xs text-red-400">
@@ -344,17 +357,17 @@ const BodyMeasurementLog = () => {
               id="notes"
               {...register("notes")}
               rows={3}
-              className="bg-background mt-1 w-full rounded-lg border border-white/10 px-3 py-2 text-sm ring-0 outline-none"
+              className={`mt-1 ${inputClasses}`}
             />
           </div>
 
-          <Button
+          <button
             type="submit"
             disabled={mutation.isPending}
-            className="w-full sm:w-auto"
+            className="glass-button-lime w-full cursor-pointer px-5 py-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
             {mutation.isPending ? "Saving..." : "Save measurements"}
-          </Button>
+          </button>
         </form>
 
         <div className="space-y-4">
