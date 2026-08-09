@@ -1,16 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import {
-  Plus,
-  Pencil,
-  Trash2,
-  X,
-  Play,
-  Pause,
-  Flag,
-  Check,
-} from "lucide-react";
+import { Plus, Pencil, Trash2, Play, Pause, Flag, Check } from "lucide-react";
 
 type WorkoutSet = {
   id: string;
@@ -44,6 +35,7 @@ type Props = {
   availableExercises: Array<{ id: string; name: string }>;
   onRefresh: () => Promise<void>;
   onClose: () => void;
+  onDiscard: () => Promise<void>;
   onStatusMessageChange?: (message: string) => void;
 };
 
@@ -52,6 +44,7 @@ export function ActiveWorkoutSession({
   availableExercises,
   onRefresh,
   onClose,
+  onDiscard,
   onStatusMessageChange,
 }: Props) {
   const [pendingWeight, setPendingWeight] = useState("");
@@ -287,7 +280,7 @@ export function ActiveWorkoutSession({
     "w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#eeff00]";
 
   return (
-    <div className="space-y-5 rounded-2xl border border-white/10 bg-[#131921]/60 p-6 shadow-2xl backdrop-blur-md">
+    <div className="mb-6 space-y-5 rounded-2xl border border-white/10 bg-[#131921]/60 p-6 shadow-2xl backdrop-blur-md">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -300,11 +293,11 @@ export function ActiveWorkoutSession({
         </div>
         <button
           type="button"
-          onClick={onClose}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10"
+          onClick={() => void onDiscard()}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-medium text-red-400 transition hover:bg-red-500/20"
         >
-          <X className="h-4 w-4" />
-          Close
+          <Trash2 className="h-4 w-4" />
+          Discard workout
         </button>
       </div>
 

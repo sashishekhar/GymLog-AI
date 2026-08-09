@@ -96,3 +96,33 @@ export async function PATCH(
     );
   }
 }
+
+export async function DELETE(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const { id } = await params;
+    const user = await getCurrentUser();
+
+    const existingSession = await db.workoutSession.findUnique({
+      where: { id },
+    });
+
+    if (!existingSession || existingSession.userId !== user.id) {
+      return NextResponse.json({ error: "Session not found" }, { status: 404 });
+    }
+
+    await db.workoutSession.delete({
+      where: { id },
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Failed to delete workout session", error);
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Unknown error" },
+      { status: 500 },
+    );
+  }
+}

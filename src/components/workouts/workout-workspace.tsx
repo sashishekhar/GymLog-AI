@@ -250,6 +250,21 @@ export function WorkoutWorkspace() {
     await loadData();
   };
 
+  const discardSession = async (sessionId: string) => {
+    const response = await fetch(`/api/workouts/sessions/${sessionId}`, {
+      method: "DELETE",
+    });
+
+    if (!response.ok) {
+      setStatusMessage("Could not discard the workout.");
+      return;
+    }
+
+    setActiveSession(null);
+    setStatusMessage("Workout discarded.");
+    await loadData();
+  };
+
   const groupedSessions = sessions.reduce<Record<string, WorkoutSession[]>>(
     (groups, session) => {
       const dateKey = session.startedAt
@@ -303,7 +318,7 @@ export function WorkoutWorkspace() {
           </div>
         ) : null}
 
-        <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+        <div className="grid gap-6">
           <section className="glass-card p-6">
             <div className="mb-6">
               <p className="mb-2 text-xs font-semibold tracking-widest text-[#EEFF00] uppercase">
@@ -509,6 +524,7 @@ export function WorkoutWorkspace() {
             availableExercises={exercises}
             onRefresh={() => loadData()}
             onClose={() => setActiveSession(null)}
+            onDiscard={() => discardSession(activeSession.id)}
             onStatusMessageChange={setStatusMessage}
           />
         ) : null}
