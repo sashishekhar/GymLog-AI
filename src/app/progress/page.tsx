@@ -12,14 +12,14 @@ const ProgressPage = () => {
           href="/dashboard"
           className="text-sm font-semibold text-[#eeff00] transition hover:opacity-80"
         >
-          ← Back to home
+          ← Back to dashboard
         </Link>
 
-        <div className="mt-4 mb-8">
+        <div className="mt-3 mb-8">
           <h1 className="font-heading text-3xl font-bold tracking-tight text-white sm:text-4xl">
             Progress tracking
           </h1>
-          <p className="mt-1 text-sm text-[#94a3b8]">
+          <p className="mt-3 text-sm text-[#94a3b8]">
             Track body weight, body measurements, and review your trend history
             in one place.
           </p>

@@ -4,6 +4,17 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 
 import { GlassStat } from "@/components/ui/glass-stat";
+import { DatePicker } from "@/components/ui/date-picker";
+import { TimePicker } from "@/components/ui/time-picker";
+import { GlassSelect } from "@/components/ui/glass-select";
+
+function toDateInput(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function toTimeInput(date: Date) {
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
 
 type MealItem = {
   id: string;
@@ -36,9 +47,8 @@ export function NutritionDashboard({
   );
   const [description, setDescription] = useState("");
   const [mealType, setMealType] = useState("BREAKFAST");
-  const [mealTime, setMealTime] = useState(
-    new Date().toISOString().slice(0, 16),
-  );
+  const [mealDate, setMealDate] = useState(() => toDateInput(new Date()));
+  const [mealTime, setMealTime] = useState(() => toTimeInput(new Date()));
   const [statusMessage, setStatusMessage] = useState("");
 
   const loadData = useCallback(async () => {
@@ -88,7 +98,7 @@ export function NutritionDashboard({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         type: mealType,
-        eatenAt: new Date(mealTime).toISOString(),
+        eatenAt: new Date(`${mealDate}T${mealTime}`).toISOString(),
         description,
       }),
     });
@@ -116,7 +126,9 @@ export function NutritionDashboard({
 
     setDescription("");
     setMealType("BREAKFAST");
-    setMealTime(new Date().toISOString().slice(0, 16));
+    const now = new Date();
+    setMealDate(toDateInput(now));
+    setMealTime(toTimeInput(now));
     setStatusMessage("Meal logged and analyzed.");
     await loadData();
   };
@@ -135,9 +147,6 @@ export function NutritionDashboard({
           ← Back to dashboard
         </Link>
         <div className="space-y-2">
-          <p className="text-xs font-semibold tracking-[0.24em] text-[#eeff00] uppercase">
-            Fuel tracker
-          </p>
           <h1 className="font-heading text-3xl font-bold tracking-tight text-white sm:text-4xl">
             Nutrition tracking
           </h1>
@@ -165,28 +174,35 @@ export function NutritionDashboard({
           </p>
         </div>
         <form className="space-y-4" onSubmit={handleLogMeal}>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <label className="text-sm font-medium text-white">
               Meal type
-              <select
+              <GlassSelect
                 value={mealType}
-                onChange={(event) => setMealType(event.target.value)}
-                className={`mt-1 ${inputClasses}`}
-              >
-                <option value="BREAKFAST">Breakfast</option>
-                <option value="LUNCH">Lunch</option>
-                <option value="DINNER">Dinner</option>
-                <option value="SNACK">Snack</option>
-              </select>
+                onChange={setMealType}
+                options={[
+                  { value: "BREAKFAST", label: "Breakfast" },
+                  { value: "LUNCH", label: "Lunch" },
+                  { value: "DINNER", label: "Dinner" },
+                  { value: "SNACK", label: "Snack" },
+                ]}
+                className="mt-1"
+              />
+            </label>
+            <label className="text-sm font-medium text-white">
+              Date
+              <span className="mt-1 block">
+                <DatePicker
+                  value={mealDate}
+                  onChange={(value) => setMealDate(value.slice(0, 10))}
+                />
+              </span>
             </label>
             <label className="text-sm font-medium text-white">
               Time
-              <input
-                type="datetime-local"
-                value={mealTime}
-                onChange={(event) => setMealTime(event.target.value)}
-                className={`mt-1 ${inputClasses}`}
-              />
+              <span className="mt-1 block">
+                <TimePicker value={mealTime} onChange={setMealTime} />
+              </span>
             </label>
           </div>
 
@@ -228,12 +244,12 @@ export function NutritionDashboard({
           </div>
           <label className="text-sm font-medium text-white">
             Date
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(event) => setSelectedDate(event.target.value)}
-              className={`ml-2 ${inputClasses} py-2!`}
-            />
+            <span className="ml-2 inline-block w-40 align-middle">
+              <DatePicker
+                value={selectedDate}
+                onChange={(value) => setSelectedDate(value.slice(0, 10))}
+              />
+            </span>
           </label>
         </div>
 

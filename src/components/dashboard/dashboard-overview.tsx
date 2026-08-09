@@ -347,7 +347,7 @@ export function DashboardOverview() {
               View all →
             </Link>
           </div>
-          <div className="m-1 space-y-3">
+          <div className="m-3 space-y-3">
             {sessions.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-white/10 p-8 text-center text-sm text-[#475569]">
                 No workout sessions yet. Start your first one to build momentum.
@@ -359,7 +359,7 @@ export function DashboardOverview() {
                   initial={{ opacity: 0, x: -10 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: i * 0.05 }}
-                  className="m-2 flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
+                  className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
                 >
                   <div>
                     <p className="font-semibold text-white">

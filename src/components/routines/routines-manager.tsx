@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { Play, Pencil, Trash2 } from "lucide-react";
+import { GlassSelect } from "@/components/ui/glass-select";
 
 /* -------------------------------------------------------------------------- */
 /*  Types                                                                     */
@@ -123,9 +124,14 @@ export function RoutinesManager() {
     <div className="flex flex-col gap-8">
       {/* Header */}
       <div className="flex flex-col gap-3">
-        <p className="text-xs font-semibold tracking-[0.24em] text-[#eeff00] uppercase">
-          Weekly split
-        </p>
+        <div className="flex items-center gap-2 text-sm text-[#94a3b8]">
+          <Link
+            href="/dashboard"
+            className="font-medium text-[#eeff00] transition hover:opacity-80"
+          >
+            ← Back to dashboard
+          </Link>
+        </div>
         <h1 className="font-heading text-3xl font-bold tracking-tight text-white sm:text-4xl">
           Weekly routine
         </h1>
@@ -234,14 +240,6 @@ export function RoutinesManager() {
       )}
 
       {/* Back link */}
-      <div className="flex items-center gap-2 text-sm text-[#94a3b8]">
-        <Link
-          href="/dashboard"
-          className="font-medium text-[#eeff00] transition hover:opacity-80"
-        >
-          Back to dashboard
-        </Link>
-      </div>
     </div>
   );
 }
@@ -315,33 +313,27 @@ function RoutineForm({
           <label className="mb-1 block text-sm font-medium text-white">
             Start day
           </label>
-          <select
+          <GlassSelect
             value={startDay}
-            onChange={(e) => setStartDay(e.target.value)}
-            className="w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#eeff00]"
-          >
-            {DAYS_OF_WEEK.map((d) => (
-              <option key={d} value={d}>
-                {dayLabel(d)}
-              </option>
-            ))}
-          </select>
+            onChange={setStartDay}
+            options={DAYS_OF_WEEK.map((d) => ({
+              value: d,
+              label: dayLabel(d),
+            }))}
+          />
         </div>
         <div>
           <label className="mb-1 block text-sm font-medium text-white">
             Summary day
           </label>
-          <select
+          <GlassSelect
             value={summaryDay}
-            onChange={(e) => setSummaryDay(e.target.value)}
-            className="w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#eeff00]"
-          >
-            {DAYS_OF_WEEK.map((d) => (
-              <option key={d} value={d}>
-                {dayLabel(d)}
-              </option>
-            ))}
-          </select>
+            onChange={setSummaryDay}
+            options={DAYS_OF_WEEK.map((d) => ({
+              value: d,
+              label: dayLabel(d),
+            }))}
+          />
         </div>
       </div>
 
@@ -375,22 +367,18 @@ function RoutineForm({
             </label>
 
             {!day.isRestDay && (
-              <select
+              <GlassSelect
                 value={day.templateId ?? ""}
-                onChange={(e) =>
-                  updateDay(day.dayOfWeek, {
-                    templateId: e.target.value || null,
-                  })
+                onChange={(value) =>
+                  updateDay(day.dayOfWeek, { templateId: value || null })
                 }
-                className="mt-2 w-full rounded-lg border border-white/10 bg-[#131921]/60 px-2 py-1.5 text-xs text-white outline-none focus:border-[#eeff00]"
-              >
-                <option value="">— Select template —</option>
-                {templates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
+                placeholder="— Select template —"
+                options={templates.map((t) => ({
+                  value: t.id,
+                  label: t.name,
+                }))}
+                className="mt-2 px-2 py-1.5 text-xs"
+              />
             )}
           </div>
         ))}

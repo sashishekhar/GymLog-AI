@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { GlassSelect } from "@/components/ui/glass-select";
 
 interface Exercise {
   id: string;
@@ -104,33 +105,21 @@ export function ExerciseLibrary() {
             <label className="mb-1 block text-sm font-medium text-white">
               Category
             </label>
-            <select
+            <GlassSelect
               value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#eeff00]"
-            >
-              {categories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+              onChange={setCategoryFilter}
+              options={categories.map((c) => ({ value: c, label: c }))}
+            />
           </div>
           <div className="w-full sm:w-48">
             <label className="mb-1 block text-sm font-medium text-white">
               Muscle group
             </label>
-            <select
+            <GlassSelect
               value={muscleFilter}
-              onChange={(e) => setMuscleFilter(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#eeff00]"
-            >
-              {muscleGroups.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
+              onChange={setMuscleFilter}
+              options={muscleGroups.map((m) => ({ value: m, label: m }))}
+            />
           </div>
           <p className="shrink-0 pb-1 text-sm text-[#94a3b8]">
             {filtered.length} exercises

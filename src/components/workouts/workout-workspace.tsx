@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { ActiveWorkoutSession } from "@/components/workouts/active-workout-session";
 import { ExerciseSelector } from "@/components/exercises/exercise-selector";
+import { GlassSelect } from "@/components/ui/glass-select";
 
 type Exercise = {
   id: string;
@@ -299,9 +300,7 @@ export function WorkoutWorkspace() {
           >
             ← Back to dashboard
           </Link>
-          <p className="text-xs font-semibold tracking-widest text-[#EEFF00] uppercase">
-            Phase 3
-          </p>
+
           <h1 className="font-heading text-3xl font-bold tracking-tight text-white sm:text-4xl">
             Workout templates
           </h1>
@@ -324,7 +323,7 @@ export function WorkoutWorkspace() {
                 CREATE EXERCISE
               </p>
               <h2 className="font-heading text-xl font-bold tracking-tight text-white">
-                Create exercise
+                New exercise
               </h2>
               <p className="mt-1 text-sm text-[#94a3b8]">
                 Add a reusable exercise that can be used inside templates.
@@ -356,19 +355,18 @@ export function WorkoutWorkspace() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="text-sm font-medium text-white">
                   Category
-                  <select
+                  <GlassSelect
                     value={exerciseCategory}
-                    onChange={(event) =>
-                      setExerciseCategory(event.target.value)
-                    }
-                    className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
-                  >
-                    <option value="STRENGTH">Strength</option>
-                    <option value="CARDIO">Cardio</option>
-                    <option value="MOBILITY">Mobility</option>
-                    <option value="BODYWEIGHT">Bodyweight</option>
-                    <option value="OTHER">Other</option>
-                  </select>
+                    onChange={setExerciseCategory}
+                    options={[
+                      { value: "STRENGTH", label: "Strength" },
+                      { value: "CARDIO", label: "Cardio" },
+                      { value: "MOBILITY", label: "Mobility" },
+                      { value: "BODYWEIGHT", label: "Bodyweight" },
+                      { value: "OTHER", label: "Other" },
+                    ]}
+                    className="mt-1"
+                  />
                 </label>
                 <label className="text-sm font-medium text-white">
                   Equipment

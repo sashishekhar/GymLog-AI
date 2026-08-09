@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Pencil, Trash2, Play, Pause, Flag, Check } from "lucide-react";
+import { GlassSelect } from "@/components/ui/glass-select";
 
 type WorkoutSet = {
   id: string;
@@ -343,20 +344,16 @@ export function ActiveWorkoutSession({
         <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
           {availableExercises.length > 0 ? (
             <>
-              <select
+              <GlassSelect
                 value={selectedExerciseToAddId}
-                onChange={(event) =>
-                  setSelectedExerciseToAddId(event.target.value)
-                }
+                onChange={setSelectedExerciseToAddId}
+                placeholder="Select exercise"
+                options={availableExercises.map((exercise) => ({
+                  value: exercise.id,
+                  label: exercise.name,
+                }))}
                 className={inputClasses}
-              >
-                <option value="">Select exercise</option>
-                {availableExercises.map((exercise) => (
-                  <option key={exercise.id} value={exercise.id}>
-                    {exercise.name}
-                  </option>
-                ))}
-              </select>
+              />
               <button
                 type="button"
                 onClick={() =>

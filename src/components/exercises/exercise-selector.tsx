@@ -1,6 +1,6 @@
-'use client';
+"use client";
 
-import { useState, useMemo, useId } from 'react';
+import { useState, useMemo, useId } from "react";
 
 export interface ExerciseOption {
   id: string;
@@ -23,20 +23,22 @@ export function ExerciseSelector({
   value,
   onChange,
   label,
-  placeholder = 'Select exercise',
+  placeholder = "Select exercise",
 }: ExerciseSelectorProps) {
   const id = useId();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
 
   const grouped = useMemo(() => {
     const filtered = search
-      ? exercises.filter((ex) => ex.name.toLowerCase().includes(search.toLowerCase()))
+      ? exercises.filter((ex) =>
+          ex.name.toLowerCase().includes(search.toLowerCase()),
+        )
       : exercises;
 
     const groups = new Map<string, ExerciseOption[]>();
     for (const ex of filtered) {
-      const group = ex.primaryMuscleGroup || 'Other';
+      const group = ex.primaryMuscleGroup || "Other";
       if (!groups.has(group)) groups.set(group, []);
       groups.get(group)!.push(ex);
     }
@@ -48,7 +50,10 @@ export function ExerciseSelector({
   return (
     <div className="relative">
       {label && (
-        <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-white">
+        <label
+          htmlFor={id}
+          className="mb-1.5 block text-sm font-medium text-white"
+        >
           {label}
         </label>
       )}
@@ -57,18 +62,23 @@ export function ExerciseSelector({
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-[#131921]/60 backdrop-blur-md px-4 py-3 text-sm text-white outline-none transition hover:bg-[#1a1f2b]/60 focus:border-[#EEFF00]"
+        className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none hover:bg-[#1a1f2b]/60 focus:border-[#EEFF00]"
       >
-        <span className={selected ? 'text-white' : 'text-[#475569]'}>
+        <span className={selected ? "text-white" : "text-[#475569]"}>
           {selected?.name ?? placeholder}
         </span>
         <svg
-          className={`ml-2 h-4 w-4 text-[#475569] transition ${open ? 'rotate-180' : ''}`}
+          className={`ml-2 h-4 w-4 text-[#475569] transition ${open ? "rotate-180" : ""}`}
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
         >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2}
+            d="M19 9l-7 7-7-7"
+          />
         </svg>
       </button>
 
@@ -76,7 +86,7 @@ export function ExerciseSelector({
       {open && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute z-20 mt-1 max-h-72 w-full overflow-hidden rounded-2xl border border-white/10 bg-[#131921]/95 backdrop-blur-xl shadow-2xl">
+          <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-2xl border border-white/10 bg-[#131921]/95 shadow-2xl backdrop-blur-xl">
             {/* Search */}
             <div className="sticky top-0 border-b border-white/10 bg-[#131921]/95 p-2">
               <input
@@ -84,18 +94,20 @@ export function ExerciseSelector({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search exercises..."
-                className="w-full rounded-xl border border-white/10 bg-[#0a0c10]/60 px-4 py-2.5 text-sm text-white outline-none transition focus:border-[#EEFF00] placeholder:text-[#475569]"
+                className="w-full rounded-xl border border-white/10 bg-[#0a0c10]/60 px-4 py-2.5 text-sm text-white transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
               />
             </div>
 
             {/* Groups */}
-            <div className="overflow-y-auto">
+            <div className="max-h-72 overflow-y-auto">
               {grouped.length === 0 ? (
-                <div className="p-4 text-center text-sm text-[#475569]">No exercises found.</div>
+                <div className="p-4 text-center text-sm text-[#475569]">
+                  No exercises found.
+                </div>
               ) : (
                 grouped.map(([group, items]) => (
                   <div key={group}>
-                    <div className="sticky top-0 bg-[#131921]/95 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#EEFF00] backdrop-blur-sm">
+                    <div className="sticky top-0 bg-[#131921]/95 px-4 py-2 text-xs font-semibold tracking-wider text-[#EEFF00] uppercase backdrop-blur-sm">
                       {group}
                     </div>
                     {items.map((ex) => {
@@ -107,15 +119,15 @@ export function ExerciseSelector({
                           onClick={() => {
                             onChange(ex.id);
                             setOpen(false);
-                            setSearch('');
+                            setSearch("");
                           }}
                           className={`flex w-full items-center justify-between px-4 py-2.5 text-left text-sm text-white transition hover:bg-white/5 ${
-                            isSelected ? 'bg-white/10 font-medium' : ''
+                            isSelected ? "bg-white/10 font-medium" : ""
                           }`}
                         >
                           <span>{ex.name}</span>
                           {!ex.isPublic && (
-                            <span className="shrink-0 rounded-full border border-[#EEFF00]/20 bg-[#EEFF00]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#EEFF00]">
+                            <span className="shrink-0 rounded-full border border-[#EEFF00]/20 bg-[#EEFF00]/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#EEFF00] uppercase">
                               Custom
                             </span>
                           )}
