@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
-import { Button } from "@/components/ui/button";
 import { ActiveWorkoutSession } from "@/components/workouts/active-workout-session";
 import { ExerciseSelector } from "@/components/exercises/exercise-selector";
 
@@ -383,7 +382,12 @@ export function WorkoutWorkspace() {
                   />
                 </label>
               </div>
-              <Button type="submit">Save exercise</Button>
+              <button
+                type="submit"
+                className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm"
+              >
+                Save exercise
+              </button>
             </form>
           </section>
 
@@ -505,14 +509,19 @@ export function WorkoutWorkspace() {
               </div>
 
               <div className="flex flex-wrap gap-3">
-                <Button
+                <button
                   type="button"
-                  variant="outline"
                   onClick={addExerciseRow}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-white/10"
                 >
                   Add exercise
-                </Button>
-                <Button type="submit">Save template</Button>
+                </button>
+                <button
+                  type="submit"
+                  className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm"
+                >
+                  Save template
+                </button>
               </div>
             </form>
           </section>
@@ -542,13 +551,13 @@ export function WorkoutWorkspace() {
                 Your current workout templates and the exercises inside them.
               </p>
             </div>
-            <Button
+            <button
               type="button"
-              variant="outline"
               onClick={() => void startBlankSession()}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-white/10"
             >
               Start blank workout
-            </Button>
+            </button>
           </div>
 
           {templates.length === 0 ? (
@@ -572,19 +581,20 @@ export function WorkoutWorkspace() {
                       ) : null}
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <Button
+                      <button
                         type="button"
                         onClick={() => void startSession(template.id)}
+                        className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm"
                       >
                         Start workout
-                      </Button>
-                      <Button
+                      </button>
+                      <button
                         type="button"
-                        variant="ghost"
                         onClick={() => void deleteTemplate(template.id)}
+                        className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-5 py-2.5 text-sm font-medium text-red-400 transition hover:bg-red-500/20"
                       >
                         Delete
-                      </Button>
+                      </button>
                     </div>
                   </div>
                   <ul className="mt-4 space-y-2">
