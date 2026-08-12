@@ -10,7 +10,14 @@ import { SkeletonCard } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingDots } from "@/components/ui/loading-dots";
 import { queryKeys } from "@/lib/query-keys";
-import BodyMeasurementChart from "./BodyMeasurementChart";
+import dynamic from "next/dynamic";
+
+// Recharts is heavy and only used for the chart; lazy-load it so it stays out
+// of the page's initial JS bundle. The form + list render immediately.
+const BodyMeasurementChart = dynamic(() => import("./BodyMeasurementChart"), {
+  ssr: false,
+  loading: () => <SkeletonCard className="h-64 w-full" />,
+});
 
 type NumericValue = number | string | null;
 

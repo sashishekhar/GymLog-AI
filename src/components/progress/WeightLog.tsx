@@ -10,7 +10,14 @@ import { SkeletonCard } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingDots } from "@/components/ui/loading-dots";
 import { queryKeys } from "@/lib/query-keys";
-import WeightChart from "./WeightChart";
+import dynamic from "next/dynamic";
+
+// Recharts is heavy and only used for the chart; lazy-load it so it stays out
+// of the page's initial JS bundle. The form + list render immediately.
+const WeightChart = dynamic(() => import("./WeightChart"), {
+  ssr: false,
+  loading: () => <SkeletonCard className="h-64 w-full" />,
+});
 
 interface WeightLogEntry {
   id: string;

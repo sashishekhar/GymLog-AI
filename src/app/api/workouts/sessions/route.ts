@@ -23,6 +23,7 @@ export const GET = withApi(async () => {
   const sessions = await db.workoutSession.findMany({
     where: { userId: user.id },
     orderBy: { startedAt: "desc" },
+    take: 100,
     include: SESSION_INCLUDE,
   });
 

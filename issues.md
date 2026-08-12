@@ -91,6 +91,19 @@ None currently known. Authorization is enforced via `getCurrentUser()` + `userId
 
 Post-fix verification: manifest valid JSON (3 icons, `start_url:/dashboard`, `display:standalone`), `sw.js` valid JS served as `application/javascript`, all precache targets + icons return `200`. PWA is installable; offline page fallback works via the SW's network-first navigation handler.
 
+### 9. Performance optimization — ✅ RESOLVED (initial pass)
+
+**Files:** [src/components/progress/WeightLog.tsx](src/components/progress/WeightLog.tsx), [src/components/progress/BodyMeasurementLog.tsx](src/components/progress/BodyMeasurementLog.tsx), [src/app/api/workouts/sessions/route.ts](src/app/api/workouts/sessions/route.ts)
+
+**Audit findings (build + code scan):** Prisma is a correct global singleton over the **pooled** `DATABASE_URL` (good for serverless); schema FK/hot-filter columns are indexed; TanStack Query has `staleTime: 60s` + `refetchOnWindowFocus: false`; no `<img>`/raw-font regressions. Real issue found: `recharts` was statically imported into `/progress`, making it **417 kB First Load JS** (vs ~250–290 kB elsewhere on a 246 kB shared floor). The `/api/workouts/sessions` GET was also unbounded.
+
+**Fixes:**
+
+- Lazy-loaded both charts via `next/dynamic` (`ssr: false`, skeleton fallback) → `/progress` First Load JS **417 → 315 kB (−24%)**, recharts now a separate on-demand chunk.
+- Added `take: 100` to the sessions GET as cheap pagination insurance.
+
+Remaining (non-blocking, optional): the 246 kB shared baseline is mostly Clerk/Next/framer-motion fixed cost — could be chipped at via route-level code-splitting or dropping framer-motion, but no user-visible win expected.
+
 ---
 
 ## Recommended priorities
@@ -99,4 +112,5 @@ Post-fix verification: manifest valid JSON (3 icons, `start_url:/dashboard`, `di
 2. ✅ Error tracking via Sentry (#6) done; set `SENTRY_DSN` in prod env to activate.
 3. ✅ DB backup/restore runbook + script added (#7); confirm prod-branch instant restore + History window in console before deploy.
 4. ✅ PWA verified and fixed (#8); installable with correct manifest/sw/icons.
-5. Keep docs and this tracker synced as Phase 9 lands.
+5. ✅ Performance pass (#9): lazy-loaded recharts, bounded sessions query.
+6. Keep docs and this tracker synced as Phase 9 lands.

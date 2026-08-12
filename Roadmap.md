@@ -140,7 +140,7 @@ Milestone
 # Phase 9 — Production
 
 - [x] Testing — 126 unit tests passing; integration/authz tests run in CI via `postgres:16` service + `TEST_DATABASE_URL`
-- [ ] Performance optimization
+- [x] Performance optimization — lazy-loaded recharts (progress page first-load JS 417→315 kB); bounded workout-session query
 - [x] Error handling — structured `withApi` wrapper + Sentry capture on unhandled 500s (disabled-by-default via `SENTRY_DSN`)
 - [ ] Accessibility improvements
 - [x] PWA support — manifest + service worker present, verified installable (fixed Clerk middleware intercepting /sw.js and /manifest)
