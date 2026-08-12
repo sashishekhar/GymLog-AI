@@ -9,33 +9,45 @@ dump you can run ad hoc.
 
 ---
 
-## 1. Neon automatic backups (authoritative — do this first)
+## 1. Neon instant restore (authoritative — point-in-time recovery)
 
-Neon provides **continuous, point-in-time recovery (PITR)** and daily logical
-backups on every project. Enable/confirm it once:
+Neon's point-in-time restore is now called **instant restore**. It is **always
+available on root branches** (there is no global ON/OFF switch) and restores to
+any point within the branch's **History window** (retention — default per plan;
+free tier is short, paid tiers extend to 30+ days). Confirm two things once:
 
 1. Open the Neon console → your **GymLog AI** project.
-2. **Project settings → Branches** — the `main` (production) branch keeps
-   restore points automatically. Pin or protect the production branch so it
-   can't be deleted accidentally.
-3. **Project settings → Backup & recovery** (or **Recovery** in some plans):
-   - Confirm **Point-in-time recovery** is **ON** (retention depends on plan;
-     Scale/Pro keeps 7–30+ days; the free tier keeps recent restore points).
-   - Note the **earliest restorable time** shown there.
-4. (Optional, recommended) **Set a retention / paid plan** if you need restores
-   older than the free-tier window.
+2. **Branches** → select your production branch (e.g. `main`):
+   - It must be a **root** branch — instant restore only works on root branches,
+     not child branches. If prod is a child, restore from the root instead, or
+     promote the branch so it becomes a root.
+   - Check its **History window** (in branch settings) is long enough for your
+     recovery needs; raise it / upgrade the plan if you need older restores.
+3. (Optional, recommended) Use **Time Travel Assist** to run read-only history
+   queries and find the exact moment just before the data loss, so you don't
+   over- or under-shoot the restore point.
 
-### Restore from Neon (console)
+> Note: Neon also keeps an automatic safety net — every restore creates a
+> `{branch}_old_{timestamp}` backup branch of the pre-restore state, which you
+> can roll back to. You do not need a manual snapshot first.
 
-1. Neon console → **Project → Recovery → Point-in-time restore** (or **Branches
-   → <branch> → Restore**).
-2. Pick a timestamp (or a restore-point/branch).
-3. Neon creates a **new branch** from that point — it never overwrites in place,
-   so the damage is contained.
-4. Point the app at the restored branch by swapping `DATABASE_URL` /
-   `DIRECT_DATABASE_URL` to the new branch's connection string, then redeploy.
-5. Verify with a read query (e.g. `npx prisma studio`) before flipping
-   production traffic back.
+### Restore from Neon (console — instant restore)
+
+1. Neon console → open the **branch** (e.g. `main`) → **Backup & Restore** page
+   → **Restore from history**. (There is also **Restore from another branch** if
+   you want to pull from a different root branch's history.)
+2. Choose a **timestamp** (or LSN). Before confirming, use **Time Travel Assist**
+   / **Schema Diff** to confirm you've targeted the right point.
+3. Click **Restore**. The branch is **overwritten in place** to that point in
+   time — _all databases on the branch are restored_, and an automatic
+   `{branch}_old_{timestamp}` backup branch preserves the pre-restore state.
+4. **Connection details do NOT change** — your `DATABASE_URL` /
+   `DIRECT_DATABASE_URL` stay valid, and the app automatically re-establishes
+   connections once the brief interruption ends. No redeploy or connection swap
+   is required for an in-place restore.
+5. Verify with a read query (e.g. `npx prisma studio`) before resuming writes.
+6. If you restored too far, re-run instant restore selecting the
+   `{branch}_old_{timestamp}` backup branch as the source.
 
 ---
 
@@ -124,7 +136,11 @@ curl -fsS https://<prod>/api/health || echo "no health route"  # app-level check
 
 Before any **public** deployment, confirm:
 
-- [ ] Neon PITR is ON and a restore point exists for `main`.
-- [ ] Production branch is protected/non-deletable.
+- [ ] Production branch (`main`) is a **root** branch and instant restore is
+      available on it (open its **Backup & Restore** page to confirm).
+- [ ] Its **History window** is long enough for your recovery needs (raise it /
+      upgrade the plan if not).
 - [ ] At least one offsite copy (`backups/`) was taken post-seed.
-- [ ] Restore procedure (§1 or §3) was dry-run at least once.
+- [ ] Restore procedure (§1 §3) was dry-run at least once — note that instant
+      restore **overwrites in place** and auto-creates a `{branch}_old_*` safety
+      branch, so a redeploy is not required.

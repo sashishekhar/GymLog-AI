@@ -78,7 +78,7 @@ None currently known. Authorization is enforced via `getCurrentUser()` + `userId
 
 **Status:** Added a restore runbook and a `pg_dump`-based local backup script. The runbook documents Neon's **authoritative** point-in-time branch backups (must be enabled once in the Neon console — Project settings → Backup & recovery → PITR ON), plus a manual `node scripts/db-backup.mjs` dump (uses `DIRECT_DATABASE_URL`, output to gitignored `backups/`). Restore procedures for both console and local dumps are included, with a pre-deploy checklist. Script verified: fails gracefully (exit 2) with install guidance when `pg_dump` is absent.
 
-**Action for operator (one-time, required before public deploy):** enable Neon PITR on the production branch and protect it from deletion; dry-run a restore.
+**Action for operator (one-time, required before public deploy):** confirm the production branch is a root branch with instant restore available and a sufficient **History window** (open its **Backup & Restore** page). Neon auto-creates a `{branch}_old_{timestamp}` safety branch on every restore.
 
 ### 8. PWA partially wired — ✅ RESOLVED
 
@@ -97,6 +97,6 @@ Post-fix verification: manifest valid JSON (3 icons, `start_url:/dashboard`, `di
 
 1. ✅ Integration/authz tests run in CI (#5) — keep `TEST_DATABASE_URL` provisioned.
 2. ✅ Error tracking via Sentry (#6) done; set `SENTRY_DSN` in prod env to activate.
-3. ✅ DB backup/restore runbook + script added (#7); enable Neon PITR in console before deploy.
+3. ✅ DB backup/restore runbook + script added (#7); confirm prod-branch instant restore + History window in console before deploy.
 4. ✅ PWA verified and fixed (#8); installable with correct manifest/sw/icons.
 5. Keep docs and this tracker synced as Phase 9 lands.
