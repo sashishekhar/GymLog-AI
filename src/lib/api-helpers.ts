@@ -79,6 +79,15 @@ export function apiError(error: unknown): NextResponse {
       break;
   }
 
+  // Capture unhandled server errors to Sentry only when a DSN is configured,
+  // so local/dev stays free and reports nothing. AppError subclasses are
+  // expected (validation/auth), so only the default 500 path reaches here.
+  if (process.env.SENTRY_DSN) {
+    import("@sentry/nextjs")
+      .then((Sentry) => Sentry.captureException(error))
+      .catch(() => {});
+  }
+
   console.error("[API Error]", error);
   return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
 }

@@ -139,13 +139,13 @@ Milestone
 
 # Phase 9 — Production
 
-- [~] Testing — 126 unit tests passing; integration tests written but require `TEST_DATABASE_URL`
+- [x] Testing — 126 unit tests passing; integration/authz tests run in CI via `postgres:16` service + `TEST_DATABASE_URL`
 - [ ] Performance optimization
-- [~] Error handling — structured `withApi` wrapper; no centralized error tracking yet
+- [x] Error handling — structured `withApi` wrapper + Sentry capture on unhandled 500s (disabled-by-default via `SENTRY_DSN`)
 - [ ] Accessibility improvements
 - [~] PWA support — manifest + service worker present
 - [ ] Deployment (Vercel)
-- [ ] Monitoring / observability (e.g. Sentry)
+- [x] Monitoring / observability — Sentry wired, activates only when `SENTRY_DSN` set
 - [ ] Backup strategy
 
 Milestone

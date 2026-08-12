@@ -60,19 +60,17 @@ None currently known. Authorization is enforced via `getCurrentUser()` + `userId
 
 ## 🟡 Still open — Pre-production gaps (Phase 9)
 
-### 5. No integration tests in CI by default
+### 5. No integration tests in CI by default — ✅ RESOLVED
 
-**Files:** [tests/integration/](tests/integration/)
+**Files:** [tests/integration/](tests/integration/), [.github/workflows/ci.yml](.github/workflows/ci.yml)
 
-**Problem:** `authz.test.ts`, `unauth.test.ts`, and `workout-flow.test.ts` are written but `describe.skipIf(!process.env.TEST_DATABASE_URL)` — they only run when a test DB is configured. Unit tests (126) run everywhere.
+**Status:** `.github/workflows/ci.yml` provisions a `postgres:16` service and sets `TEST_DATABASE_URL`, so `authz.test.ts`, `unauth.test.ts`, and `workout-flow.test.ts` now run on every push (the `describe.skipIf(!process.env.TEST_DATABASE_URL)` guard passes in CI). Unit tests (126) still run everywhere.
 
-**Action:** Provision `TEST_DATABASE_URL` in CI so the authz suite executes on every push.
+### 6. No monitoring / error tracking — ✅ RESOLVED
 
-### 6. No monitoring / error tracking
+**Files:** [instrumentation.ts](instrumentation.ts), [sentry.server.config.ts](sentry.server.config.ts), [sentry.edge.config.ts](sentry.edge.config.ts), [src/lib/api-helpers.ts](src/lib/api-helpers.ts)
 
-**Problem:** Failures are `console.error` only — no Sentry / observability. `withApi` centralizes API error mapping but there is no alerting or aggregation.
-
-**Action:** Add an error tracker (e.g. Sentry) and basic request logging before launch.
+**Status:** Sentry (`@sentry/nextjs`) integrated with a **disabled-by-default** pattern — it only initializes when `SENTRY_DSN` is set, so local/dev stays free and reports nothing. `instrumentation.ts` wires server + edge runtimes; `apiError()` in `api-helpers.ts` captures unhandled 500s via `Sentry.captureException`. Free (hobby) tier: one dashboard seat = the operator, not app users; ~5k events/month. Documented `SENTRY_DSN` and sample-rate knobs in `.env.example`.
 
 ### 7. No backup strategy
 
@@ -90,7 +88,8 @@ None currently known. Authorization is enforced via `getCurrentUser()` + `userId
 
 ## Recommended priorities
 
-1. Provision `TEST_DATABASE_URL` in CI so integration/authz tests run (#5) — cheapest way to keep the security fixes honest.
-2. Add error tracking (Sentry) (#6) and a DB backup plan (#7) before any public deployment.
-3. Verify PWA offline behavior (#8) and finalize `next.config.ts`.
-4. Keep docs and this tracker synced as Phase 9 lands (#1).
+1. ✅ Integration/authz tests run in CI (#5) — keep `TEST_DATABASE_URL` provisioned.
+2. ✅ Error tracking via Sentry (#6) done; set `SENTRY_DSN` in prod env to activate.
+3. Add a DB backup/restore runbook for the Neon instance (#7) before any public deployment.
+4. Verify PWA offline behavior (#8) and confirm icon assets render.
+5. Keep docs and this tracker synced as Phase 9 lands.
