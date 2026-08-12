@@ -1,56 +1,51 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
+import { NextResponse } from "next/server";
 
-export async function GET() {
-  try {
-    const user = await getCurrentUser();
+import { db } from "@/lib/db";
+import { getCurrentUser } from "@/lib/auth";
+import { weightLogSchema } from "@/lib/schemas";
+import { withApi, ValidationError } from "@/lib/api-helpers";
 
-    const weightLogs = await db.weightLog.findMany({
-      where: {
-        userId: user.id,
-      },
-      orderBy: {
-        loggedAt: 'desc',
-      },
-    });
+export const GET = withApi(async () => {
+  const user = await getCurrentUser();
 
-    return NextResponse.json(weightLogs);
-  } catch (error) {
-    console.error('[WEIGHT_API_GET]', error);
-    return new NextResponse('Internal Server Error', { status: 500 });
+  const weightLogs = await db.weightLog.findMany({
+    where: {
+      userId: user.id,
+    },
+    orderBy: {
+      loggedAt: "desc",
+    },
+  });
+
+  return NextResponse.json(weightLogs);
+});
+
+export const POST = withApi(async (request) => {
+  const user = await getCurrentUser();
+  const body = await request.json();
+  const parsed = weightLogSchema.safeParse(body);
+
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.flatten().fieldErrors },
+      { status: 400 },
+    );
   }
-}
 
-export async function POST(req: NextRequest) {
-  try {
-    const user = await getCurrentUser();
-    const body = await req.json();
-    const { weightKg, loggedAt, notes } = body;
+  const parsedDate = new Date(parsed.data.loggedAt);
 
-    const parsedWeight = Number(weightKg);
-    const parsedDate = new Date(loggedAt);
-
-    if (!Number.isFinite(parsedWeight) || parsedWeight <= 0) {
-      return new NextResponse('Invalid weight value', { status: 400 });
-    }
-
-    if (!loggedAt || Number.isNaN(parsedDate.getTime())) {
-      return new NextResponse('Invalid date', { status: 400 });
-    }
-
-    const newWeightLog = await db.weightLog.create({
-      data: {
-        userId: user.id,
-        weightKg: parsedWeight,
-        loggedAt: parsedDate,
-        notes: notes ?? null,
-      },
-    });
-
-    return NextResponse.json(newWeightLog, { status: 201 });
-  } catch (error) {
-    console.error('[WEIGHT_API_POST]', error);
-    return new NextResponse('Internal Server Error', { status: 500 });
+  if (Number.isNaN(parsedDate.getTime())) {
+    throw new ValidationError("Invalid date");
   }
-}
+
+  const newWeightLog = await db.weightLog.create({
+    data: {
+      userId: user.id,
+      weightKg: parsed.data.weightKg,
+      loggedAt: parsedDate,
+      notes: parsed.data.notes ?? null,
+    },
+  });
+
+  return NextResponse.json(newWeightLog, { status: 201 });
+});

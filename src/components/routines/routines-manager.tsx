@@ -8,6 +8,10 @@ import { GlassSelect } from "@/components/ui/glass-select";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { LoadingDots } from "@/components/ui/loading-dots";
+import { api, getApiErrorMessage } from "@/lib/api";
+import { queryKeys } from "@/lib/query-keys";
+import { useToast } from "@/components/ui/toast";
 
 /* -------------------------------------------------------------------------- */
 /*  Types                                                                     */
@@ -53,50 +57,48 @@ function dayLabel(day: string) {
   return day.charAt(0) + day.slice(1).toLowerCase();
 }
 
-async function fetchJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error("Request failed");
-  return res.json() as Promise<T>;
-}
-
 /* -------------------------------------------------------------------------- */
 /*  Main component                                                            */
 /* -------------------------------------------------------------------------- */
 
 export function RoutinesManager() {
   const queryClient = useQueryClient();
+  const toast = useToast();
   const [editRoutine, setEditRoutine] = useState<Routine | null>(null);
   const [routineToDelete, setRoutineToDelete] = useState<Routine | null>(null);
+  // saveRoutine is a plain async function (not a mutation), so it drives its
+  // own pending flag to light up the form's submit button loader.
+  const [saving, setSaving] = useState(false);
 
   const { data: templates = [] } = useQuery<Template[]>({
-    queryKey: ["templates"],
-    queryFn: () => fetchJson("/api/templates"),
+    queryKey: queryKeys.templates,
+    queryFn: () => api.get<Template[]>("/api/templates"),
   });
 
   const { data: routines = [], isLoading } = useQuery<Routine[]>({
-    queryKey: ["routines"],
-    queryFn: () => fetchJson("/api/routines"),
+    queryKey: queryKeys.routines,
+    queryFn: () => api.get<Routine[]>("/api/routines"),
   });
 
+  // Every routine mutation invalidates queryKeys.routineToday — the SAME key
+  // the dashboard's "Today's Workout" agenda subscribes to. Before Phase 4
+  // this was ["routines-today"] while the dashboard read ["dash", "agenda"],
+  // so an edit never refreshed the agenda. The shared key makes that
+  // impossible.
   const activateMutation = useMutation({
     mutationFn: (routineId: string) =>
-      fetch("/api/routines/active", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ routineId }),
-      }),
+      api.post("/api/routines/active", { routineId }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["routines"] });
-      queryClient.invalidateQueries({ queryKey: ["routines-today"] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.routines });
+      queryClient.invalidateQueries({ queryKey: queryKeys.routineToday });
     },
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (routineId: string) =>
-      fetch(`/api/routines/${routineId}`, { method: "DELETE" }),
+    mutationFn: (routineId: string) => api.del(`/api/routines/${routineId}`),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["routines"] });
-      queryClient.invalidateQueries({ queryKey: ["routines-today"] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.routines });
+      queryClient.invalidateQueries({ queryKey: queryKeys.routineToday });
     },
   });
 
@@ -106,21 +108,28 @@ export function RoutinesManager() {
     summaryDay: string;
     days: RoutineDay[];
   }) => {
-    const url = editRoutine
-      ? `/api/routines/${editRoutine.id}`
-      : "/api/routines";
-    const method = editRoutine ? "PUT" : "POST";
-
-    const res = await fetch(url, {
-      method,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-    });
-
-    if (res.ok) {
+    setSaving(true);
+    try {
+      if (editRoutine) {
+        await api.put(`/api/routines/${editRoutine.id}`, data);
+      } else {
+        await api.post("/api/routines", data);
+      }
       setEditRoutine(null);
-      queryClient.invalidateQueries({ queryKey: ["routines"] });
-      queryClient.invalidateQueries({ queryKey: ["routines-today"] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.routines });
+      queryClient.invalidateQueries({ queryKey: queryKeys.routineToday });
+      toast.success(editRoutine ? "Routine updated." : "Routine created.");
+    } catch (error) {
+      // Surface the failure — a silent swallow here would leave the user
+      // thinking the save worked and navigating away to lose their edits.
+      toast.error(
+        getApiErrorMessage(
+          error,
+          "Could not save the routine. Please try again.",
+        ),
+      );
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -152,6 +161,7 @@ export function RoutinesManager() {
         initial={editRoutine}
         onSave={saveRoutine}
         onCancel={() => setEditRoutine(null)}
+        pending={saving}
       />
 
       {/* Routine list */}
@@ -185,10 +195,19 @@ export function RoutinesManager() {
                   {!routine.isActive && (
                     <button
                       onClick={() => activateMutation.mutate(routine.id)}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#eeff00]/20 bg-[#eeff00]/10 px-3 py-1.5 text-xs font-medium text-[#eeff00] transition hover:bg-[#eeff00]/20"
+                      disabled={activateMutation.isPending}
+                      aria-busy={activateMutation.isPending}
+                      aria-label="Activate routine"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#eeff00]/20 bg-[#eeff00]/10 px-3 py-1.5 text-xs font-medium text-[#eeff00] transition hover:bg-[#eeff00]/20 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <Play className="h-3 w-3 fill-current" />
-                      Activate
+                      {activateMutation.isPending ? (
+                        <LoadingDots />
+                      ) : (
+                        <>
+                          <Play className="h-3 w-3 fill-current" />
+                          Activate
+                        </>
+                      )}
                     </button>
                   )}
                   <button
@@ -266,6 +285,7 @@ function RoutineForm({
   initial,
   onSave,
   onCancel,
+  pending,
 }: {
   templates: Template[];
   initial: Routine | null;
@@ -276,6 +296,7 @@ function RoutineForm({
     days: RoutineDay[];
   }) => void;
   onCancel: () => void;
+  pending: boolean;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [startDay, setStartDay] = useState(initial?.startDay ?? "MONDAY");
@@ -399,7 +420,9 @@ function RoutineForm({
 
       <div className="mt-5 flex gap-3">
         <button
-          disabled={!hasChanges || !allDaysFilled}
+          disabled={!hasChanges || !allDaysFilled || pending}
+          aria-busy={pending}
+          aria-label={initial ? "Save changes" : "Create routine"}
           onClick={() =>
             onSave({
               name: name.trim(),
@@ -412,9 +435,15 @@ function RoutineForm({
               })),
             })
           }
-          className="cursor-pointer rounded-xl border border-[#eeff00]/20 bg-[#eeff00]/10 px-4 py-2 text-sm font-medium text-[#eeff00] transition hover:bg-[#eeff00]/20 disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#eeff00]/20 bg-[#eeff00]/10 px-4 py-2 text-sm font-medium text-[#eeff00] transition hover:bg-[#eeff00]/20 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {initial ? "Save changes" : "Create routine"}
+          {pending ? (
+            <LoadingDots />
+          ) : initial ? (
+            "Save changes"
+          ) : (
+            "Create routine"
+          )}
         </button>
         {initial && (
           <button

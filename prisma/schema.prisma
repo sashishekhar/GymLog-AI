@@ -68,8 +68,6 @@ model User {
   workoutSessions  WorkoutSession[]
   workoutTemplates WorkoutTemplate[]
   weeklyRoutines   WeeklyRoutine[]
-
-  @@index([email])
 }
 
 model Exercise {
@@ -236,7 +234,7 @@ model Food {
   mealItems    MealItem[]
 
   @@index([userId])
-  @@index([name])
+  @@index([userId, name])
 }
 
 model Meal {

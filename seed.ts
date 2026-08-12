@@ -50,16 +50,76 @@ interface ExerciseDef {
 }
 
 const exercises: ExerciseDef[] = [
-  { name: "Bench Press", primaryMuscleGroup: "Chest", category: "STRENGTH", force: "PUSH", mechanic: "COMPOUND" },
-  { name: "Squat", primaryMuscleGroup: "Quads", category: "STRENGTH", force: "PUSH", mechanic: "COMPOUND" },
-  { name: "Deadlift", primaryMuscleGroup: "Back", category: "STRENGTH", force: "PULL", mechanic: "COMPOUND" },
-  { name: "Overhead Press", primaryMuscleGroup: "Shoulders", category: "STRENGTH", force: "PUSH", mechanic: "COMPOUND" },
-  { name: "Barbell Row", primaryMuscleGroup: "Back", category: "STRENGTH", force: "PULL", mechanic: "COMPOUND" },
-  { name: "Pull-ups", primaryMuscleGroup: "Back", category: "STRENGTH", force: "PULL", mechanic: "COMPOUND" },
-  { name: "Bicep Curls", primaryMuscleGroup: "Biceps", category: "STRENGTH", force: "PULL", mechanic: "ISOLATION" },
-  { name: "Tricep Pushdowns", primaryMuscleGroup: "Triceps", category: "STRENGTH", force: "PUSH", mechanic: "ISOLATION" },
-  { name: "Leg Press", primaryMuscleGroup: "Quads", category: "STRENGTH", force: "PUSH", mechanic: "COMPOUND" },
-  { name: "Lateral Raises", primaryMuscleGroup: "Shoulders", category: "STRENGTH", force: "PUSH", mechanic: "ISOLATION" },
+  {
+    name: "Bench Press",
+    primaryMuscleGroup: "Chest",
+    category: "STRENGTH",
+    force: "PUSH",
+    mechanic: "COMPOUND",
+  },
+  {
+    name: "Squat",
+    primaryMuscleGroup: "Quads",
+    category: "STRENGTH",
+    force: "PUSH",
+    mechanic: "COMPOUND",
+  },
+  {
+    name: "Deadlift",
+    primaryMuscleGroup: "Back",
+    category: "STRENGTH",
+    force: "PULL",
+    mechanic: "COMPOUND",
+  },
+  {
+    name: "Overhead Press",
+    primaryMuscleGroup: "Shoulders",
+    category: "STRENGTH",
+    force: "PUSH",
+    mechanic: "COMPOUND",
+  },
+  {
+    name: "Barbell Row",
+    primaryMuscleGroup: "Back",
+    category: "STRENGTH",
+    force: "PULL",
+    mechanic: "COMPOUND",
+  },
+  {
+    name: "Pull-ups",
+    primaryMuscleGroup: "Back",
+    category: "STRENGTH",
+    force: "PULL",
+    mechanic: "COMPOUND",
+  },
+  {
+    name: "Bicep Curls",
+    primaryMuscleGroup: "Biceps",
+    category: "STRENGTH",
+    force: "PULL",
+    mechanic: "ISOLATION",
+  },
+  {
+    name: "Tricep Pushdowns",
+    primaryMuscleGroup: "Triceps",
+    category: "STRENGTH",
+    force: "PUSH",
+    mechanic: "ISOLATION",
+  },
+  {
+    name: "Leg Press",
+    primaryMuscleGroup: "Quads",
+    category: "STRENGTH",
+    force: "PUSH",
+    mechanic: "COMPOUND",
+  },
+  {
+    name: "Lateral Raises",
+    primaryMuscleGroup: "Shoulders",
+    category: "STRENGTH",
+    force: "PUSH",
+    mechanic: "ISOLATION",
+  },
 ];
 
 /**
@@ -73,156 +133,555 @@ const exercises: ExerciseDef[] = [
  *   - Other exercises show steady but slower progression
  */
 const weekSchedule: Array<{ label: string; exerciseIndices: number[] }> = [
-  { label: "Push A", exerciseIndices: [0, 4, 3, 6, 7] },  // Bench, Row, OHP, Curls, Pushdowns
-  { label: "Legs A", exerciseIndices: [1, 2, 8, 9] },     // Squat, Deadlift, LegPress, LateralRaises
-  { label: "Push B", exerciseIndices: [0, 5, 3, 6, 7] },   // Bench, Pull-ups, OHP, Curls, Pushdowns
+  { label: "Push A", exerciseIndices: [0, 4, 3, 6, 7] }, // Bench, Row, OHP, Curls, Pushdowns
+  { label: "Legs A", exerciseIndices: [1, 2, 8, 9] }, // Squat, Deadlift, LegPress, LateralRaises
+  { label: "Push B", exerciseIndices: [0, 5, 3, 6, 7] }, // Bench, Pull-ups, OHP, Curls, Pushdowns
 ];
 
 // Weight tables per exercise per session (sessionIndex 0..11)
 // Format: [set1Weight, set2Weight, set3Weight] with reps after @
-const progression: Record<string, Array<Array<{ weight: number; reps: number }>>> = {
+const progression: Record<
+  string,
+  Array<Array<{ weight: number; reps: number }>>
+> = {
   "Bench Press": [
     // Warm-up + 3 working sets. Progression: 60→67.5 over 12 sessions
-    [{ weight: 60, reps: 8 }, { weight: 60, reps: 8 }, { weight: 60, reps: 8 }],
-    [{ weight: 60, reps: 8 }, { weight: 60, reps: 8 }, { weight: 62.5, reps: 8 }],
-    [{ weight: 62.5, reps: 8 }, { weight: 62.5, reps: 7 }, { weight: 62.5, reps: 7 }],
-    [{ weight: 62.5, reps: 8 }, { weight: 62.5, reps: 8 }, { weight: 62.5, reps: 8 }],
-    [{ weight: 62.5, reps: 8 }, { weight: 65, reps: 7 }, { weight: 65, reps: 6 }],
-    [{ weight: 65, reps: 7 }, { weight: 65, reps: 7 }, { weight: 65, reps: 7 }],
-    [{ weight: 65, reps: 8 }, { weight: 65, reps: 8 }, { weight: 65, reps: 7 }],
-    [{ weight: 65, reps: 8 }, { weight: 65, reps: 8 }, { weight: 67.5, reps: 6 }],
-    [{ weight: 67.5, reps: 6 }, { weight: 67.5, reps: 6 }, { weight: 67.5, reps: 6 }],
-    [{ weight: 67.5, reps: 7 }, { weight: 67.5, reps: 7 }, { weight: 67.5, reps: 6 }],
-    [{ weight: 67.5, reps: 8 }, { weight: 67.5, reps: 7 }, { weight: 67.5, reps: 7 }],
-    [{ weight: 67.5, reps: 8 }, { weight: 67.5, reps: 8 }, { weight: 67.5, reps: 8 }],
+    [
+      { weight: 60, reps: 8 },
+      { weight: 60, reps: 8 },
+      { weight: 60, reps: 8 },
+    ],
+    [
+      { weight: 60, reps: 8 },
+      { weight: 60, reps: 8 },
+      { weight: 62.5, reps: 8 },
+    ],
+    [
+      { weight: 62.5, reps: 8 },
+      { weight: 62.5, reps: 7 },
+      { weight: 62.5, reps: 7 },
+    ],
+    [
+      { weight: 62.5, reps: 8 },
+      { weight: 62.5, reps: 8 },
+      { weight: 62.5, reps: 8 },
+    ],
+    [
+      { weight: 62.5, reps: 8 },
+      { weight: 65, reps: 7 },
+      { weight: 65, reps: 6 },
+    ],
+    [
+      { weight: 65, reps: 7 },
+      { weight: 65, reps: 7 },
+      { weight: 65, reps: 7 },
+    ],
+    [
+      { weight: 65, reps: 8 },
+      { weight: 65, reps: 8 },
+      { weight: 65, reps: 7 },
+    ],
+    [
+      { weight: 65, reps: 8 },
+      { weight: 65, reps: 8 },
+      { weight: 67.5, reps: 6 },
+    ],
+    [
+      { weight: 67.5, reps: 6 },
+      { weight: 67.5, reps: 6 },
+      { weight: 67.5, reps: 6 },
+    ],
+    [
+      { weight: 67.5, reps: 7 },
+      { weight: 67.5, reps: 7 },
+      { weight: 67.5, reps: 6 },
+    ],
+    [
+      { weight: 67.5, reps: 8 },
+      { weight: 67.5, reps: 7 },
+      { weight: 67.5, reps: 7 },
+    ],
+    [
+      { weight: 67.5, reps: 8 },
+      { weight: 67.5, reps: 8 },
+      { weight: 67.5, reps: 8 },
+    ],
   ],
-  "Squat": [
-    [{ weight: 80, reps: 6 }, { weight: 80, reps: 6 }, { weight: 80, reps: 5 }],
-    [{ weight: 80, reps: 6 }, { weight: 82.5, reps: 5 }, { weight: 82.5, reps: 5 }],
-    [{ weight: 82.5, reps: 6 }, { weight: 82.5, reps: 5 }, { weight: 82.5, reps: 5 }],
-    [{ weight: 82.5, reps: 6 }, { weight: 85, reps: 5 }, { weight: 85, reps: 4 }],
-    [{ weight: 85, reps: 5 }, { weight: 85, reps: 5 }, { weight: 85, reps: 5 }],
-    [{ weight: 85, reps: 6 }, { weight: 85, reps: 5 }, { weight: 87.5, reps: 4 }],
-    [{ weight: 87.5, reps: 5 }, { weight: 87.5, reps: 5 }, { weight: 87.5, reps: 4 }],
-    [{ weight: 87.5, reps: 5 }, { weight: 87.5, reps: 5 }, { weight: 90, reps: 4 }],
-    [{ weight: 90, reps: 4 }, { weight: 90, reps: 4 }, { weight: 90, reps: 4 }],
-    [{ weight: 90, reps: 5 }, { weight: 90, reps: 4 }, { weight: 90, reps: 4 }],
-    [{ weight: 90, reps: 5 }, { weight: 90, reps: 5 }, { weight: 92.5, reps: 4 }],
-    [{ weight: 92.5, reps: 4 }, { weight: 92.5, reps: 4 }, { weight: 92.5, reps: 4 }],
+  Squat: [
+    [
+      { weight: 80, reps: 6 },
+      { weight: 80, reps: 6 },
+      { weight: 80, reps: 5 },
+    ],
+    [
+      { weight: 80, reps: 6 },
+      { weight: 82.5, reps: 5 },
+      { weight: 82.5, reps: 5 },
+    ],
+    [
+      { weight: 82.5, reps: 6 },
+      { weight: 82.5, reps: 5 },
+      { weight: 82.5, reps: 5 },
+    ],
+    [
+      { weight: 82.5, reps: 6 },
+      { weight: 85, reps: 5 },
+      { weight: 85, reps: 4 },
+    ],
+    [
+      { weight: 85, reps: 5 },
+      { weight: 85, reps: 5 },
+      { weight: 85, reps: 5 },
+    ],
+    [
+      { weight: 85, reps: 6 },
+      { weight: 85, reps: 5 },
+      { weight: 87.5, reps: 4 },
+    ],
+    [
+      { weight: 87.5, reps: 5 },
+      { weight: 87.5, reps: 5 },
+      { weight: 87.5, reps: 4 },
+    ],
+    [
+      { weight: 87.5, reps: 5 },
+      { weight: 87.5, reps: 5 },
+      { weight: 90, reps: 4 },
+    ],
+    [
+      { weight: 90, reps: 4 },
+      { weight: 90, reps: 4 },
+      { weight: 90, reps: 4 },
+    ],
+    [
+      { weight: 90, reps: 5 },
+      { weight: 90, reps: 4 },
+      { weight: 90, reps: 4 },
+    ],
+    [
+      { weight: 90, reps: 5 },
+      { weight: 90, reps: 5 },
+      { weight: 92.5, reps: 4 },
+    ],
+    [
+      { weight: 92.5, reps: 4 },
+      { weight: 92.5, reps: 4 },
+      { weight: 92.5, reps: 4 },
+    ],
   ],
-  "Deadlift": [
-    [{ weight: 100, reps: 5 }, { weight: 100, reps: 5 }],
-    [{ weight: 105, reps: 5 }, { weight: 105, reps: 4 }],
-    [{ weight: 105, reps: 5 }, { weight: 105, reps: 5 }],
-    [{ weight: 110, reps: 4 }, { weight: 110, reps: 4 }],
-    [{ weight: 110, reps: 5 }, { weight: 110, reps: 4 }],
-    [{ weight: 115, reps: 4 }, { weight: 115, reps: 3 }],
-    [{ weight: 115, reps: 4 }, { weight: 115, reps: 4 }],
-    [{ weight: 120, reps: 3 }, { weight: 120, reps: 3 }],
-    [{ weight: 120, reps: 4 }, { weight: 120, reps: 3 }],
-    [{ weight: 122.5, reps: 3 }, { weight: 122.5, reps: 3 }],
-    [{ weight: 122.5, reps: 4 }, { weight: 122.5, reps: 3 }],
-    [{ weight: 125, reps: 3 }, { weight: 125, reps: 3 }],
+  Deadlift: [
+    [
+      { weight: 100, reps: 5 },
+      { weight: 100, reps: 5 },
+    ],
+    [
+      { weight: 105, reps: 5 },
+      { weight: 105, reps: 4 },
+    ],
+    [
+      { weight: 105, reps: 5 },
+      { weight: 105, reps: 5 },
+    ],
+    [
+      { weight: 110, reps: 4 },
+      { weight: 110, reps: 4 },
+    ],
+    [
+      { weight: 110, reps: 5 },
+      { weight: 110, reps: 4 },
+    ],
+    [
+      { weight: 115, reps: 4 },
+      { weight: 115, reps: 3 },
+    ],
+    [
+      { weight: 115, reps: 4 },
+      { weight: 115, reps: 4 },
+    ],
+    [
+      { weight: 120, reps: 3 },
+      { weight: 120, reps: 3 },
+    ],
+    [
+      { weight: 120, reps: 4 },
+      { weight: 120, reps: 3 },
+    ],
+    [
+      { weight: 122.5, reps: 3 },
+      { weight: 122.5, reps: 3 },
+    ],
+    [
+      { weight: 122.5, reps: 4 },
+      { weight: 122.5, reps: 3 },
+    ],
+    [
+      { weight: 125, reps: 3 },
+      { weight: 125, reps: 3 },
+    ],
   ],
   "Overhead Press": [
     // Plateaus at 35kg×5 after session 6
-    [{ weight: 30, reps: 8 }, { weight: 30, reps: 7 }, { weight: 30, reps: 7 }],
-    [{ weight: 30, reps: 8 }, { weight: 32.5, reps: 6 }, { weight: 32.5, reps: 5 }],
-    [{ weight: 32.5, reps: 6 }, { weight: 32.5, reps: 6 }, { weight: 32.5, reps: 5 }],
-    [{ weight: 32.5, reps: 7 }, { weight: 35, reps: 5 }, { weight: 35, reps: 4 }],
-    [{ weight: 35, reps: 5 }, { weight: 35, reps: 5 }, { weight: 35, reps: 4 }],
-    [{ weight: 35, reps: 5 }, { weight: 35, reps: 5 }, { weight: 35, reps: 5 }],
+    [
+      { weight: 30, reps: 8 },
+      { weight: 30, reps: 7 },
+      { weight: 30, reps: 7 },
+    ],
+    [
+      { weight: 30, reps: 8 },
+      { weight: 32.5, reps: 6 },
+      { weight: 32.5, reps: 5 },
+    ],
+    [
+      { weight: 32.5, reps: 6 },
+      { weight: 32.5, reps: 6 },
+      { weight: 32.5, reps: 5 },
+    ],
+    [
+      { weight: 32.5, reps: 7 },
+      { weight: 35, reps: 5 },
+      { weight: 35, reps: 4 },
+    ],
+    [
+      { weight: 35, reps: 5 },
+      { weight: 35, reps: 5 },
+      { weight: 35, reps: 4 },
+    ],
+    [
+      { weight: 35, reps: 5 },
+      { weight: 35, reps: 5 },
+      { weight: 35, reps: 5 },
+    ],
     // Plateau starts here — stuck at 35×5 for sessions 6-11
-    [{ weight: 35, reps: 5 }, { weight: 35, reps: 5 }, { weight: 35, reps: 4 }],
-    [{ weight: 35, reps: 5 }, { weight: 35, reps: 5 }, { weight: 35, reps: 5 }],
-    [{ weight: 35, reps: 5 }, { weight: 35, reps: 4 }, { weight: 35, reps: 4 }],
-    [{ weight: 35, reps: 5 }, { weight: 35, reps: 5 }, { weight: 35, reps: 4 }],
-    [{ weight: 35, reps: 5 }, { weight: 35, reps: 5 }, { weight: 35, reps: 5 }],
-    [{ weight: 35, reps: 5 }, { weight: 35, reps: 4 }, { weight: 35, reps: 4 }],
+    [
+      { weight: 35, reps: 5 },
+      { weight: 35, reps: 5 },
+      { weight: 35, reps: 4 },
+    ],
+    [
+      { weight: 35, reps: 5 },
+      { weight: 35, reps: 5 },
+      { weight: 35, reps: 5 },
+    ],
+    [
+      { weight: 35, reps: 5 },
+      { weight: 35, reps: 4 },
+      { weight: 35, reps: 4 },
+    ],
+    [
+      { weight: 35, reps: 5 },
+      { weight: 35, reps: 5 },
+      { weight: 35, reps: 4 },
+    ],
+    [
+      { weight: 35, reps: 5 },
+      { weight: 35, reps: 5 },
+      { weight: 35, reps: 5 },
+    ],
+    [
+      { weight: 35, reps: 5 },
+      { weight: 35, reps: 4 },
+      { weight: 35, reps: 4 },
+    ],
   ],
   "Barbell Row": [
-    [{ weight: 50, reps: 8 }, { weight: 50, reps: 8 }],
-    [{ weight: 50, reps: 8 }, { weight: 52.5, reps: 7 }],
-    [{ weight: 52.5, reps: 7 }, { weight: 52.5, reps: 7 }],
-    [{ weight: 52.5, reps: 8 }, { weight: 52.5, reps: 7 }],
-    [{ weight: 55, reps: 7 }, { weight: 55, reps: 6 }],
-    [{ weight: 55, reps: 7 }, { weight: 55, reps: 7 }],
-    [{ weight: 55, reps: 8 }, { weight: 55, reps: 7 }],
-    [{ weight: 57.5, reps: 6 }, { weight: 57.5, reps: 6 }],
-    [{ weight: 57.5, reps: 7 }, { weight: 57.5, reps: 6 }],
-    [{ weight: 57.5, reps: 7 }, { weight: 60, reps: 5 }],
-    [{ weight: 60, reps: 6 }, { weight: 60, reps: 5 }],
-    [{ weight: 60, reps: 6 }, { weight: 60, reps: 6 }],
+    [
+      { weight: 50, reps: 8 },
+      { weight: 50, reps: 8 },
+    ],
+    [
+      { weight: 50, reps: 8 },
+      { weight: 52.5, reps: 7 },
+    ],
+    [
+      { weight: 52.5, reps: 7 },
+      { weight: 52.5, reps: 7 },
+    ],
+    [
+      { weight: 52.5, reps: 8 },
+      { weight: 52.5, reps: 7 },
+    ],
+    [
+      { weight: 55, reps: 7 },
+      { weight: 55, reps: 6 },
+    ],
+    [
+      { weight: 55, reps: 7 },
+      { weight: 55, reps: 7 },
+    ],
+    [
+      { weight: 55, reps: 8 },
+      { weight: 55, reps: 7 },
+    ],
+    [
+      { weight: 57.5, reps: 6 },
+      { weight: 57.5, reps: 6 },
+    ],
+    [
+      { weight: 57.5, reps: 7 },
+      { weight: 57.5, reps: 6 },
+    ],
+    [
+      { weight: 57.5, reps: 7 },
+      { weight: 60, reps: 5 },
+    ],
+    [
+      { weight: 60, reps: 6 },
+      { weight: 60, reps: 5 },
+    ],
+    [
+      { weight: 60, reps: 6 },
+      { weight: 60, reps: 6 },
+    ],
   ],
   "Pull-ups": [
-    [{ weight: 0, reps: 8 }, { weight: 0, reps: 7 }],
-    [{ weight: 0, reps: 8 }, { weight: 0, reps: 8 }],
-    [{ weight: 0, reps: 9 }, { weight: 0, reps: 7 }],
-    [{ weight: 0, reps: 9 }, { weight: 0, reps: 8 }],
-    [{ weight: 0, reps: 10 }, { weight: 0, reps: 8 }],
-    [{ weight: 0, reps: 10 }, { weight: 0, reps: 9 }],
-    [{ weight: 2.5, reps: 8 }, { weight: 2.5, reps: 7 }],
-    [{ weight: 2.5, reps: 8 }, { weight: 5, reps: 6 }],
-    [{ weight: 5, reps: 6 }, { weight: 5, reps: 6 }],
-    [{ weight: 5, reps: 7 }, { weight: 5, reps: 6 }],
-    [{ weight: 5, reps: 7 }, { weight: 5, reps: 7 }],
-    [{ weight: 7.5, reps: 6 }, { weight: 7.5, reps: 5 }],
+    [
+      { weight: 0, reps: 8 },
+      { weight: 0, reps: 7 },
+    ],
+    [
+      { weight: 0, reps: 8 },
+      { weight: 0, reps: 8 },
+    ],
+    [
+      { weight: 0, reps: 9 },
+      { weight: 0, reps: 7 },
+    ],
+    [
+      { weight: 0, reps: 9 },
+      { weight: 0, reps: 8 },
+    ],
+    [
+      { weight: 0, reps: 10 },
+      { weight: 0, reps: 8 },
+    ],
+    [
+      { weight: 0, reps: 10 },
+      { weight: 0, reps: 9 },
+    ],
+    [
+      { weight: 2.5, reps: 8 },
+      { weight: 2.5, reps: 7 },
+    ],
+    [
+      { weight: 2.5, reps: 8 },
+      { weight: 5, reps: 6 },
+    ],
+    [
+      { weight: 5, reps: 6 },
+      { weight: 5, reps: 6 },
+    ],
+    [
+      { weight: 5, reps: 7 },
+      { weight: 5, reps: 6 },
+    ],
+    [
+      { weight: 5, reps: 7 },
+      { weight: 5, reps: 7 },
+    ],
+    [
+      { weight: 7.5, reps: 6 },
+      { weight: 7.5, reps: 5 },
+    ],
   ],
   "Bicep Curls": [
-    [{ weight: 12, reps: 12 }, { weight: 12, reps: 10 }],
-    [{ weight: 12, reps: 12 }, { weight: 12, reps: 11 }],
-    [{ weight: 12, reps: 12 }, { weight: 14, reps: 9 }],
-    [{ weight: 14, reps: 10 }, { weight: 14, reps: 9 }],
-    [{ weight: 14, reps: 10 }, { weight: 14, reps: 10 }],
-    [{ weight: 14, reps: 11 }, { weight: 16, reps: 8 }],
-    [{ weight: 16, reps: 8 }, { weight: 16, reps: 8 }],
-    [{ weight: 16, reps: 9 }, { weight: 16, reps: 8 }],
-    [{ weight: 16, reps: 9 }, { weight: 16, reps: 9 }],
-    [{ weight: 18, reps: 7 }, { weight: 18, reps: 7 }],
-    [{ weight: 18, reps: 8 }, { weight: 18, reps: 7 }],
-    [{ weight: 18, reps: 8 }, { weight: 20, reps: 6 }],
+    [
+      { weight: 12, reps: 12 },
+      { weight: 12, reps: 10 },
+    ],
+    [
+      { weight: 12, reps: 12 },
+      { weight: 12, reps: 11 },
+    ],
+    [
+      { weight: 12, reps: 12 },
+      { weight: 14, reps: 9 },
+    ],
+    [
+      { weight: 14, reps: 10 },
+      { weight: 14, reps: 9 },
+    ],
+    [
+      { weight: 14, reps: 10 },
+      { weight: 14, reps: 10 },
+    ],
+    [
+      { weight: 14, reps: 11 },
+      { weight: 16, reps: 8 },
+    ],
+    [
+      { weight: 16, reps: 8 },
+      { weight: 16, reps: 8 },
+    ],
+    [
+      { weight: 16, reps: 9 },
+      { weight: 16, reps: 8 },
+    ],
+    [
+      { weight: 16, reps: 9 },
+      { weight: 16, reps: 9 },
+    ],
+    [
+      { weight: 18, reps: 7 },
+      { weight: 18, reps: 7 },
+    ],
+    [
+      { weight: 18, reps: 8 },
+      { weight: 18, reps: 7 },
+    ],
+    [
+      { weight: 18, reps: 8 },
+      { weight: 20, reps: 6 },
+    ],
   ],
   "Tricep Pushdowns": [
-    [{ weight: 15, reps: 12 }, { weight: 15, reps: 11 }],
-    [{ weight: 15, reps: 12 }, { weight: 17.5, reps: 9 }],
-    [{ weight: 17.5, reps: 10 }, { weight: 17.5, reps: 9 }],
-    [{ weight: 17.5, reps: 10 }, { weight: 17.5, reps: 10 }],
-    [{ weight: 20, reps: 8 }, { weight: 20, reps: 8 }],
-    [{ weight: 20, reps: 9 }, { weight: 20, reps: 8 }],
-    [{ weight: 20, reps: 9 }, { weight: 22.5, reps: 7 }],
-    [{ weight: 22.5, reps: 7 }, { weight: 22.5, reps: 7 }],
-    [{ weight: 22.5, reps: 8 }, { weight: 22.5, reps: 7 }],
-    [{ weight: 25, reps: 6 }, { weight: 25, reps: 6 }],
-    [{ weight: 25, reps: 7 }, { weight: 25, reps: 6 }],
-    [{ weight: 25, reps: 7 }, { weight: 27.5, reps: 5 }],
+    [
+      { weight: 15, reps: 12 },
+      { weight: 15, reps: 11 },
+    ],
+    [
+      { weight: 15, reps: 12 },
+      { weight: 17.5, reps: 9 },
+    ],
+    [
+      { weight: 17.5, reps: 10 },
+      { weight: 17.5, reps: 9 },
+    ],
+    [
+      { weight: 17.5, reps: 10 },
+      { weight: 17.5, reps: 10 },
+    ],
+    [
+      { weight: 20, reps: 8 },
+      { weight: 20, reps: 8 },
+    ],
+    [
+      { weight: 20, reps: 9 },
+      { weight: 20, reps: 8 },
+    ],
+    [
+      { weight: 20, reps: 9 },
+      { weight: 22.5, reps: 7 },
+    ],
+    [
+      { weight: 22.5, reps: 7 },
+      { weight: 22.5, reps: 7 },
+    ],
+    [
+      { weight: 22.5, reps: 8 },
+      { weight: 22.5, reps: 7 },
+    ],
+    [
+      { weight: 25, reps: 6 },
+      { weight: 25, reps: 6 },
+    ],
+    [
+      { weight: 25, reps: 7 },
+      { weight: 25, reps: 6 },
+    ],
+    [
+      { weight: 25, reps: 7 },
+      { weight: 27.5, reps: 5 },
+    ],
   ],
   "Leg Press": [
-    [{ weight: 140, reps: 10 }, { weight: 140, reps: 10 }],
-    [{ weight: 150, reps: 9 }, { weight: 150, reps: 8 }],
-    [{ weight: 150, reps: 10 }, { weight: 160, reps: 8 }],
-    [{ weight: 160, reps: 9 }, { weight: 160, reps: 8 }],
-    [{ weight: 160, reps: 10 }, { weight: 170, reps: 7 }],
-    [{ weight: 170, reps: 8 }, { weight: 170, reps: 8 }],
-    [{ weight: 170, reps: 8 }, { weight: 180, reps: 7 }],
-    [{ weight: 180, reps: 7 }, { weight: 180, reps: 7 }],
-    [{ weight: 180, reps: 8 }, { weight: 190, reps: 6 }],
-    [{ weight: 190, reps: 6 }, { weight: 190, reps: 6 }],
-    [{ weight: 190, reps: 7 }, { weight: 200, reps: 5 }],
-    [{ weight: 200, reps: 5 }, { weight: 200, reps: 5 }],
+    [
+      { weight: 140, reps: 10 },
+      { weight: 140, reps: 10 },
+    ],
+    [
+      { weight: 150, reps: 9 },
+      { weight: 150, reps: 8 },
+    ],
+    [
+      { weight: 150, reps: 10 },
+      { weight: 160, reps: 8 },
+    ],
+    [
+      { weight: 160, reps: 9 },
+      { weight: 160, reps: 8 },
+    ],
+    [
+      { weight: 160, reps: 10 },
+      { weight: 170, reps: 7 },
+    ],
+    [
+      { weight: 170, reps: 8 },
+      { weight: 170, reps: 8 },
+    ],
+    [
+      { weight: 170, reps: 8 },
+      { weight: 180, reps: 7 },
+    ],
+    [
+      { weight: 180, reps: 7 },
+      { weight: 180, reps: 7 },
+    ],
+    [
+      { weight: 180, reps: 8 },
+      { weight: 190, reps: 6 },
+    ],
+    [
+      { weight: 190, reps: 6 },
+      { weight: 190, reps: 6 },
+    ],
+    [
+      { weight: 190, reps: 7 },
+      { weight: 200, reps: 5 },
+    ],
+    [
+      { weight: 200, reps: 5 },
+      { weight: 200, reps: 5 },
+    ],
   ],
   "Lateral Raises": [
-    [{ weight: 8, reps: 15 }, { weight: 8, reps: 14 }],
-    [{ weight: 8, reps: 15 }, { weight: 10, reps: 12 }],
-    [{ weight: 10, reps: 12 }, { weight: 10, reps: 12 }],
-    [{ weight: 10, reps: 13 }, { weight: 10, reps: 12 }],
-    [{ weight: 10, reps: 14 }, { weight: 12, reps: 10 }],
-    [{ weight: 12, reps: 10 }, { weight: 12, reps: 10 }],
-    [{ weight: 12, reps: 11 }, { weight: 12, reps: 10 }],
-    [{ weight: 12, reps: 12 }, { weight: 12, reps: 11 }],
-    [{ weight: 12, reps: 12 }, { weight: 14, reps: 9 }],
-    [{ weight: 14, reps: 10 }, { weight: 14, reps: 9 }],
-    [{ weight: 14, reps: 10 }, { weight: 14, reps: 10 }],
-    [{ weight: 14, reps: 11 }, { weight: 14, reps: 10 }],
+    [
+      { weight: 8, reps: 15 },
+      { weight: 8, reps: 14 },
+    ],
+    [
+      { weight: 8, reps: 15 },
+      { weight: 10, reps: 12 },
+    ],
+    [
+      { weight: 10, reps: 12 },
+      { weight: 10, reps: 12 },
+    ],
+    [
+      { weight: 10, reps: 13 },
+      { weight: 10, reps: 12 },
+    ],
+    [
+      { weight: 10, reps: 14 },
+      { weight: 12, reps: 10 },
+    ],
+    [
+      { weight: 12, reps: 10 },
+      { weight: 12, reps: 10 },
+    ],
+    [
+      { weight: 12, reps: 11 },
+      { weight: 12, reps: 10 },
+    ],
+    [
+      { weight: 12, reps: 12 },
+      { weight: 12, reps: 11 },
+    ],
+    [
+      { weight: 12, reps: 12 },
+      { weight: 14, reps: 9 },
+    ],
+    [
+      { weight: 14, reps: 10 },
+      { weight: 14, reps: 9 },
+    ],
+    [
+      { weight: 14, reps: 10 },
+      { weight: 14, reps: 10 },
+    ],
+    [
+      { weight: 14, reps: 11 },
+      { weight: 14, reps: 10 },
+    ],
   ],
 };
 
@@ -240,17 +699,27 @@ async function main() {
   }
   if (!user) {
     user = await db.user.create({
-      data: { id: "development_user_id", email: "demo@gymlog.ai", name: "Demo User" },
+      data: {
+        id: "development_user_id",
+        email: "demo@gymlog.ai",
+        name: "Demo User",
+      },
     });
   }
   console.log(`📋 Using user: ${user.id} (${user.email})`);
 
   // 2. Clean existing data for this user to avoid duplicates
   console.log("   Cleaning existing data...");
-  await db.workoutSet.deleteMany({ where: { workoutExercise: { workoutSession: { userId: user.id } } } });
-  await db.workoutExercise.deleteMany({ where: { workoutSession: { userId: user.id } } });
+  await db.workoutSet.deleteMany({
+    where: { workoutExercise: { workoutSession: { userId: user.id } } },
+  });
+  await db.workoutExercise.deleteMany({
+    where: { workoutSession: { userId: user.id } },
+  });
   await db.workoutSession.deleteMany({ where: { userId: user.id } });
-  await db.templateExercise.deleteMany({ where: { workoutTemplate: { userId: user.id } } });
+  await db.templateExercise.deleteMany({
+    where: { workoutTemplate: { userId: user.id } },
+  });
   await db.workoutTemplate.deleteMany({ where: { userId: user.id } });
   await db.exercise.deleteMany({ where: { userId: user.id } });
   await db.weightLog.deleteMany({ where: { userId: user.id } });
@@ -279,7 +748,8 @@ async function main() {
     data: {
       userId: user.id,
       name: "Upper/Lower Split",
-      description: "A standard upper/lower split targeting all major muscle groups",
+      description:
+        "A standard upper/lower split targeting all major muscle groups",
     },
   });
 
@@ -312,9 +782,10 @@ async function main() {
       const sessionDate = new Date(weekStart);
       sessionDate.setDate(sessionDate.getDate() + day * 2);
       // Add some offset so sessions aren't all at the same second
-      sessionDate.setHours(7 + day, 15 + sessionIndex * 3 % 60);
+      sessionDate.setHours(7 + day, 15 + ((sessionIndex * 3) % 60));
 
-      const durationMinutes = 45 + Math.floor(Math.random() * 30);
+      // Deterministic: varies by session index so repeated seeds are identical.
+      const durationMinutes = 45 + (sessionIndex % 3) * 10;
       const completedAt = sessionDurationMinutes(sessionDate, durationMinutes);
 
       const session = await db.workoutSession.create({
@@ -377,7 +848,13 @@ async function main() {
       data: {
         userId: user.id,
         weightKg: Math.round(weight * 10) / 10,
-        loggedAt: new Date(day.getFullYear(), day.getMonth(), day.getDate(), 7, 0),
+        loggedAt: new Date(
+          day.getFullYear(),
+          day.getMonth(),
+          day.getDate(),
+          7,
+          0,
+        ),
       },
     });
   }
@@ -392,8 +869,12 @@ async function main() {
   console.log("   - Bench Press:  sessions 0-11, 60kg→67.5kg (progression)");
   console.log("   - Squat:        sessions 0-11, 80kg→92.5kg (progression)");
   console.log("   - Deadlift:     sessions 0-11, 100kg→125kg (progression)");
-  console.log("   - OHP:          sessions 0-11, 30kg→35kg (PLATEAU at session 6)");
-  console.log("   - Barbell Row:  sessions 0-11, 50kg→60kg (steady progression)");
+  console.log(
+    "   - OHP:          sessions 0-11, 30kg→35kg (PLATEAU at session 6)",
+  );
+  console.log(
+    "   - Barbell Row:  sessions 0-11, 50kg→60kg (steady progression)",
+  );
   console.log("   - Pull-ups:     sessions 0-11, BW→+7.5kg (progression)");
   console.log("   - Accessories:  steady linear progression over 12 sessions");
 }

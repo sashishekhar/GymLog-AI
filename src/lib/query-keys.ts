@@ -1,0 +1,48 @@
+/**
+ * Centralized React Query keys.
+ *
+ * Every query in the app routes through this module so a mutation in one
+ * component can reliably invalidate the data another component displays.
+ * Each logical resource has exactly ONE key, shared by every consumer:
+ *
+ * - `sessions`      — dashboard streak/activity + workouts history list
+ * - `session(id)`   — a single session's live detail (the active panel);
+ *                     set-level mutations invalidate ONLY this key so they
+ *                     don't refetch the whole history timeline
+ * - `meals(date)`   — nutrition page list + dashboard daily totals
+ * - `foods`         — nutrition page custom-food library (meals POST
+ *                     reconciles food rows as a side effect, so it must
+ *                     invalidate this too)
+ * - `weight`        — dashboard latest weight + progress weight log
+ * - `routineToday`  — dashboard "Today's Workout" agenda + routines page
+ * - `templates`     — workouts workspace + routines day selector
+ * - `exercises`     — workouts workspace + exercise selector
+ *
+ * The pre-Phase-4 code split these across `["dash", ...]`,
+ * `["routines-today"]` and `["weightLogs"]`, so a routine edit invalidated
+ * a key the dashboard never subscribed to — Today's Workout stayed stale.
+ * Unifying the keys makes that class of bug structurally impossible.
+ */
+export const queryKeys = {
+  exercises: ["exercises"] as const,
+  templates: ["templates"] as const,
+  sessions: ["sessions"] as const,
+  session: (id: string) => ["sessions", id] as const,
+  /** The single active session (IN_PROGRESS or PAUSED) shown on
+   *  /workouts/active. Set-level mutations in ActiveWorkoutSession invalidate
+   *  BOTH this key and session(id) (via the refreshKey prop) so the page's
+   *  live copy stays in step with the detail cache. */
+  activeSession: ["sessions", "active"] as const,
+  routines: ["routines"] as const,
+  routineToday: ["routineToday"] as const,
+  meals: (date: string) => ["meals", date] as const,
+  foods: ["foods"] as const,
+  weight: ["weight"] as const,
+  /** Analytics overview aggregates sessions/weight/measurements; mutations
+   *  that change those (finish workout, log weight, log measurement) must
+   *  invalidate this so the stats stay in step with the dashboard. */
+  analytics: ["analytics", "overview"] as const,
+  /** Phase 5: previous-performance lookup for the active workout UI. */
+  previousPerformance: (exerciseId: string) =>
+    ["previousPerformance", exerciseId] as const,
+} as const;

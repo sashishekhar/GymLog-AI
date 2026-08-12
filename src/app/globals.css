@@ -111,6 +111,46 @@ body {
   box-shadow: 0 0 12px rgba(62, 37, 245, 0.5);
 }
 
+/* ── Button loading dots ── */
+/* Three dots that bounce in a staggered wave. Inherits `currentColor`, so it
+   matches the button's text color (dark on lime, white on ghost). Rendered by
+   <LoadingDots/>; the parent button carries `disabled` + `aria-busy`. */
+.loader-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.loader-dots > span {
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: currentColor;
+  opacity: 0.35;
+  animation: loader-dot-bounce 1.2s infinite ease-in-out;
+}
+
+.loader-dots > span:nth-child(2) {
+  animation-delay: -0.2s;
+}
+
+.loader-dots > span:nth-child(3) {
+  animation-delay: -0.4s;
+}
+
+@keyframes loader-dot-bounce {
+  0%,
+  80%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+}
+
 /* ── Scrollbars ── */
 * {
   scrollbar-width: thin;

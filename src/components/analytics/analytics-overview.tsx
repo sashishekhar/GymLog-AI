@@ -8,6 +8,8 @@ import { BarChart3, Dumbbell, TrendingUp, Weight } from "lucide-react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { GlassStat } from "@/components/ui/glass-stat";
 import { Skeleton } from "@/components/ui/skeleton";
+import { api } from "@/lib/api";
+import { queryKeys } from "@/lib/query-keys";
 
 interface AnalyticsSummary {
   completedSessions: number;
@@ -20,13 +22,14 @@ interface AnalyticsSummary {
 }
 
 export function AnalyticsOverview() {
+  // Uses the shared queryKeys.analytics key, which finishing a workout
+  // (refreshSessions), logging weight (WeightLog) and logging measurements
+  // (BodyMeasurementLog) all invalidate — otherwise the stats here could stay
+  // stale up to the 60s staleTime while the dashboard on the same data is
+  // fresh.
   const { data, isLoading } = useQuery<AnalyticsSummary>({
-    queryKey: ["analytics", "overview"],
-    queryFn: async () => {
-      const r = await fetch("/api/analytics/overview");
-      if (!r.ok) throw new Error("Failed");
-      return r.json();
-    },
+    queryKey: queryKeys.analytics,
+    queryFn: () => api.get<AnalyticsSummary>("/api/analytics/overview"),
   });
 
   return (

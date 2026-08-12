@@ -6,6 +6,8 @@ import Link from "next/link";
 import { GlassSelect } from "@/components/ui/glass-select";
 import { SkeletonChart } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
+import { api } from "@/lib/api";
+import { queryKeys } from "@/lib/query-keys";
 
 interface Exercise {
   id: string;
@@ -16,12 +18,6 @@ interface Exercise {
   force: string | null;
   mechanic: string | null;
   isPublic: boolean;
-}
-
-async function fetchJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error("Request failed");
-  return res.json() as Promise<T>;
 }
 
 const categories = [
@@ -50,9 +46,15 @@ const muscleGroups = [
 ];
 
 export function ExerciseLibrary() {
+  // Shares queryKeys.exercises with the workout workspace's create-exercise
+  // flow and the PRs page, so a newly created exercise shows up in the grid
+  // here (the API's `scope` defaults to "all", i.e. the same result set as a
+  // bare /api/exercises — the inline ["exercises","all"] key that used to live
+  // here was only kept fresh by prefix-match luck, not by the shared-key
+  // invariant).
   const { data: exercises = [], isLoading } = useQuery<Exercise[]>({
-    queryKey: ["exercises", "all"],
-    queryFn: () => fetchJson<Exercise[]>("/api/exercises?scope=all"),
+    queryKey: queryKeys.exercises,
+    queryFn: () => api.get<Exercise[]>("/api/exercises"),
   });
 
   const [search, setSearch] = useState("");

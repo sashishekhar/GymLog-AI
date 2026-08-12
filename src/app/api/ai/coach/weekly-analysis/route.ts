@@ -4,6 +4,9 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { callGemini } from "@/lib/ai";
+import { toNumber, getSessionVolume } from "@/lib/training";
+import { withRateLimit } from "@/lib/rate-limit";
+import { aiCacheKey, getAiCache, setAiCache } from "@/lib/ai-cache";
 
 const weeklyAnalysisSchema = z.object({
   summary: z.string().trim().min(1),
@@ -27,30 +30,36 @@ const fallbackAnalysis: WeeklyAnalysis = {
   intensityAssessment: "Not enough data to assess intensity yet.",
 };
 
-function toNumber(value: unknown): number {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function getSessionVolume(session: {
-  workoutExercises: Array<{ sets: Array<{ weightKg: unknown; reps: unknown }> }>;
-}) {
-  return session.workoutExercises.reduce((acc, we) => {
-    return acc + we.sets.reduce((setAcc, set) => {
-      return setAcc + toNumber(set.weightKg) * toNumber(set.reps);
-    }, 0);
-  }, 0);
-}
-
 export async function GET(request: Request) {
+  // Cost control: sliding-window limit keyed on the Clerk id (no DB round-trip).
+  const limited = await withRateLimit(request, {
+    prefix: "ai:coach:weekly-analysis",
+  });
+  if (limited) return limited;
+
   try {
     const user = await getCurrentUser();
     const url = new URL(request.url);
-    const days = Math.min(Math.max(parseInt(url.searchParams.get("days") ?? "7", 10) || 7, 1), 90);
+    const days = Math.min(
+      Math.max(parseInt(url.searchParams.get("days") ?? "7", 10) || 7, 1),
+      90,
+    );
 
     const start = new Date();
     start.setDate(start.getDate() - days);
     start.setHours(0, 0, 0, 0);
+
+    // Cache hit → serve the last analysis for this exact window (keyed on the
+    // CLAMPED days + window start date, so `days=7`, `days=07` and a missing
+    // `days` all share one entry), skipping the queries + model call below.
+    const cacheKey = aiCacheKey(
+      "coach:weekly-analysis",
+      user.id,
+      days,
+      start.toISOString().slice(0, 10),
+    );
+    const cached = await getAiCache<WeeklyAnalysis>(cacheKey);
+    if (cached) return NextResponse.json({ data: cached });
 
     const sessions = await db.workoutSession.findMany({
       where: {
@@ -82,7 +91,9 @@ export async function GET(request: Request) {
 
     const sessionsSummary = sessions.map((session) => ({
       name: session.name,
-      date: (session.completedAt ?? session.startedAt).toISOString().slice(0, 10),
+      date: (session.completedAt ?? session.startedAt)
+        .toISOString()
+        .slice(0, 10),
       durationSeconds: session.durationSeconds,
       volume: getSessionVolume(session),
       exercises: session.workoutExercises.map((we) => ({
@@ -133,15 +144,26 @@ Rules:
       weightData: weightSummary,
     });
 
-    const result = await callGemini(systemPrompt, userData, weeklyAnalysisSchema, fallbackAnalysis);
+    const result = await callGemini(
+      systemPrompt,
+      userData,
+      weeklyAnalysisSchema,
+      fallbackAnalysis,
+    );
 
     if (!result.success) {
       return NextResponse.json({ data: result.fallback, error: result.error });
     }
 
+    // Only validated successes are cached — never fallbacks.
+    await setAiCache(cacheKey, result.data);
+
     return NextResponse.json({ data: result.data });
   } catch (error) {
     console.error("[WEEKLY_ANALYSIS]", error);
-    return NextResponse.json({ data: fallbackAnalysis, error: "Unable to complete analysis" }, { status: 500 });
+    return NextResponse.json(
+      { data: fallbackAnalysis, error: "Unable to complete analysis" },
+      { status: 500 },
+    );
   }
 }

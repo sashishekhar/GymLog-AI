@@ -4,6 +4,7 @@ import { useState, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingDots } from "@/components/ui/loading-dots";
 
 /* -------------------------------------------------------------------------- */
 /*  Types                                                                     */
@@ -219,9 +220,12 @@ function CoachCard({
         </div>
         <button
           onClick={onTrigger}
-          className="shrink-0 cursor-pointer rounded-xl bg-[#EEFF00] px-5 py-2.5 text-sm font-bold text-[#0a0c10] shadow-md shadow-[#EEFF00]/10 transition-all hover:bg-[#EEFF00]/90"
+          disabled={isLoading}
+          aria-busy={isLoading}
+          aria-label={enabled ? "Refresh" : buttonLabel}
+          className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-[#EEFF00] px-5 py-2.5 text-sm font-bold text-[#0a0c10] shadow-md shadow-[#EEFF00]/10 transition-all hover:bg-[#EEFF00]/90 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {isLoading ? "Analysing..." : enabled ? "Refresh" : buttonLabel}
+          {isLoading ? <LoadingDots /> : enabled ? "Refresh" : buttonLabel}
         </button>
       </div>
       <div className="space-y-3">{children}</div>

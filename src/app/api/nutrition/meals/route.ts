@@ -3,12 +3,17 @@ import { z } from "zod";
 
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
-
-const mealSchema = z.object({
-  type: z.enum(["BREAKFAST", "LUNCH", "DINNER", "SNACK"]),
-  eatenAt: z.string().trim().min(1, "Meal time is required"),
-  description: z.string().trim().min(10, "Meal description is required"),
-});
+import { callGemini, sanitizeJsonText } from "@/lib/ai";
+import { withApi } from "@/lib/api-helpers";
+import { mealSchema } from "@/lib/schemas";
+import { toNumber } from "@/lib/training";
+import { withRateLimit, MEALS_RATE_LIMIT } from "@/lib/rate-limit";
+import {
+  aiCacheKey,
+  aiCacheHash,
+  getAiCache,
+  setAiCache,
+} from "@/lib/ai-cache";
 
 const parsedItemSchema = z.object({
   name: z.string().trim().min(1),
@@ -31,22 +36,9 @@ const parsedMealSchema = z.object({
   analysis: z.string().trim().min(1),
 });
 
-function sanitizeJsonText(rawText: string) {
-  let text = rawText.trim();
-
-  if (text.startsWith("```")) {
-    text = text.replace(/^```(?:json)?\s*/i, "").replace(/```$/, "").trim();
-  }
-
-  const firstBrace = text.indexOf("{");
-  const lastBrace = text.lastIndexOf("}");
-
-  if (firstBrace >= 0 && lastBrace > firstBrace) {
-    text = text.slice(firstBrace, lastBrace + 1);
-  }
-
-  return text;
-}
+/** The nutrition object that feeds the meal row, whether parsed by Gemini or
+ * built by the fallback path. What gets cached and reused across requests. */
+type MealNutrition = z.infer<typeof parsedMealSchema>;
 
 function extractJsonStringValue(text: string, key: string) {
   const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -80,7 +72,10 @@ function extractAnalysisText(rawText: string) {
     return headingMatch[1].trim();
   }
 
-  const plainText = rawText.replace(/^```[\w-]*\s*/i, "").replace(/```$/, "").trim();
+  const plainText = rawText
+    .replace(/^```[\w-]*\s*/i, "")
+    .replace(/```$/, "")
+    .trim();
   return plainText || null;
 }
 
@@ -88,10 +83,17 @@ function normalizeIngredientName(name: string) {
   const cleanedName = name.trim().replace(/\s+/g, " ");
 
   const withoutQuantityPrefix = cleanedName.replace(/^\d+(?:\.\d+)?\s+/i, "");
-  const withoutArticle = withoutQuantityPrefix.replace(/^a\s+/i, "").replace(/^an\s+/i, "");
-  const withoutLeadingDescriptor = withoutArticle.replace(/^(small|tiny|large|medium|big)\s+/i, "");
+  const withoutArticle = withoutQuantityPrefix
+    .replace(/^a\s+/i, "")
+    .replace(/^an\s+/i, "");
+  const withoutLeadingDescriptor = withoutArticle.replace(
+    /^(small|tiny|large|medium|big)\s+/i,
+    "",
+  );
 
-  return withoutLeadingDescriptor.replace(/\b(small|tiny|large|medium|big)\b/gi, "").trim();
+  return withoutLeadingDescriptor
+    .replace(/\b(small|tiny|large|medium|big)\b/gi, "")
+    .trim();
 }
 
 function parseDescriptionItems(description: string) {
@@ -119,12 +121,20 @@ function parseDescriptionItems(description: string) {
     });
 }
 
-function buildFallbackAnalysis(items: Array<{ name: string; quantity: number }>) {
+function buildFallbackAnalysis(
+  items: Array<{ name: string; quantity: number }>,
+) {
   const itemNames = items.map((item) => item.name);
   const descriptionText = itemNames.join(", ");
   const hasEggs = itemNames.some((item) => /egg|eggs/.test(item.toLowerCase()));
-  const hasCarbs = itemNames.some((item) => /chapati|roti|paratha|rice|bread|toast|potato|bhujiya|pasta|idli|dosa|naan/.test(item.toLowerCase()));
-  const hasCoffee = itemNames.some((item) => /coffee|tea/.test(item.toLowerCase()));
+  const hasCarbs = itemNames.some((item) =>
+    /chapati|roti|paratha|rice|bread|toast|potato|bhujiya|pasta|idli|dosa|naan/.test(
+      item.toLowerCase(),
+    ),
+  );
+  const hasCoffee = itemNames.some((item) =>
+    /coffee|tea/.test(item.toLowerCase()),
+  );
 
   const proteinSentence = hasEggs
     ? "The eggs contribute a meaningful protein component for satiety and muscle repair."
@@ -138,7 +148,8 @@ function buildFallbackAnalysis(items: Array<{ name: string; quantity: number }>)
     ? "The coffee adds a lighter, caffeine-based component to the meal."
     : "";
 
-  const summary = `This meal provides a substantial amount of energy and satiety, with ${descriptionText} contributing a mixed balance of nutrients. ${proteinSentence} ${carbSentence} ${coffeeSentence}`.trim();
+  const summary =
+    `This meal provides a substantial amount of energy and satiety, with ${descriptionText} contributing a mixed balance of nutrients. ${proteinSentence} ${carbSentence} ${coffeeSentence}`.trim();
 
   const bulletList = items
     .map((item) => `- ${item.name} ${item.quantity} serving(s)`)
@@ -147,7 +158,10 @@ function buildFallbackAnalysis(items: Array<{ name: string; quantity: number }>)
   return `${summary}\n\n${bulletList}`;
 }
 
-function buildFallbackMealNutrition(description: string, analysisOverride?: string | null) {
+function buildFallbackMealNutrition(
+  description: string,
+  analysisOverride?: string | null,
+) {
   const fallbackItems = parseDescriptionItems(description);
 
   return {
@@ -174,28 +188,29 @@ function buildFallbackMealNutrition(description: string, analysisOverride?: stri
   };
 }
 
-function normalizeAnalysisText(analysis: string | null | undefined, description: string, items: Array<{ name: string; quantity: number }>) {
+function normalizeAnalysisText(
+  analysis: string | null | undefined,
+  description: string,
+  items: Array<{ name: string; quantity: number }>,
+) {
   const trimmed = analysis?.trim();
 
   if (!trimmed) {
     return buildFallbackAnalysis(items);
   }
 
-  if (trimmed.startsWith("{") || trimmed.startsWith("[") || trimmed.includes('"items"')) {
+  if (
+    trimmed.startsWith("{") ||
+    trimmed.startsWith("[") ||
+    trimmed.includes('"items"')
+  ) {
     return buildFallbackAnalysis(items);
   }
 
   return trimmed;
 }
 
-async function parseMealWithGemini(description: string) {
-  const geminiKey = process.env.GEMINI_API_KEY;
-
-  if (!geminiKey) {
-    throw new Error("GEMINI_API_KEY is not configured");
-  }
-
-  const prompt = `You are a nutrition analyst. A user gives a meal description with ingredients, quantities, and preparation details. Return only a valid JSON object matching this schema:
+const mealParseSystemPrompt = `You are a nutrition analyst. A user gives a meal description with ingredients, quantities, and preparation details. Return only a valid JSON object matching this schema:
 {
   "items": [
     {
@@ -217,81 +232,65 @@ async function parseMealWithGemini(description: string) {
   "analysis": "string"
 }
 CRITICAL Requirements:
-1. For each item, calories/protein/carbs/fat must be per one serving. 
+1. For each item, calories/protein/carbs/fat must be per one serving.
 2. Use the provided quantity to indicate how many servings the user ate.
 3. If you include double quotes inside any string field (like name or analysis), you MUST escape them with a backslash (e.g., \\"item\\").`;
 
-  const googleModel = process.env.GEMINI_MODEL ?? "gemini-1.5-flash";
-  const modelName = googleModel.startsWith("models/") ? googleModel.replace("models/", "") : googleModel;
+/**
+ * Parses a meal description with Gemini. Returns the nutrition along with
+ * whether it came from a validated Gemini response (`success: true`) or the
+ * deterministic fallback — the caller must only cache the success case, so a
+ * transient Gemini outage never gets served from cache for the whole TTL.
+ */
+async function parseMealWithGemini(
+  description: string,
+): Promise<{ success: boolean; data: MealNutrition }> {
+  const result = await callGemini(
+    mealParseSystemPrompt,
+    description,
+    parsedMealSchema,
+    buildFallbackMealNutrition(description),
+    {
+      temperature: 0.1,
+      maxOutputTokens: 2048,
+      onFailure: (rawText) =>
+        buildFallbackMealNutrition(description, extractAnalysisText(rawText)),
+    },
+  );
 
-  const cleanKey = geminiKey.trim().replace(/^['"]|['"]$/g, "");
-  const googleUrlBase = "https://generativelanguage.googleapis.com/v1beta/models/" + modelName + ":generateContent";
+  if (!result.success) {
+    console.error("[MEAL_PARSE]", result.error);
+    return { success: false, data: result.fallback };
+  }
 
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
+  return {
+    success: true,
+    data: {
+      ...result.data,
+      analysis: normalizeAnalysisText(
+        result.data.analysis,
+        description,
+        result.data.items,
+      ),
+    },
   };
-
-  const finalUrl = cleanKey.startsWith("AQ.") ? googleUrlBase : googleUrlBase + "?key=" + cleanKey;
-
-  if (cleanKey.startsWith("AQ.")) {
-    headers["Authorization"] = "Bearer " + cleanKey;
-  }
-
-  const gResp = await fetch(finalUrl, {
-    method: "POST",
-    headers: headers,
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [
-            { text: prompt + "\n\nMeal description:\n" + description }
-          ]
-        }
-      ],
-      generationConfig: {
-        temperature: 0.1, 
-        maxOutputTokens: 2048,
-        responseMimeType: "application/json" 
-      }
-    }),
-  });
-
-  if (!gResp.ok) {
-    const body = await gResp.text();
-    throw new Error(`Gemini API returned ${gResp.status}: ${body}`);
-  }
-
-  const gJson = await gResp.json();
-  const rawText = gJson.candidates?.[0]?.content?.parts?.[0]?.text;
-
-  if (!rawText) {
-    throw new Error("Empty or structurally unparseable content payload received from Gemini API");
-  }
-
-  const cleanedText = sanitizeJsonText(rawText);
-
-  try {
-    const parsed = JSON.parse(cleanedText);
-    const parsedMeal = parsedMealSchema.safeParse(parsed);
-
-    if (!parsedMeal.success) {
-      throw parsedMeal.error;
-    }
-
-    return {
-      ...parsedMeal.data,
-      analysis: normalizeAnalysisText(parsedMeal.data.analysis, description, parsedMeal.data.items),
-    };
-  } catch (error) {
-    console.error("Raw Gemini output that failed to parse:", rawText);
-    return buildFallbackMealNutrition(description, extractAnalysisText(rawText));
-  }
 }
 
-export async function GET(request: Request) {
+export const GET = withApi(async (request: Request) => {
   const user = await getCurrentUser();
   const url = new URL(request.url);
-  const dateValue = url.searchParams.get("date") ?? new Date().toISOString().slice(0, 10);
+  // Default to the SERVER-LOCAL calendar day — the same local-day semantics as
+  // the window below and the client's toLocalDateKey. Using toISOString() here
+  // (UTC) would make the default date disagree with the start/end window it
+  // feeds (and with the client's keys) in any non-UTC timezone.
+  const dateValue =
+    url.searchParams.get("date") ??
+    (() => {
+      const now = new Date();
+      const month = String(now.getMonth() + 1).padStart(2, "0");
+      const day = String(now.getDate()).padStart(2, "0");
+      return `${now.getFullYear()}-${month}-${day}`;
+    })();
 
   const start = new Date(`${dateValue}T00:00:00`);
   const end = new Date(`${dateValue}T23:59:59.999`);
@@ -314,35 +313,183 @@ export async function GET(request: Request) {
   });
 
   return NextResponse.json(meals);
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApi(async (request: Request) => {
+  // Cost control: sliding-window limit before any work. Keyed on the Clerk id
+  // (no DB round-trip); anonymous callers fall back to their IP. No-op without
+  // Upstash configured.
+  const limited = await withRateLimit(request, {
+    prefix: "ai:meals",
+    limit: MEALS_RATE_LIMIT,
+  });
+  if (limited) return limited;
+
+  let payload: unknown;
   try {
-    const payload = await request.json();
-    const parsed = mealSchema.safeParse(payload);
+    payload = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
 
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.flatten().fieldErrors },
-        { status: 400 }
-      );
+  const parsed = mealSchema.safeParse(payload);
+
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.flatten().fieldErrors },
+      { status: 400 },
+    );
+  }
+
+  // Auth BEFORE the Gemini parse: the parse spends AI credits, so an
+  // unauthenticated caller must be rejected before any spend. Previously the
+  // auth check ran after the parse (only the DB write was protected) — an
+  // anonymous caller could burn Gemini quota directly.
+  const user = await getCurrentUser();
+
+  // Cache the parse: the same description logged again inside the TTL costs
+  // zero AI calls. Keyed per user + hashed description (hashed so a long
+  // free-form description doesn't bloat the Redis key space). Only validated
+  // Gemini results are cached, never fallbacks.
+  const cacheKey = aiCacheKey(
+    "meal-parse",
+    user.id,
+    aiCacheHash(parsed.data.description),
+  );
+  const cached = await getAiCache<MealNutrition>(cacheKey);
+
+  let mealNutrition: MealNutrition;
+  if (cached) {
+    mealNutrition = cached;
+  } else {
+    const parse = await parseMealWithGemini(parsed.data.description);
+    mealNutrition = parse.data;
+    if (parse.success) {
+      await setAiCache(cacheKey, mealNutrition);
     }
+  }
 
-    const mealNutrition = await parseMealWithGemini(parsed.data.description);
-    const user = await getCurrentUser();
+  type ParsedMacros = {
+    servingSize: number;
+    servingUnit: string;
+    calories: number;
+    proteinGrams: number;
+    carbGrams: number;
+    fatGrams: number;
+  };
 
-    const meal = await db.meal.create({
-      data: {
+  function hasRealMacros(macros: {
+    calories: unknown;
+    proteinGrams: unknown;
+    carbGrams: unknown;
+    fatGrams: unknown;
+  }) {
+    return (
+      toNumber(macros.calories) > 0 ||
+      toNumber(macros.proteinGrams) > 0 ||
+      toNumber(macros.carbGrams) > 0 ||
+      toNumber(macros.fatGrams) > 0
+    );
+  }
+
+  function isUniqueViolation(error: unknown): boolean {
+    return (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      (error as { code: string }).code === "P2002"
+    );
+  }
+
+  // Resolve each unique ingredient to its canonical food row BEFORE the
+  // transaction. These are reads, and the interactive transaction below holds
+  // a pooled connection for its whole lifetime — doing the bulk of the queries
+  // outside it keeps the connection checkout short (a burst of concurrent meal
+  // POSTs can otherwise exhaust the pg pool). Only the writes — reconciling a
+  // stale row, creating new foods, and creating the meal — go inside the
+  // transaction, so a failed meal never orphans half-created foods.
+  const resolvedByName = new Map<
+    string,
+    | { kind: "existing"; foodId: string; reconcile?: ParsedMacros }
+    | { kind: "new" }
+  >();
+
+  for (const item of mealNutrition.items) {
+    const name = item.name.trim().replace(/\s+/g, " ");
+    const key = name.toLowerCase();
+    if (resolvedByName.has(key)) continue;
+
+    const existing = await db.food.findFirst({
+      where: {
         userId: user.id,
-        type: parsed.data.type,
-        eatenAt: new Date(parsed.data.eatenAt),
-        notes: `Description: ${parsed.data.description}\n\nAnalysis: ${mealNutrition.analysis}`,
-        items: {
-          create: mealNutrition.items.map((item) => ({
-            food: {
-              create: {
+        name: { equals: name, mode: "insensitive" },
+      },
+      select: {
+        id: true,
+        calories: true,
+        proteinGrams: true,
+        carbGrams: true,
+        fatGrams: true,
+      },
+    });
+
+    resolvedByName.set(
+      key,
+      existing
+        ? {
+            kind: "existing",
+            foodId: existing.id,
+            // Heal a zero-macro fallback row (created during a Gemini outage)
+            // with this parse's real macros, so the all-zero values are not
+            // locked in for every future meal of this ingredient. Rows that
+            // already have macros are authoritative and never overwritten.
+            reconcile:
+              !hasRealMacros(existing) && hasRealMacros(item)
+                ? {
+                    servingSize: item.servingSize,
+                    servingUnit: item.servingUnit,
+                    calories: item.calories,
+                    proteinGrams: item.proteinGrams,
+                    carbGrams: item.carbGrams,
+                    fatGrams: item.fatGrams,
+                  }
+                : undefined,
+          }
+        : { kind: "new" },
+    );
+  }
+
+  const meal = await db.$transaction(async (tx) => {
+    // Reuse existing food rows instead of creating a fresh row per meal item.
+    // Food is matched per user by normalized name (case-insensitive), so
+    // logging the same ingredient repeatedly converges on a single canonical
+    // row rather than unbounded table growth; brand-new foods keep the
+    // Gemini-parsed macros.
+    const foodIdByName = new Map<string, string>();
+    const itemCreates: Array<{ foodId: string; quantity: number }> = [];
+
+    for (const item of mealNutrition.items) {
+      const name = item.name.trim().replace(/\s+/g, " ");
+      const key = name.toLowerCase();
+      let foodId = foodIdByName.get(key);
+
+      if (!foodId) {
+        const resolved = resolvedByName.get(key)!;
+
+        if (resolved.kind === "existing") {
+          foodId = resolved.foodId;
+          if (resolved.reconcile) {
+            await tx.food.update({
+              where: { id: resolved.foodId },
+              data: resolved.reconcile,
+            });
+          }
+        } else {
+          try {
+            const created = await tx.food.create({
+              data: {
                 userId: user.id,
-                name: item.name,
+                name,
                 brand: null,
                 servingSize: item.servingSize,
                 servingUnit: item.servingUnit,
@@ -351,9 +498,39 @@ export async function POST(request: Request) {
                 carbGrams: item.carbGrams,
                 fatGrams: item.fatGrams,
               },
-            },
-            quantity: item.quantity,
-          })),
+              select: { id: true },
+            });
+            foodId = created.id;
+          } catch (error) {
+            // Two requests raced to create the same new food; the unique
+            // index on (userId, lower(name)) lets exactly one win. Reuse the
+            // winner's row instead of failing the whole meal.
+            if (!isUniqueViolation(error)) throw error;
+            const winner = await tx.food.findFirst({
+              where: {
+                userId: user.id,
+                name: { equals: name, mode: "insensitive" },
+              },
+              select: { id: true },
+            });
+            if (!winner) throw error;
+            foodId = winner.id;
+          }
+        }
+        foodIdByName.set(key, foodId);
+      }
+
+      itemCreates.push({ foodId, quantity: item.quantity });
+    }
+
+    return tx.meal.create({
+      data: {
+        userId: user.id,
+        type: parsed.data.type,
+        eatenAt: new Date(parsed.data.eatenAt),
+        notes: `Description: ${parsed.data.description}\n\nAnalysis: ${mealNutrition.analysis}`,
+        items: {
+          create: itemCreates,
         },
       },
       include: {
@@ -363,13 +540,7 @@ export async function POST(request: Request) {
         },
       },
     });
+  });
 
-    return NextResponse.json(meal, { status: 201 });
-  } catch (error) {
-    console.error("Failed to create meal", error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unknown error" },
-      { status: 500 }
-    );
-  }
-}
+  return NextResponse.json(meal, { status: 201 });
+});

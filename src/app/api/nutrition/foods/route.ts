@@ -1,21 +1,11 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { foodSchema } from "@/lib/schemas";
+import { withApi } from "@/lib/api-helpers";
 
-const foodSchema = z.object({
-  name: z.string().trim().min(1, "Food name is required"),
-  brand: z.string().trim().optional(),
-  servingSize: z.coerce.number().positive("Serving size must be greater than zero"),
-  servingUnit: z.string().trim().min(1, "Serving unit is required"),
-  calories: z.coerce.number().nonnegative("Calories must be zero or greater"),
-  proteinGrams: z.coerce.number().nonnegative("Protein must be zero or greater"),
-  carbGrams: z.coerce.number().nonnegative("Carbs must be zero or greater"),
-  fatGrams: z.coerce.number().nonnegative("Fat must be zero or greater"),
-});
-
-export async function GET() {
+export const GET = withApi(async () => {
   const user = await getCurrentUser();
 
   const foods = await db.food.findMany({
@@ -24,42 +14,80 @@ export async function GET() {
   });
 
   return NextResponse.json(foods);
+});
+
+/** P2002 — unique constraint violation. Mirrors the meals POST helper. */
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code: string }).code === "P2002"
+  );
 }
 
-export async function POST(request: Request) {
+export const POST = withApi(async (request) => {
+  let payload: unknown;
   try {
-    const payload = await request.json();
-    const parsed = foodSchema.safeParse(payload);
+    payload = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
 
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.flatten().fieldErrors },
-        { status: 400 },
-      );
-    }
+  const parsed = foodSchema.safeParse(payload);
 
-    const user = await getCurrentUser();
-
-    const food = await db.food.create({
-      data: {
-        userId: user.id,
-        name: parsed.data.name,
-        brand: parsed.data.brand ?? null,
-        servingSize: parsed.data.servingSize,
-        servingUnit: parsed.data.servingUnit,
-        calories: parsed.data.calories,
-        proteinGrams: parsed.data.proteinGrams,
-        carbGrams: parsed.data.carbGrams,
-        fatGrams: parsed.data.fatGrams,
-      },
-    });
-
-    return NextResponse.json(food, { status: 201 });
-  } catch (error) {
-    console.error("Failed to create food", error);
+  if (!parsed.success) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unknown error" },
-      { status: 500 },
+      { error: parsed.error.flatten().fieldErrors },
+      { status: 400 },
     );
   }
-}
+
+  const user = await getCurrentUser();
+
+  // Normalize the name the same way the meals POST does (trim + collapse
+  // whitespace), so both reconcile against the same canonical row.
+  const name = parsed.data.name.trim().replace(/\s+/g, " ");
+
+  const data = {
+    userId: user.id,
+    name,
+    brand: parsed.data.brand ?? null,
+    servingSize: parsed.data.servingSize,
+    servingUnit: parsed.data.servingUnit,
+    calories: parsed.data.calories,
+    proteinGrams: parsed.data.proteinGrams,
+    carbGrams: parsed.data.carbGrams,
+    fatGrams: parsed.data.fatGrams,
+  };
+
+  // Dedupe by normalized, case-insensitive name per user. Updating the existing
+  // row keeps the stored macros in sync with what the user just entered.
+  const existing = await db.food.findFirst({
+    where: { userId: user.id, name: { equals: name, mode: "insensitive" } },
+    select: { id: true },
+  });
+
+  if (existing) {
+    const food = await db.food.update({ where: { id: existing.id }, data });
+    return NextResponse.json(food, { status: 200 });
+  }
+
+  try {
+    const food = await db.food.create({ data });
+    return NextResponse.json(food, { status: 201 });
+  } catch (error) {
+    // Two requests raced to create the same food (two tabs, or this POST racing
+    // the meals-POST food reconciliation); the (userId, lower(name)) unique
+    // index lets exactly one win. Reuse the winner's row instead of surfacing
+    // an unmapped P2002 → generic 500.
+    if (!isUniqueViolation(error)) throw error;
+    const winner = await db.food.findFirst({
+      where: { userId: user.id, name: { equals: name, mode: "insensitive" } },
+      select: { id: true },
+    });
+    if (!winner) throw error;
+    const food = await db.food.update({ where: { id: winner.id }, data });
+    return NextResponse.json(food, { status: 200 });
+  }
+});

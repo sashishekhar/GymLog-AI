@@ -4,3 +4,19 @@ import { twMerge } from "tailwind-merge";
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
+
+/**
+ * Returns the LOCAL calendar-day key (YYYY-MM-DD) for a date. This is what the
+ * nutrition GET route uses to group meals — it builds a server-local window
+ * `new Date("YYYY-MM-DDT00:00:00")` — so query keys must be derived the same
+ * way. Do NOT use `toISOString().slice(0, 10)` here: that yields the UTC day,
+ * which disagrees with the local-day grouping in any non-UTC timezone, so a
+ * meal logged late at night would invalidate a key whose refetch cannot return
+ * it (and the dashboard's "CALORIES TODAY" would silently miss it).
+ */
+export function toLocalDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}

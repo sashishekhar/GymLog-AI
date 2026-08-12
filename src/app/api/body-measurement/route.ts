@@ -1,92 +1,58 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
-import * as z from 'zod';
+import { NextResponse } from "next/server";
 
-const optionalPositiveNumber = z.preprocess(
-  (val) => (val === '' || val === null ? undefined : Number(val)),
-  z.number().positive().optional(),
-);
+import { db } from "@/lib/db";
+import { getCurrentUser } from "@/lib/auth";
+import { bodyMeasurementSchema } from "@/lib/schemas";
+import { withApi, ValidationError } from "@/lib/api-helpers";
 
-const bodyMeasurementSchema = z.object({
-  chestCm: optionalPositiveNumber,
-  waistCm: optionalPositiveNumber,
-  armsCm: optionalPositiveNumber,
-  thighsCm: optionalPositiveNumber,
-  shouldersCm: optionalPositiveNumber,
-  loggedAt: z.string().min(1, 'Date is required'),
-  notes: z.string().optional(),
-}).superRefine((data, ctx) => {
-  const hasAnyMeasurement =
-    data.chestCm !== undefined ||
-    data.waistCm !== undefined ||
-    data.armsCm !== undefined ||
-    data.thighsCm !== undefined ||
-    data.shouldersCm !== undefined;
+export const GET = withApi(async () => {
+  const user = await getCurrentUser();
 
-  if (!hasAnyMeasurement) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: 'At least one measurement must be provided',
-      path: ['chestCm'],
-    });
-  }
+  const bodyMeasurements = await db.bodyMeasurement.findMany({
+    where: {
+      userId: user.id,
+    },
+    orderBy: {
+      loggedAt: "desc",
+    },
+  });
+
+  return NextResponse.json(bodyMeasurements);
 });
 
-export async function GET() {
-  try {
-    const user = await getCurrentUser();
+export const POST = withApi(async (request) => {
+  const user = await getCurrentUser();
+  const body = await request.json();
 
-    const bodyMeasurements = await db.bodyMeasurement.findMany({
-      where: {
-        userId: user.id,
-      },
-      orderBy: {
-        loggedAt: 'desc',
-      },
-    });
+  const validatedFields = bodyMeasurementSchema.safeParse(body);
 
-    return NextResponse.json(bodyMeasurements);
-  } catch (error) {
-    console.error('[BODY_MEASUREMENT_API_GET]', error);
-    return new NextResponse('Internal Server Error', { status: 500 });
+  if (!validatedFields.success) {
+    return NextResponse.json(
+      { error: validatedFields.error.flatten().fieldErrors },
+      { status: 400 },
+    );
   }
-}
 
-export async function POST(req: NextRequest) {
-  try {
-    const user = await getCurrentUser();
-    const body = await req.json();
+  const { chestCm, waistCm, armsCm, thighsCm, shouldersCm, loggedAt, notes } =
+    validatedFields.data;
+  const parsedDate = new Date(loggedAt);
 
-    const validatedFields = bodyMeasurementSchema.safeParse(body);
-
-    if (!validatedFields.success) {
-      return new NextResponse(JSON.stringify(validatedFields.error.flatten().fieldErrors), { status: 400 });
-    }
-
-    const { chestCm, waistCm, armsCm, thighsCm, shouldersCm, loggedAt, notes } = validatedFields.data;
-    const parsedDate = new Date(loggedAt);
-
-    if (Number.isNaN(parsedDate.getTime())) {
-      return new NextResponse('Invalid date', { status: 400 });
-    }
-
-    const newBodyMeasurement = await db.bodyMeasurement.create({
-      data: {
-        userId: user.id,
-        chestCm: chestCm,
-        waistCm: waistCm,
-        armsCm: armsCm,
-        thighsCm: thighsCm,
-        shouldersCm: shouldersCm,
-        loggedAt: parsedDate,
-        notes: notes ?? null,
-      },
-    });
-
-    return NextResponse.json(newBodyMeasurement, { status: 201 });
-  } catch (error) {
-    console.error('[BODY_MEASUREMENT_API_POST]', error);
-    return new NextResponse('Internal Server Error', { status: 500 });
+  if (Number.isNaN(parsedDate.getTime())) {
+    throw new ValidationError("Invalid date");
   }
-}
+
+  const newBodyMeasurement = await db.bodyMeasurement.create({
+    data: {
+      userId: user.id,
+      chestCm,
+      waistCm,
+      armsCm,
+      thighsCm,
+      shouldersCm,
+      loggedAt: parsedDate,
+      notes: notes ?? null,
+    },
+  });
+
+  return NextResponse.json(newBodyMeasurement, { status: 201 });
+});

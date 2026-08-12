@@ -36,7 +36,7 @@ export default function RootLayout({
 }>) {
   return (
     <ClerkProvider>
-      <html lang="en" className="dark" suppressHydrationWarning>
+      <html lang="en" suppressHydrationWarning>
         <head>
           <meta name="theme-color" content="#0a0c10" />
           <link rel="apple-touch-icon" href="/icon-192.png" />

@@ -1,0 +1,105 @@
+import { NextResponse } from "next/server";
+
+/**
+ * Application error carrying an HTTP status. Route handlers throw these
+ * directly; `withApi` maps them to consistent JSON responses so callers
+ * never see raw `Error.message` leaking as a 500.
+ */
+export class AppError extends Error {
+  readonly status: number;
+  readonly code?: string;
+
+  constructor(message: string, status = 500, code?: string) {
+    super(message);
+    this.name = "AppError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export class UnauthorizedError extends AppError {
+  constructor(message = "Authentication required") {
+    super(message, 401, "UNAUTHENTICATED");
+    this.name = "UnauthorizedError";
+  }
+}
+
+export class NotFoundError extends AppError {
+  constructor(message = "Not found") {
+    super(message, 404, "NOT_FOUND");
+    this.name = "NotFoundError";
+  }
+}
+
+export class ValidationError extends AppError {
+  constructor(message = "Validation failed", code = "VALIDATION_ERROR") {
+    super(message, 400, code);
+    this.name = "ValidationError";
+  }
+}
+
+export class ConflictError extends AppError {
+  constructor(message = "This item is in use and cannot be deleted") {
+    super(message, 409, "CONFLICT");
+    this.name = "ConflictError";
+  }
+}
+
+interface ErrorLike {
+  code?: string;
+}
+
+/**
+ * Maps a thrown value to a consistent JSON error response.
+ * Handles `AppError` subclasses and common Prisma error codes.
+ */
+export function apiError(error: unknown): NextResponse {
+  if (error instanceof AppError) {
+    return NextResponse.json(
+      { error: error.message, code: error.code },
+      { status: error.status },
+    );
+  }
+
+  const code = (error as ErrorLike)?.code;
+
+  switch (code) {
+    case "P2002": // unique constraint violation — a concurrent request won
+    case "P2003": // foreign key constraint — the row is referenced elsewhere
+      return NextResponse.json(
+        { error: "This item is in use and cannot be deleted", code },
+        { status: 409 },
+      );
+    case "P2025": // record not found
+      return NextResponse.json(
+        { error: "Record not found", code },
+        { status: 404 },
+      );
+    default:
+      break;
+  }
+
+  console.error("[API Error]", error);
+  return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
+}
+
+type ApiContext = { params: Promise<Record<string, string>> };
+
+type ApiHandler = (
+  request: Request,
+  context: ApiContext,
+) => Promise<NextResponse>;
+
+/**
+ * Wraps a route handler so thrown errors are normalized to JSON responses.
+ * Handlers stay free of try/catch and just throw typed errors.
+ */
+export function withApi(handler: ApiHandler): ApiHandler {
+  return async (request, context) => {
+    try {
+      return await handler(request, context);
+    } catch (error) {
+      return apiError(error);
+    }
+  };
+}

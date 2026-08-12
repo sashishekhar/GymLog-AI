@@ -1,47 +1,40 @@
+import { NextResponse } from "next/server";
 
-import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
+import { db } from "@/lib/db";
+import { getCurrentUser } from "@/lib/auth";
+import { withApi, ValidationError } from "@/lib/api-helpers";
 
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: Promise<{ exerciseId: string }> },
-) {
-  try {
-    const { exerciseId } = await params;
-    const user = await getCurrentUser();
+export const GET = withApi(async (_request, { params }) => {
+  const { exerciseId } = await params;
+  const user = await getCurrentUser();
 
-    if (!exerciseId) {
-      return new NextResponse('Missing exerciseId', { status: 400 });
-    }
-
-    const prs = await db.workoutSet.groupBy({
-      by: ['reps'],
-      where: {
-        workoutExercise: {
-          exerciseId: exerciseId,
-          workoutSession: {
-            userId: user.id,
-          },
-        },
-        reps: {
-          not: null,
-        },
-        weightKg: {
-            not: null,
-        }
-      },
-      _max: {
-        weightKg: true,
-      },
-      orderBy: {
-        reps: 'asc',
-      },
-    });
-
-    return NextResponse.json(prs);
-  } catch (error) {
-    console.error('[PRS_API_GET]', error);
-    return new NextResponse('Internal Server Error', { status: 500 });
+  if (!exerciseId) {
+    throw new ValidationError("Missing exerciseId");
   }
-}
+
+  const prs = await db.workoutSet.groupBy({
+    by: ["reps"],
+    where: {
+      workoutExercise: {
+        exerciseId: exerciseId,
+        workoutSession: {
+          userId: user.id,
+        },
+      },
+      reps: {
+        not: null,
+      },
+      weightKg: {
+        not: null,
+      },
+    },
+    _max: {
+      weightKg: true,
+    },
+    orderBy: {
+      reps: "asc",
+    },
+  });
+
+  return NextResponse.json(prs);
+});

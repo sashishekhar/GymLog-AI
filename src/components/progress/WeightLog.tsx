@@ -8,6 +8,8 @@ import * as z from "zod";
 import { DatePicker, toDefaultValue } from "@/components/ui/date-picker";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
+import { LoadingDots } from "@/components/ui/loading-dots";
+import { queryKeys } from "@/lib/query-keys";
 import WeightChart from "./WeightChart";
 
 interface WeightLogEntry {
@@ -34,8 +36,10 @@ type WeightLogFormValues = z.infer<typeof weightLogSchema>;
 const WeightLog = () => {
   const queryClient = useQueryClient();
 
+  // Shared with the dashboard's "latest weight" stat (queryKeys.weight), so
+  // logging here invalidates the dashboard's cache too.
   const { data: weightLogs, isLoading } = useQuery<WeightLogEntry[]>({
-    queryKey: ["weightLogs"],
+    queryKey: queryKeys.weight,
     queryFn: async () => {
       const response = await fetch("/api/weight");
       if (!response.ok) {
@@ -62,7 +66,9 @@ const WeightLog = () => {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["weightLogs"] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.weight });
+      // Latest weight feeds the analytics overview too.
+      queryClient.invalidateQueries({ queryKey: queryKeys.analytics });
     },
   });
 
@@ -193,9 +199,11 @@ const WeightLog = () => {
           <button
             type="submit"
             disabled={mutation.isPending}
-            className="glass-button-lime w-full cursor-pointer px-5 py-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+            aria-busy={mutation.isPending}
+            aria-label="Save weight"
+            className="glass-button-lime inline-flex w-full cursor-pointer items-center justify-center gap-2 px-5 py-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
-            {mutation.isPending ? "Saving..." : "Save weight"}
+            {mutation.isPending ? <LoadingDots /> : "Save weight"}
           </button>
         </form>
 

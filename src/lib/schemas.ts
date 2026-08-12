@@ -1,0 +1,190 @@
+import { z } from "zod";
+
+/**
+ * Shared request-validation schemas. Everything here is imported by both
+ * API routes and (where applicable) client forms, so validation rules can
+ * never drift between the two.
+ */
+
+// ── Workout sessions ─────────────────────────────────────────────────────────
+
+export const createSessionSchema = z.object({
+  templateId: z.string().trim().min(1).optional(),
+  name: z.string().trim().min(1).optional(),
+});
+
+export const updateSessionSchema = z.object({
+  status: z.enum(["IN_PROGRESS", "PAUSED", "COMPLETED", "CANCELED"]).optional(),
+  notes: z.string().trim().optional(),
+  durationSeconds: z.number().int().nonnegative().optional(),
+});
+
+export const addExerciseSchema = z.object({
+  exerciseId: z.string().trim().min(1),
+  order: z.number().int().positive().optional(),
+  notes: z.string().trim().optional(),
+});
+
+// ── Sets ─────────────────────────────────────────────────────────────────────
+
+export const setSchema = z.object({
+  // `order` is SERVER-ASSIGNED (the POST route derives _max.order + 1), so a
+  // client may send it but never needs to — and must not be trusted to, since
+  // a "sets.length + 1" guess collides with @@unique([workoutExerciseId, order])
+  // after a delete leaves gaps or two rapid logs race.
+  order: z.number().int().positive().optional(),
+  weightKg: z.number().optional(),
+  reps: z.number().int().positive().optional(),
+  durationSeconds: z.number().int().positive().optional(),
+  distanceMeters: z.number().optional(),
+  rpe: z.number().optional(),
+  isWarmup: z.boolean().optional(),
+  isFailure: z.boolean().optional(),
+  notes: z.string().trim().optional(),
+});
+
+// `.nullable()` on every field so a PATCH can distinguish "absent = leave
+// unchanged" from "explicit null = clear the stored value". `0` still means
+// zero (e.g. a bodyweight set), it is not treated as "clear".
+export const updateSetSchema = z.object({
+  weightKg: z.number().nullable().optional(),
+  reps: z.number().int().positive().nullable().optional(),
+  notes: z.string().trim().nullable().optional(),
+});
+
+// ── Workout templates ────────────────────────────────────────────────────────
+
+export const templateSchema = z.object({
+  name: z.string().trim().min(1, "Template name is required"),
+  description: z.string().trim().optional(),
+  exercises: z
+    .array(
+      z.object({
+        exerciseId: z.string().trim().min(1),
+        // Accepted for backward compatibility only: both POST and PUT renumber
+        // by array index (index + 1), so a client-supplied order — including
+        // 0, which the pre-P5 seed stored — is ignored. `.min(0)` (not
+        // `.positive()`) deliberately tolerates that legacy 0-based data.
+        order: z.number().int().min(0).optional(),
+        targetSets: z.number().int().positive().optional(),
+        targetRepsMin: z.number().int().positive().optional(),
+        targetRepsMax: z.number().int().positive().optional(),
+        notes: z.string().trim().optional(),
+      }),
+    )
+    .default([]),
+});
+
+// ── Exercises ────────────────────────────────────────────────────────────────
+
+export const exerciseSchema = z.object({
+  name: z.string().trim().min(1, "Exercise name is required"),
+  primaryMuscleGroup: z
+    .string()
+    .trim()
+    .min(1, "Primary muscle group is required"),
+  category: z
+    .enum(["STRENGTH", "CARDIO", "MOBILITY", "BODYWEIGHT", "OTHER"])
+    .optional(),
+  equipment: z.string().trim().optional(),
+  instructions: z.string().trim().optional(),
+});
+
+// ── Nutrition ────────────────────────────────────────────────────────────────
+
+export const foodSchema = z.object({
+  name: z.string().trim().min(1, "Food name is required"),
+  brand: z.string().trim().optional(),
+  servingSize: z.coerce
+    .number()
+    .positive("Serving size must be greater than zero"),
+  servingUnit: z.string().trim().min(1, "Serving unit is required"),
+  calories: z.coerce.number().nonnegative("Calories must be zero or greater"),
+  proteinGrams: z.coerce
+    .number()
+    .nonnegative("Protein must be zero or greater"),
+  carbGrams: z.coerce.number().nonnegative("Carbs must be zero or greater"),
+  fatGrams: z.coerce.number().nonnegative("Fat must be zero or greater"),
+});
+
+export const mealSchema = z.object({
+  type: z.enum(["BREAKFAST", "LUNCH", "DINNER", "SNACK"]),
+  eatenAt: z.string().trim().min(1, "Meal time is required"),
+  description: z.string().trim().min(10, "Meal description is required"),
+});
+
+// ── Weekly routines ──────────────────────────────────────────────────────────
+
+export const dayOfWeekEnum = z.enum([
+  "MONDAY",
+  "TUESDAY",
+  "WEDNESDAY",
+  "THURSDAY",
+  "FRIDAY",
+  "SATURDAY",
+  "SUNDAY",
+]);
+
+export const routineDaySchema = z.object({
+  dayOfWeek: dayOfWeekEnum,
+  templateId: z.string().trim().min(1).optional().nullable(),
+  isRestDay: z.boolean().optional(),
+});
+
+export const createRoutineSchema = z.object({
+  name: z.string().trim().min(1, "Routine name is required"),
+  startDay: dayOfWeekEnum.optional().default("MONDAY"),
+  summaryDay: dayOfWeekEnum.optional().default("SUNDAY"),
+  days: z.array(routineDaySchema).min(1),
+});
+
+export const updateRoutineSchema = z.object({
+  name: z.string().trim().min(1).optional(),
+  startDay: dayOfWeekEnum.optional(),
+  summaryDay: dayOfWeekEnum.optional(),
+  days: z.array(routineDaySchema).optional(),
+});
+
+export const activateRoutineSchema = z.object({
+  routineId: z.string().trim().min(1),
+});
+
+// ── Progress ─────────────────────────────────────────────────────────────────
+
+export const weightLogSchema = z.object({
+  weightKg: z.coerce.number().positive("Weight must be greater than zero"),
+  loggedAt: z.string().min(1, "Date is required"),
+  notes: z.string().optional(),
+});
+
+const optionalPositiveNumber = z.preprocess(
+  (val) => (val === "" || val === null ? undefined : Number(val)),
+  z.number().positive().optional(),
+);
+
+export const bodyMeasurementSchema = z
+  .object({
+    chestCm: optionalPositiveNumber,
+    waistCm: optionalPositiveNumber,
+    armsCm: optionalPositiveNumber,
+    thighsCm: optionalPositiveNumber,
+    shouldersCm: optionalPositiveNumber,
+    loggedAt: z.string().min(1, "Date is required"),
+    notes: z.string().optional(),
+  })
+  .superRefine((data, ctx) => {
+    const hasAnyMeasurement =
+      data.chestCm !== undefined ||
+      data.waistCm !== undefined ||
+      data.armsCm !== undefined ||
+      data.thighsCm !== undefined ||
+      data.shouldersCm !== undefined;
+
+    if (!hasAnyMeasurement) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "At least one measurement must be provided",
+        path: ["chestCm"],
+      });
+    }
+  });

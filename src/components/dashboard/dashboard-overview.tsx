@@ -20,6 +20,10 @@ import {
 import { GlassCard } from "@/components/ui/glass-card";
 import { GlassStat } from "@/components/ui/glass-stat";
 import { PillBadge } from "@/components/ui/pill-badge";
+import { computeStreak } from "@/lib/streak";
+import { api } from "@/lib/api";
+import { queryKeys } from "@/lib/query-keys";
+import { toLocalDateKey } from "@/lib/utils";
 
 /* ── Types ── */
 interface WorkoutSession {
@@ -27,7 +31,7 @@ interface WorkoutSession {
   name: string | null;
   status: string;
   startedAt: string;
-  finishedAt?: string | null;
+  completedAt?: string | null;
   workoutExercises?: Array<{ id: string; exercise?: { name: string } }>;
 }
 interface NutritionMeal {
@@ -65,31 +69,34 @@ interface AgendaData {
   };
 }
 
-async function fetchJson<T>(url: string): Promise<T> {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error("Request failed");
-  return r.json() as Promise<T>;
-}
-
 export function DashboardOverview() {
-  const today = new Date().toISOString().slice(0, 10);
+  // Day key is the user's LOCAL calendar day, matching how the nutrition GET
+  // route groups meals; toISOString() would use UTC and disagree in any
+  // non-UTC timezone.
+  const today = toLocalDateKey(new Date());
   const [dismissNoRoutine, setDismissNoRoutine] = useState(false);
 
+  // The dashboard shares query keys with the pages that mutate the same data:
+  // sessions with the workouts history, meals(date) with the nutrition page,
+  // weight with the progress weight log, routineToday with the routines page.
+  // A mutation on those pages invalidates the shared key and this view — the
+  // streak, daily totals, latest weight, and Today's Workout — refreshes.
   const { data: sessions = [] } = useQuery<WorkoutSession[]>({
-    queryKey: ["dash", "sessions"],
-    queryFn: () => fetchJson("/api/workouts/sessions"),
+    queryKey: queryKeys.sessions,
+    queryFn: () => api.get<WorkoutSession[]>("/api/workouts/sessions"),
   });
   const { data: meals = [] } = useQuery<NutritionMeal[]>({
-    queryKey: ["dash", "meals", today],
-    queryFn: () => fetchJson(`/api/nutrition/meals?date=${today}`),
+    queryKey: queryKeys.meals(today),
+    queryFn: () =>
+      api.get<NutritionMeal[]>(`/api/nutrition/meals?date=${today}`),
   });
   const { data: weightLogs = [] } = useQuery<WeightLog[]>({
-    queryKey: ["dash", "weight"],
-    queryFn: () => fetchJson("/api/weight"),
+    queryKey: queryKeys.weight,
+    queryFn: () => api.get<WeightLog[]>("/api/weight"),
   });
   const { data: agenda } = useQuery<AgendaData>({
-    queryKey: ["dash", "agenda"],
-    queryFn: () => fetchJson("/api/routines/today"),
+    queryKey: queryKeys.routineToday,
+    queryFn: () => api.get<AgendaData>("/api/routines/today"),
   });
 
   const summary = useMemo(() => {
@@ -105,14 +112,21 @@ export function DashboardOverview() {
       { cals: 0, protein: 0 },
     );
     const completed = sessions.filter((s) => s.status === "COMPLETED");
-    const uniqueDays = new Set(
-      completed
-        .map((s) =>
-          new Date(s.finishedAt ?? s.startedAt).toISOString().slice(0, 10),
-        )
-        .filter(Boolean),
-    );
-    return { totals, streak: uniqueDays.size, latestWeight: weightLogs[0] };
+    // Prefer the completion timestamp; fall back to start time. (The API
+    // exposes `completedAt`, not `finishedAt` — the old field name never
+    // existed on the payload, so the streak was bucketing by start time.)
+    const completedDates = completed
+      .map((s) => new Date(s.completedAt ?? s.startedAt))
+      .filter((d) => !Number.isNaN(d.getTime()));
+    // Real consecutive-day streak (a missed day breaks it), bucketed on the
+    // user's local calendar day — not a count of unique days.
+    const streak = computeStreak(completedDates);
+    // "Sessions this week": completed in the last 7 days including today.
+    const weekAgo = new Date();
+    weekAgo.setDate(weekAgo.getDate() - 6);
+    weekAgo.setHours(0, 0, 0, 0);
+    const workoutsThisWeek = completedDates.filter((d) => d >= weekAgo).length;
+    return { totals, streak, workoutsThisWeek, latestWeight: weightLogs[0] };
   }, [meals, sessions, weightLogs]);
 
   const quickLinks = [
@@ -257,9 +271,9 @@ export function DashboardOverview() {
           {[
             {
               label: "WORKOUTS THIS WEEK",
-              value: summary.streak,
+              value: summary.workoutsThisWeek,
               icon: Dumbbell,
-              trend: summary.streak > 0 ? ("up" as const) : undefined,
+              trend: summary.workoutsThisWeek > 0 ? ("up" as const) : undefined,
             },
             {
               label: "CALORIES TODAY",

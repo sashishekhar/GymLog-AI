@@ -1,167 +1,96 @@
 # GymLog AI — Issue Tracker
 
-A running list of issues found during code analysis, grouped by severity. See [ReadMe.md](ReadMe.md) for the project overview.
+A running list of issues, grouped by severity. See [ReadMe.md](ReadMe.md) for the project overview.
+
+Last reviewed: 2026-08-12. Health signals at review time: `tsc --noEmit` clean, 126 unit tests passing, `next build` succeeds (34 pages / 30 API routes).
 
 ---
 
-## 🔴 Security / Authorization
+## ✅ Resolved (were open, now fixed)
 
-### 1. IDOR in `GET /api/workouts/sessions/[id]`
-
-**File:** [route.ts](src/app/api/workouts/sessions/[id]/route.ts#L13)
-
-**Problem:** This handler calls **no `getCurrentUser()` at all** and fetches the session by bare `id` with no `userId` filter. Any authenticated user can read *any* user's session (including exercise/set data) by guessing or leaking an ID. Every sibling route checks ownership — this one was missed. The `PATCH` in the same file does it correctly.
-
-**Fix:** Add `getCurrentUser()` and filter the query by `userId: user.id`.
-
----
-
-### 2. Cross-user template access in `POST /api/workouts/sessions`
-
-**File:** [route.ts](src/app/api/workouts/sessions/route.ts#L61)
-
-**Problem:** When starting a workout from a template, the template is fetched via `findUnique({ where: { id: templateId } })` **without a `userId` filter**, then its exercises are copied into the new session. A user can start a session from another user's template (and read its exercises) if they know the ID. The templates list route ([templates/route.ts](src/app/api/templates/route.ts)) filters correctly, so this is an inconsistency.
-
-**Fix:** Filter the template lookup by `userId: user.id`.
+- **#1 IDOR in `GET /api/workouts/sessions/[id]`** — handler now calls `getCurrentUser()` and filters by `userId: user.id`; returns 404 on foreign sessions. Covered by an integration test.
+- **#2 Cross-user template access** — template lookups are now ownership-scoped; foreign template / exercise refs are rejected (400) and never persisted. Covered by integration tests.
+- **#3 No rate limiting / `AbortSignal.timeout` on AI endpoints** — added `src/lib/rate-limit.ts` (per-user sliding-window via Upstash, fail-open) and `src/lib/ai-cache.ts` (short-TTL response cache), wired into all six coach routes. `callGemini` now uses `AbortSignal.timeout`, one retry on 5xx/network, and fail-open caching.
+- **#4 Unbounded queries** — `analytics/overview` is date-bounded (`oneYearAgo`, `take: 500`); `monthly-summary`, `plateaus`, `deload` use month-windowed `completedAt` filters.
+- **#5 Monthly-summary nutrition math skew** — averages divide by `daysInPeriod` (full month, or elapsed days for the current month) instead of meal-logged days, so sparse tracking no longer inflates the daily average.
+- **#6 Hard-coded consistency score** — replaced with shared `computeConsistencyScore(trainingDays, daysInPeriod)` (share of days with ≥1 session), used consistently across routes.
+- **#7 Non-deterministic seed data** — resolved in current `seed.ts`.
+- **#8 `.env.example` missing Gemini variables** — now documents `GEMINI_API_KEY` / `GEMINI_MODEL`.
+- **#9 Dated default model** — default bumped to `gemini-2.5-flash`.
+- **#10 Duplicated helpers across AI routes** — extracted to `src/lib/training.ts` (`toNumber`, `getSessionVolume`, `computeConsistencyScore`), imported by all six routes.
+- **#11 Not a git repository** — repository initialized; on `main`, in sync with `origin/main`.
 
 ---
 
-### 3. No rate limiting / cost control on AI endpoints
+## 🔴 Still open — Security / Authorization
 
-**Files:** [ai/coach/](src/app/api/ai/coach/) (all 6 routes)
-
-**Problem:** Six endpoints make paid Gemini calls on plain GETs. There's no throttling, no server-side caching (only the 5-min client `staleTime`), and no auth-scoped quota — a determined or buggy client can rack up LLM spend. Also no `AbortSignal.timeout` on the Gemini fetch ([ai.ts](src/lib/ai.ts#L97)), so a hung upstream call can leave a route hanging.
-
-**Fix:** Add per-user rate limiting, an `AbortSignal.timeout()` on the Gemini fetch, and consider caching results.
+None currently known. Authorization is enforced via `getCurrentUser()` + `userId` filters across all data routes, and integration tests lock in the IDOR/template fixes.
 
 ---
 
-## 🟠 Correctness / Data
+## 🟠 Still open — Housekeeping / Project Health
 
-### 4. Unbounded queries
+### 1. Docs still partially lag implementation
 
-**Files:** [analytics/overview/route.ts](src/app/api/analytics/overview/route.ts#L36), [plateaus/route.ts](src/app/api/ai/coach/plateaus/route.ts#L39), [deload/route.ts](src/app/api/ai/coach/deload/route.ts#L45), [monthly-summary/route.ts](src/app/api/ai/coach/monthly-summary/route.ts#L77)
+**Files:** [Roadmap.md](Roadmap.md), [ReadMe.md](ReadMe.md)
 
-**Problem:** `analytics/overview` loads *every session the user has ever logged* on every request to compute all-time stats; the `plateaus`, `deload`, and `monthly-summary` AI routes similarly pull all completed sessions with no `take`. Fine for a single-user MVP, will degrade over time.
+**Status:** ReadMe and Roadmap updated 2026-08-12 to reflect shipped AI features, but the Phase 9 sub-checklist and this tracker should be kept in sync as production work proceeds.
 
-**Fix:** Add `take` limits / date-bounded filters to all queries.
+**Action:** Keep docs current as Phase 9 items land.
 
----
+### 2. Dead code & orphaned component
 
-### 5. `monthly-summary` nutrition math skew
+**Files:** [src/components/common/app-header.tsx](src/components/common/app-header.tsx) (removed 2026-08-12), `src/features/*`, `src/hooks/`, `src/types/` (`.gitkeep`-only dirs, removed 2026-08-12).
 
-**File:** [route.ts](src/app/api/ai/coach/monthly-summary/route.ts#L120)
+**Status:** Orphaned component and empty scaffold dirs removed during hygiene pass. No remaining dead code of this kind known.
 
-**Problem:** "Average daily calories/protein" divides totals by `mealDays.size` (days *with* meals), not days in the month — so skipping days *inflates* the reported daily average. Reporting skew.
+### 3. Stray build artifacts
 
-**Fix:** Divide by the number of days in the month (or track non-logged days explicitly).
+**Files:** `tailwindcss-25980.log`, `tsconfig.tsbuildinfo`
 
----
+**Status:** Removed 2026-08-12; both patterns already covered by `.gitignore` (`tailwindcss-*.log`, `*.tsbuildinfo`).
 
-### 6. Hard-coded consistency score
+### 4. Scratch / probe files
 
-**File:** [route.ts](src/app/api/ai/coach/monthly-summary/route.ts#L174)
+**Files:** `cache_probe.ts`, `rl_probe.mjs`, `rl_probe_clerk.mjs`, `scripts/check-upstash.mjs`
 
-**Problem:** `monthly-summary` computes `consistencyScore` as `sessions.length / 16` — an arbitrary 16-session denominator — while `weekly-analysis` delegates the same metric to the LLM. Two sources of truth for the same concept.
-
-**Fix:** Derive consistency from actual data (e.g. % of training days attended) and share the logic across routes.
+**Status:** Ad-hoc dev probes (untracked). Safe to delete or keep out of version control.
 
 ---
 
-### 7. Non-deterministic seed data
+## 🟡 Still open — Pre-production gaps (Phase 9)
 
-**File:** [seed.ts](seed.ts#L317)
+### 5. No integration tests in CI by default
 
-**Problem:** `seed.ts` uses `Math.random()` for session durations, so the "realistic" demo data is non-deterministic — makes reproducible analytics demos / tests harder.
+**Files:** [tests/integration/](tests/integration/)
 
-**Fix:** Use a fixed pseudo-random generator or hardcoded durations.
+**Problem:** `authz.test.ts`, `unauth.test.ts`, and `workout-flow.test.ts` are written but `describe.skipIf(!process.env.TEST_DATABASE_URL)` — they only run when a test DB is configured. Unit tests (126) run everywhere.
 
----
+**Action:** Provision `TEST_DATABASE_URL` in CI so the authz suite executes on every push.
 
-## 🟡 AI Subsystem
+### 6. No monitoring / error tracking
 
-### 8. `.env.example` missing Gemini variables
+**Problem:** Failures are `console.error` only — no Sentry / observability. `withApi` centralizes API error mapping but there is no alerting or aggregation.
 
-**File:** [.env.example](.env.example)
+**Action:** Add an error tracker (e.g. Sentry) and basic request logging before launch.
 
-**Problem:** [ai.ts](src/lib/ai.ts#L78) requires `GEMINI_API_KEY`, and the nutrition page gates meal logging on `hasGeminiKey`, but the documented env file never mentions `GEMINI_API_KEY` / `GEMINI_MODEL`. New-dev onboarding gap.
+### 7. No backup strategy
 
-**Fix:** Document both variables in `.env.example`.
+**Problem:** No documented DB backup / restore plan for the Neon instance.
 
----
+**Action:** Configure Neon branch backups + a documented restore procedure.
 
-### 9. Dated default model
+### 8. PWA partially wired
 
-**File:** [ai.ts](src/lib/ai.ts#L83)
+**Files:** [src/app/manifest.ts](src/app/manifest.ts), [public/sw.js](public/sw.js), [src/components/common/sw-register.tsx](src/components/common/sw-register.tsx)
 
-**Problem:** Defaults to `gemini-1.5-flash`; current-generation flash models are notably better and support `responseSchema`, which would replace the JSON-recovery heuristics with schema-enforced output.
-
-**Fix:** Bump the default model and consider `responseSchema` for structured output.
-
----
-
-### 10. Duplicated helper code across AI routes
-
-**Files:** [next-workout](src/app/api/ai/coach/next-workout/route.ts#L34), [progressive-overload](src/app/api/ai/coach/progressive-overload/route.ts#L30), [plateaus](src/app/api/ai/coach/plateaus/route.ts#L30), [deload](src/app/api/ai/coach/deload/route.ts#L26), [weekly-analysis](src/app/api/ai/coach/weekly-analysis/route.ts#L30), [monthly-summary](src/app/api/ai/coach/monthly-summary/route.ts#L52)
-
-**Problem:** `toNumber` and `getSessionVolume` are copy-pasted across all six AI routes (and analytics).
-
-**Fix:** Extract to a shared `src/lib/training.ts`.
-
----
-
-## 🟡 Housekeeping / Project Health
-
-### 11. Not a git repository
-
-**Problem:** `gymlog-ai/` has `.gitignore`, `.husky`, and lint-staged pre-commit hooks configured — but no `.git` exists, so **Husky hooks and all version control are inert**. No history, no revert, no branches.
-
-**Fix:** `git init` + initial commit.
-
----
-
-### 12. Docs lag implementation
-
-**Files:** [ReadMe.md](ReadMe.md), [SPEC.md](SPEC.md), [Roadmap.md](Roadmap.md)
-
-**Problem:** ReadMe and SPEC list AI as "Future," and the roadmap shows Phase 8 unchecked — but six AI endpoints and a coaching page ship today. Also ReadMe.md has garbled/duplicated paste artifacts.
-
-**Fix:** Update docs to reflect the current AI implementation; clean up ReadMe formatting.
-
----
-
-### 13. Dead code & empty scaffolding
-
-**Files:** [app-header.tsx](src/components/common/app-header.tsx), [src/features/](src/features/), [src/hooks/](src/hooks/), [src/types/](src/types/)
-
-**Problem:** `app-header.tsx` is orphaned — nothing imports it (navigation is via `FloatingNav`). The `features/`, `hooks/`, and `types/` dirs contain only `.gitkeep`.
-
-**Fix:** Remove orphaned components or wire them up; populate or drop the scaffold dirs.
-
----
-
-### 14. Stray build artifacts in root
-
-**Files:** `tailwindcss-25980.log`, `tsconfig.tsbuildinfo`, [next.config.ts](next.config.ts)
-
-**Problem:** Debug log and TypeScript build-info files are sitting at the project root; `next.config.ts` is an empty placeholder (`{/* config options here */}`).
-
-**Fix:** Delete the artifacts (and gitignore `*.tsbuildinfo` / `*.log`); finalize `next.config.ts`.
-
----
-
-### 15. No tests, no monitoring
-
-**Problem:** Phase 9 (testing, error tracking, backups) hasn't started; every failure is a `console.error` with no observability.
-
-**Fix:** Add a test framework, error tracking (e.g. Sentry), and a backup strategy before production.
+**Status:** Manifest + service worker + registrar exist. Verify offline behavior and icon assets before claiming full PWA support.
 
 ---
 
 ## Recommended priorities
 
-1. Fix the two authz gaps (#1, #2) — small, high-value, real vulnerabilities.
-2. `git init` + first commit — everything else builds on having version control.
-3. Bump the Gemini model + document the env vars (#8, #9), and add `AbortSignal.timeout` to `callGemini` (#3).
-4. Add `take` limits to the unbounded analytics/AI queries (#4).
-5. Standardize on react-query — migrate the workouts/nutrition components to kill the dual data-fetching pattern.
+1. Provision `TEST_DATABASE_URL` in CI so integration/authz tests run (#5) — cheapest way to keep the security fixes honest.
+2. Add error tracking (Sentry) (#6) and a DB backup plan (#7) before any public deployment.
+3. Verify PWA offline behavior (#8) and finalize `next.config.ts`.
+4. Keep docs and this tracker synced as Phase 9 lands (#1).

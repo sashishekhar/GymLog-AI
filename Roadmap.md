@@ -2,23 +2,23 @@
 
 ## Phase 0 — Planning
 
-* [ ] Create repository
-* [ ] Write documentation
-* [ ] Finalize database entities
-* [ ] Design folder structure
+- [ ] Create repository
+- [ ] Write documentation
+- [ ] Finalize database entities
+- [ ] Design folder structure
 
 ---
 
 # Phase 1 — Project Setup
 
-* [x] Initialize Next.js
-* [x] Configure Tailwind
-* [x] Configure Prisma
-* [x] Configure PostgreSQL
-* [x] Configure Authentication
-* [x] Configure ESLint
-* [x] Configure Prettier
-* [x] Configure Husky
+- [x] Initialize Next.js
+- [x] Configure Tailwind
+- [x] Configure Prisma
+- [x] Configure PostgreSQL
+- [x] Configure Authentication
+- [x] Configure ESLint
+- [x] Configure Prettier
+- [x] Configure Husky
 
 Milestone
 
@@ -28,18 +28,18 @@ Milestone
 
 # Phase 2 — Database
 
-* [x] User
-* [x] Exercise
-* [x] Workout Template
-* [x] Template Exercise
-* [x] Workout Session
-* [x] Workout Exercise
-* [x] Workout Set
-* [x] Food
-* [x] Meal
-* [x] Meal Item
-* [x] Weight Log
-* [x] Body Measurement
+- [x] User
+- [x] Exercise
+- [x] Workout Template
+- [x] Template Exercise
+- [x] Workout Session
+- [x] Workout Exercise
+- [x] Workout Set
+- [x] Food
+- [x] Meal
+- [x] Meal Item
+- [x] Weight Log
+- [x] Body Measurement
 
 Milestone
 
@@ -49,13 +49,13 @@ Milestone
 
 # Phase 3 — Workout System
 
-* [x] Workout template CRUD
-* [x] Exercise CRUD
-* [x] Start workout
-* [x] Add sets
-* [x] Edit sets
-* [x] Finish workout
-* [x] Workout history
+- [x] Workout template CRUD
+- [x] Exercise CRUD
+- [x] Start workout
+- [x] Add sets
+- [x] Edit sets
+- [x] Finish workout
+- [x] Workout history
 
 Milestone
 
@@ -65,13 +65,13 @@ Milestone
 
 # Phase 4 — Nutrition
 
-* [x] Food database
-* [x] Custom foods
-* [x] Meals
-* [x] Daily calories
-* [x] Daily protein
-* [x] Daily carbs
-* [x] Daily fat
+- [x] Food database
+- [x] Custom foods
+- [x] Meals
+- [x] Daily calories
+- [x] Daily protein
+- [x] Daily carbs
+- [x] Daily fat
 
 Milestone
 
@@ -81,10 +81,10 @@ Milestone
 
 # Phase 5 — Progress
 
-* [x] Weight tracking
-* [x] Body measurements
-* [x] Charts
-* [x] PR tracking
+- [x] Weight tracking
+- [x] Body measurements
+- [x] Charts
+- [x] PR tracking
 
 Milestone
 
@@ -94,11 +94,11 @@ Milestone
 
 # Phase 6 — Dashboard
 
-* [x] Weekly summary
-* [x] Workout streak
-* [x] Latest workout
-* [x] Nutrition summary
-* [x] Progress cards
+- [x] Weekly summary
+- [x] Workout streak
+- [x] Latest workout
+- [x] Nutrition summary
+- [x] Progress cards
 
 Milestone
 
@@ -108,12 +108,12 @@ Milestone
 
 # Phase 7 — Analytics
 
-* [x] Workout volume
-* [x] Weekly analysis
-* [x] Monthly analysis
-* [x] Muscle frequency
-* [x] Progress charts
-* [x] Exercise trends
+- [x] Workout volume
+- [x] Weekly analysis
+- [x] Monthly analysis
+- [x] Muscle frequency
+- [x] Progress charts
+- [x] Exercise trends
 
 Milestone
 
@@ -123,12 +123,13 @@ Milestone
 
 # Phase 8 — AI
 
-* [ ] Weekly coach
-* [ ] Nutrition review
-* [ ] Progressive overload suggestions
-* [ ] Plateau detection
-* [ ] Recovery insights
-* [ ] Workout recommendations
+- [x] Weekly coach
+- [x] Progressive overload suggestions
+- [x] Plateau detection
+- [x] Deload recommendations
+- [x] Monthly progress summary
+- [x] Next-workout recommendation
+- [x] Per-user rate limiting + response cache on AI routes
 
 Milestone
 
@@ -138,14 +139,14 @@ Milestone
 
 # Phase 9 — Production
 
-* [ ] Testing
-* [ ] Performance optimization
-* [ ] Error handling
-* [ ] Accessibility improvements
-* [ ] PWA support
-* [ ] Deployment
-* [ ] Monitoring
-* [ ] Backup strategy
+- [~] Testing — 126 unit tests passing; integration tests written but require `TEST_DATABASE_URL`
+- [ ] Performance optimization
+- [~] Error handling — structured `withApi` wrapper; no centralized error tracking yet
+- [ ] Accessibility improvements
+- [~] PWA support — manifest + service worker present
+- [ ] Deployment (Vercel)
+- [ ] Monitoring / observability (e.g. Sentry)
+- [ ] Backup strategy
 
 Milestone
 
@@ -157,25 +158,25 @@ Milestone
 
 ## v2
 
-* Progress photos
-* Barcode scanner
-* AI food recognition
-* Wearable integration
-* Water tracking
-* Sleep tracking
+- Progress photos
+- Barcode scanner
+- AI food recognition
+- Wearable integration
+- Water tracking
+- Sleep tracking
 
 ## v3
 
-* Friends
-* Shared workouts
-* Challenges
-* Coach accounts
-* Trainer dashboard
+- Friends
+- Shared workouts
+- Challenges
+- Coach accounts
+- Trainer dashboard
 
 ## v4
 
-* Full AI fitness assistant
-* Personalized training plans
-* Personalized nutrition planning
-* Recovery scoring
-* Predictive progress analytics
+- Full AI fitness assistant
+- Personalized training plans
+- Personalized nutrition planning
+- Recovery scoring
+- Predictive progress analytics

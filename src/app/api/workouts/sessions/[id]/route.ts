@@ -1,23 +1,17 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { updateSessionSchema } from "@/lib/schemas";
+import { withApi, NotFoundError } from "@/lib/api-helpers";
 
-const updateSessionSchema = z.object({
-  status: z.enum(["IN_PROGRESS", "PAUSED", "COMPLETED", "CANCELED"]).optional(),
-  notes: z.string().trim().optional(),
-  durationSeconds: z.number().int().nonnegative().optional(),
-});
-
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
+export const GET = withApi(async (_request, { params }) => {
   const { id } = await params;
+  const user = await getCurrentUser();
 
-  const session = await db.workoutSession.findUnique({
-    where: { id },
+  // Ownership-scoped: a user may only ever read their own session.
+  const session = await db.workoutSession.findFirst({
+    where: { id, userId: user.id },
     include: {
       workoutExercises: {
         include: {
@@ -32,97 +26,73 @@ export async function GET(
   });
 
   if (!session) {
-    return NextResponse.json({ error: "Session not found" }, { status: 404 });
+    throw new NotFoundError("Session not found");
   }
 
   return NextResponse.json(session);
-}
+});
 
-export async function PATCH(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  try {
-    const { id } = await params;
-    const payload = await request.json();
-    const parsed = updateSessionSchema.safeParse(payload);
+export const PATCH = withApi(async (request, { params }) => {
+  const { id } = await params;
+  const user = await getCurrentUser();
+  const payload = await request.json();
+  const parsed = updateSessionSchema.safeParse(payload);
 
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.flatten().fieldErrors },
-        { status: 400 },
-      );
-    }
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.flatten().fieldErrors },
+      { status: 400 },
+    );
+  }
 
-    const user = await getCurrentUser();
-    const now = new Date();
-    const nextStatus = parsed.data.status;
+  const now = new Date();
+  const nextStatus = parsed.data.status;
 
-    const existingSession = await db.workoutSession.findUnique({
-      where: { id },
-    });
+  const existingSession = await db.workoutSession.findFirst({
+    where: { id, userId: user.id },
+  });
 
-    if (!existingSession || existingSession.userId !== user.id) {
-      return NextResponse.json({ error: "Session not found" }, { status: 404 });
-    }
+  if (!existingSession) {
+    throw new NotFoundError("Session not found");
+  }
 
-    const session = await db.workoutSession.update({
-      where: { id },
-      data: {
-        status: nextStatus,
-        notes: parsed.data.notes,
-        durationSeconds: parsed.data.durationSeconds,
-        pausedAt: nextStatus === "PAUSED" ? now : null,
-        completedAt: nextStatus === "COMPLETED" ? now : null,
-      },
-      include: {
-        workoutExercises: {
-          include: {
-            exercise: true,
-            sets: {
-              orderBy: { order: "asc" },
-            },
+  const session = await db.workoutSession.update({
+    where: { id },
+    data: {
+      status: nextStatus,
+      notes: parsed.data.notes,
+      durationSeconds: parsed.data.durationSeconds,
+      pausedAt: nextStatus === "PAUSED" ? now : null,
+      completedAt: nextStatus === "COMPLETED" ? now : null,
+    },
+    include: {
+      workoutExercises: {
+        include: {
+          exercise: true,
+          sets: {
+            orderBy: { order: "asc" },
           },
         },
       },
-    });
+    },
+  });
 
-    return NextResponse.json(session);
-  } catch (error) {
-    console.error("Failed to update workout session", error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unknown error" },
-      { status: 500 },
-    );
+  return NextResponse.json(session);
+});
+
+export const DELETE = withApi(async (_request, { params }) => {
+  const { id } = await params;
+  const user = await getCurrentUser();
+
+  const existingSession = await db.workoutSession.findFirst({
+    where: { id, userId: user.id },
+  });
+
+  if (!existingSession) {
+    throw new NotFoundError("Session not found");
   }
-}
 
-export async function DELETE(
-  _request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  try {
-    const { id } = await params;
-    const user = await getCurrentUser();
+  await db.workoutSession.delete({ where: { id } });
 
-    const existingSession = await db.workoutSession.findUnique({
-      where: { id },
-    });
-
-    if (!existingSession || existingSession.userId !== user.id) {
-      return NextResponse.json({ error: "Session not found" }, { status: 404 });
-    }
-
-    await db.workoutSession.delete({
-      where: { id },
-    });
-
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Failed to delete workout session", error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unknown error" },
-      { status: 500 },
-    );
-  }
-}
+  return NextResponse.json({ success: true });
+});

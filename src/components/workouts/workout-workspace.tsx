@@ -1,14 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Copy, Pencil, Play } from "lucide-react";
 
-import { ActiveWorkoutSession } from "@/components/workouts/active-workout-session";
 import { ExerciseSelector } from "@/components/exercises/exercise-selector";
 import { GlassSelect } from "@/components/ui/glass-select";
+import { LoadingDots } from "@/components/ui/loading-dots";
 import { useToast } from "@/components/ui/toast";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { api, getApiErrorMessage } from "@/lib/api";
+import { queryKeys } from "@/lib/query-keys";
 
 type Exercise = {
   id: string;
@@ -64,7 +69,10 @@ type WorkoutSession = {
 
 type TemplateExerciseInput = {
   exerciseId: string;
-  order: number;
+  // Deliberately optional: the server renumbers template-exercise order by
+  // array index, so the client never sends it (and a stored 0 from the
+  // pre-P5 seed must not round-trip into a validation failure).
+  order?: number;
   targetSets?: number;
   targetRepsMin?: number;
   targetRepsMax?: number;
@@ -72,8 +80,7 @@ type TemplateExerciseInput = {
 };
 
 export function WorkoutWorkspace() {
-  const [exercises, setExercises] = useState<Exercise[]>([]);
-  const [templates, setTemplates] = useState<WorkoutTemplate[]>([]);
+  const queryClient = useQueryClient();
   const [exerciseName, setExerciseName] = useState("");
   const [primaryMuscleGroup, setPrimaryMuscleGroup] = useState("");
   const [exerciseCategory, setExerciseCategory] = useState("STRENGTH");
@@ -83,50 +90,232 @@ export function WorkoutWorkspace() {
   const [templateExercises, setTemplateExercises] = useState<
     TemplateExerciseInput[]
   >([{ exerciseId: "", order: 1 }]);
-  const [sessions, setSessions] = useState<WorkoutSession[]>([]);
-  const [activeSession, setActiveSession] = useState<WorkoutSession | null>(
-    null,
-  );
   const [templateToDelete, setTemplateToDelete] =
     useState<WorkoutTemplate | null>(null);
+  // When set, the create-template form is in edit mode for this template id.
+  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(
+    null,
+  );
   const toast = useToast();
+  // startSession.onSuccess navigates away; guard it so the push only fires
+  // while THIS page is still mounted (RQ mutations are fire-and-forget and are
+  // NOT cancelled on unmount, so without this a user who navigates away during
+  // the POST would be yanked back). Declared here, above the mutation.
+  const isMountedRef = useRef(true);
 
-  const loadData = async () => {
-    const [exercisesResponse, templatesResponse, sessionsResponse] =
-      await Promise.all([
-        fetch("/api/exercises"),
-        fetch("/api/templates"),
-        fetch("/api/workouts/sessions"),
-      ]);
+  // The exercises/templates/sessions queries back every read on the page.
+  // Sessions feeds the history timeline AND the resume banner (which finds the
+  // live IN_PROGRESS/PAUSED session in this list to link back to
+  // /workouts/active). The live session itself now lives on that page.
+  const { data: exercises = [] } = useQuery<Exercise[]>({
+    queryKey: queryKeys.exercises,
+    queryFn: () => api.get<Exercise[]>("/api/exercises"),
+  });
+  const { data: templates = [] } = useQuery<WorkoutTemplate[]>({
+    queryKey: queryKeys.templates,
+    queryFn: () => api.get<WorkoutTemplate[]>("/api/templates"),
+  });
+  const { data: sessions = [] } = useQuery<WorkoutSession[]>({
+    queryKey: queryKeys.sessions,
+    queryFn: () => api.get<WorkoutSession[]>("/api/workouts/sessions"),
+    // Always re-fetch on entry. Set-level mutations on /workouts/active only
+    // invalidate ["sessions", id] + ["sessions","active"] (a deliberate cheap
+    // refetch), so returning here mid-session would otherwise show the cached
+    // history with stale set counts/volume and a stale IN_PROGRESS/PAUSED
+    // status for up to the 60s default staleness window.
+    refetchOnMount: "always",
+  });
 
-    if (exercisesResponse.ok) {
-      setExercises(await exercisesResponse.json());
-    }
+  // The session list doubles as the source of truth for the resume banner: a
+  // live (IN_PROGRESS/PAUSED) session means /workouts/active has something to
+  // show, so give the user a way back there. Computed BEFORE the mutations
+  // below so the start-guard can consult it.
+  const resumeActiveSession =
+    sessions.find(
+      (session) =>
+        session.status === "IN_PROGRESS" || session.status === "PAUSED",
+    ) ?? null;
 
-    if (templatesResponse.ok) {
-      setTemplates(await templatesResponse.json());
-    }
+  const createExercise = useMutation({
+    mutationFn: (body: {
+      name: string;
+      primaryMuscleGroup: string;
+      category: string;
+      equipment?: string;
+    }) => api.post("/api/exercises", body),
+    onSuccess: () => {
+      setExerciseName("");
+      setPrimaryMuscleGroup("");
+      setExerciseCategory("STRENGTH");
+      setExerciseEquipment("");
+      toast.success("Exercise created.");
+      queryClient.invalidateQueries({ queryKey: queryKeys.exercises });
+    },
+    onError: (error) =>
+      toast.error(getApiErrorMessage(error, "Could not create the exercise.")),
+  });
 
-    if (sessionsResponse.ok) {
-      const nextSessions = await sessionsResponse.json();
-      setSessions(nextSessions);
-      setActiveSession((current) => {
-        if (!current) {
-          return null;
-        }
+  const createTemplate = useMutation({
+    mutationFn: (body: {
+      name: string;
+      description?: string;
+      exercises: TemplateExerciseInput[];
+    }) => api.post("/api/templates", body),
+    onSuccess: () => {
+      setTemplateName("");
+      setTemplateDescription("");
+      setTemplateExercises([{ exerciseId: "", order: 1 }]);
+      toast.success("Template created.");
+      // A routine day may now point at this template (or show a name that
+      // changed), so the dashboard agenda should reflect it.
+      queryClient.invalidateQueries({ queryKey: queryKeys.templates });
+      queryClient.invalidateQueries({ queryKey: queryKeys.routineToday });
+    },
+    onError: (error) =>
+      toast.error(getApiErrorMessage(error, "Could not create the template.")),
+  });
 
-        return (
-          nextSessions.find(
-            (session: WorkoutSession) => session.id === current.id,
-          ) ?? null
+  const deleteTemplate = useMutation({
+    mutationFn: (templateId: string) => api.del(`/api/templates/${templateId}`),
+    onSuccess: () => {
+      toast.success("Template removed.");
+      queryClient.invalidateQueries({ queryKey: queryKeys.templates });
+      // The routines page renders the template name (denormalized into its
+      // queryKeys.routines payload) and the dashboard agenda shows it too —
+      // both must drop the deleted name. The server SetNulls routine-day
+      // templateIds, so a stale cache would show a dangling name.
+      queryClient.invalidateQueries({ queryKey: queryKeys.routineToday });
+      queryClient.invalidateQueries({ queryKey: queryKeys.routines });
+    },
+    onError: (error) =>
+      toast.error(getApiErrorMessage(error, "Could not delete the template.")),
+  });
+
+  // Edit: PUTs the create-template form's contents back to the server, which
+  // transactionally replaces the template's exercises. Invalidates the same
+  // keys as create/delete (a routine day may display this template's name).
+  const updateTemplate = useMutation({
+    mutationFn: (body: {
+      id: string;
+      name: string;
+      description?: string;
+      exercises: TemplateExerciseInput[];
+    }) =>
+      api.put(`/api/templates/${body.id}`, {
+        name: body.name,
+        description: body.description,
+        exercises: body.exercises,
+      }),
+    onSuccess: () => {
+      cancelEditingTemplate();
+      toast.success("Template updated.");
+      queryClient.invalidateQueries({ queryKey: queryKeys.templates });
+      // The routines page day-chips render the denormalized template name from
+      // its queryKeys.routines payload, so a rename must refresh that too —
+      // otherwise it shows the old name until the 60s staleTime elapses.
+      queryClient.invalidateQueries({ queryKey: queryKeys.routineToday });
+      queryClient.invalidateQueries({ queryKey: queryKeys.routines });
+    },
+    onError: (error) =>
+      toast.error(getApiErrorMessage(error, "Could not update the template.")),
+  });
+
+  // Duplicate: clones a template from its in-cache data (the card already has
+  // everything the POST body needs, so no extra GET round-trip). Order is
+  // intentionally omitted — the server renumbers by array position.
+  const duplicateTemplate = useMutation({
+    mutationFn: (template: WorkoutTemplate) =>
+      api.post("/api/templates", {
+        name: `${template.name} (copy)`,
+        description: template.description ?? undefined,
+        exercises: template.templateExercises.map((item) => ({
+          exerciseId: item.exercise.id,
+          targetSets: item.targetSets ?? undefined,
+          targetRepsMin: item.targetRepsMin ?? undefined,
+          targetRepsMax: item.targetRepsMax ?? undefined,
+          notes: item.notes ?? undefined,
+        })),
+      }),
+    onSuccess: () => {
+      toast.success("Template duplicated.");
+      queryClient.invalidateQueries({ queryKey: queryKeys.templates });
+      queryClient.invalidateQueries({ queryKey: queryKeys.routineToday });
+    },
+    onError: (error) =>
+      toast.error(
+        getApiErrorMessage(error, "Could not duplicate the template."),
+      ),
+  });
+
+  const startSession = useMutation({
+    mutationFn: (payload: { templateId?: string; name?: string }) =>
+      api.post<WorkoutSession>("/api/workouts/sessions", payload),
+    onSuccess: (session) => {
+      // Seed the cache immediately, then refetch to confirm server truth.
+      queryClient.setQueryData<WorkoutSession[]>(
+        queryKeys.sessions,
+        (old = []) => [session, ...old],
+      );
+      queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+      toast.success(`Started ${session.name}.`);
+      // The active session now lives on its own page (it identifies itself via
+      // GET /api/workouts/sessions/active), so land there to log sets. Finish
+      // and discard redirect back here.
+      // RQ mutations are fire-and-forget and are NOT cancelled when this page
+      // unmounts — guard against yanking a user who navigated away mid-POST.
+      if (isMountedRef.current) {
+        router.push("/workouts/active");
+      }
+    },
+    onError: (error) =>
+      toast.error(getApiErrorMessage(error, "Could not start the workout.")),
+  });
+
+  // Only one workout can be live at a time (the resume banner + active page
+  // assume that). If the user tries to start another while one exists, tell
+  // them how to resolve it instead of silently stranding the older session.
+  // Memoized because the deep-link effect below depends on it.
+  const handleStartSession = useCallback(
+    (payload: { templateId?: string; name?: string }) => {
+      if (resumeActiveSession) {
+        toast.error(
+          "Finish or discard your active workout before starting a new one.",
         );
-      });
-    }
-  };
+        return;
+      }
+      startSession.mutate(payload);
+    },
+    [resumeActiveSession, startSession, toast],
+  );
+
+  // Consume the dashboard's `/workouts?start=<templateId>` deep link: start
+  // the requested template once, then drop the query param so a refresh of
+  // the page can't silently start a duplicate session. Landing on /workouts/active
+  // happens inside startSession.onSuccess, after the POST has actually created
+  // the session.
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const startTemplateId = searchParams.get("start");
+  const startedFromLink = useRef(false);
 
   useEffect(() => {
-    void loadData();
+    return () => {
+      isMountedRef.current = false;
+    };
   }, []);
+
+  useEffect(() => {
+    if (!startTemplateId || templates.length === 0 || startedFromLink.current) {
+      return;
+    }
+    const template = templates.find((item) => item.id === startTemplateId);
+    if (!template) {
+      return;
+    }
+    startedFromLink.current = true;
+    handleStartSession({ templateId: template.id });
+    router.replace("/workouts", { scroll: false });
+  }, [startTemplateId, templates, startSession, router, handleStartSession]);
 
   const addExerciseRow = () => {
     setTemplateExercises((current) => [
@@ -153,121 +342,67 @@ export function WorkoutWorkspace() {
     );
   };
 
-  const handleCreateExercise = async (event: React.FormEvent) => {
+  const handleCreateExercise = (event: React.FormEvent) => {
     event.preventDefault();
-
-    const response = await fetch("/api/exercises", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: exerciseName,
-        primaryMuscleGroup,
-        category: exerciseCategory,
-        equipment: exerciseEquipment || undefined,
-      }),
+    createExercise.mutate({
+      name: exerciseName,
+      primaryMuscleGroup,
+      category: exerciseCategory,
+      equipment: exerciseEquipment || undefined,
     });
-
-    if (!response.ok) {
-      toast.error("Could not create the exercise.");
-      return;
-    }
-
-    setExerciseName("");
-    setPrimaryMuscleGroup("");
-    setExerciseCategory("STRENGTH");
-    setExerciseEquipment("");
-    toast.success("Exercise created.");
-    await loadData();
   };
 
-  const handleCreateTemplate = async (event: React.FormEvent) => {
+  const handleCreateTemplate = (event: React.FormEvent) => {
     event.preventDefault();
-
-    const response = await fetch("/api/templates", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: templateName,
-        description: templateDescription || undefined,
-        exercises: templateExercises.filter((exercise) => exercise.exerciseId),
-      }),
-    });
-
-    if (!response.ok) {
-      toast.error("Could not create the template.");
-      return;
+    const body = {
+      name: templateName,
+      description: templateDescription || undefined,
+      // Order is server-renumbered by array position, so it is deliberately
+      // not sent (and a stored 0 from the pre-P5 seed must not round-trip).
+      exercises: templateExercises
+        .filter((exercise) => exercise.exerciseId)
+        .map((exercise) => ({
+          exerciseId: exercise.exerciseId,
+          targetSets: exercise.targetSets,
+          targetRepsMin: exercise.targetRepsMin,
+          targetRepsMax: exercise.targetRepsMax,
+          notes: exercise.notes,
+        })),
+    };
+    if (editingTemplateId) {
+      updateTemplate.mutate({ id: editingTemplateId, ...body });
+    } else {
+      createTemplate.mutate(body);
     }
+  };
 
+  // Load a template into the create-form (which becomes an edit form) and
+  // scroll to it. Exercise rows are filled from `item.exercise.id` — the
+  // nested exercise object is a link, not an id.
+  const startEditingTemplate = (template: WorkoutTemplate) => {
+    setEditingTemplateId(template.id);
+    setTemplateName(template.name);
+    setTemplateDescription(template.description ?? "");
+    setTemplateExercises(
+      template.templateExercises.map((item) => ({
+        exerciseId: item.exercise.id,
+        order: item.order,
+        targetSets: item.targetSets ?? undefined,
+        targetRepsMin: item.targetRepsMin ?? undefined,
+        targetRepsMax: item.targetRepsMax ?? undefined,
+        notes: item.notes ?? undefined,
+      })),
+    );
+    document
+      .getElementById("create-template-form")
+      ?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  const cancelEditingTemplate = () => {
+    setEditingTemplateId(null);
     setTemplateName("");
     setTemplateDescription("");
     setTemplateExercises([{ exerciseId: "", order: 1 }]);
-    toast.success("Template created.");
-    await loadData();
-  };
-
-  const deleteTemplate = async (templateId: string) => {
-    const response = await fetch(`/api/templates/${templateId}`, {
-      method: "DELETE",
-    });
-
-    if (!response.ok) {
-      toast.error("Could not delete the template.");
-      return;
-    }
-
-    toast.success("Template removed.");
-    await loadData();
-  };
-
-  const startSession = async (templateId: string) => {
-    const response = await fetch("/api/workouts/sessions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ templateId }),
-    });
-
-    if (!response.ok) {
-      toast.error("Could not start the workout.");
-      return;
-    }
-
-    const nextSession = await response.json();
-    setActiveSession(nextSession);
-    toast.success(`Started ${nextSession.name}.`);
-    await loadData();
-  };
-
-  const startBlankSession = async () => {
-    const response = await fetch("/api/workouts/sessions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "Quick workout" }),
-    });
-
-    if (!response.ok) {
-      toast.error("Could not start a blank workout.");
-      return;
-    }
-
-    const nextSession = await response.json();
-    setActiveSession(nextSession);
-    toast.success(`Started ${nextSession.name}.`);
-    await loadData();
-  };
-
-  const discardSession = async (sessionId: string) => {
-    const response = await fetch(`/api/workouts/sessions/${sessionId}`, {
-      method: "DELETE",
-    });
-
-    if (!response.ok) {
-      toast.error("Could not discard the workout.");
-      return;
-    }
-
-    setActiveSession(null);
-    toast.success("Workout discarded.");
-    await loadData();
   };
 
   const groupedSessions = sessions.reduce<Record<string, WorkoutSession[]>>(
@@ -314,6 +449,30 @@ export function WorkoutWorkspace() {
             templates.
           </p>
         </div>
+
+        {/* The active session moved to /workouts/active — surface a way back in
+            when one exists so a user landing here mid-session isn't stranded. */}
+        {resumeActiveSession ? (
+          <Link
+            href="/workouts/active"
+            className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#eeff00]/30 bg-[#eeff00]/10 p-4 transition hover:bg-[#eeff00]/15"
+          >
+            <div className="flex items-center gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#eeff00]/15 text-[#eeff00]">
+                <Play className="h-5 w-5 fill-current" />
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-white">
+                  {resumeActiveSession.name} — in progress
+                </p>
+                <p className="text-xs text-[#94a3b8]">
+                  Resume this workout to keep logging sets.
+                </p>
+              </div>
+            </div>
+            <span className="text-sm font-medium text-[#eeff00]">Resume →</span>
+          </Link>
+        ) : null}
 
         <div className="grid gap-6">
           <section className="glass-card p-6">
@@ -381,24 +540,42 @@ export function WorkoutWorkspace() {
               </div>
               <button
                 type="submit"
-                className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm"
+                disabled={createExercise.isPending}
+                aria-busy={createExercise.isPending}
+                aria-label="Save exercise"
+                className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Save exercise
+                {createExercise.isPending ? <LoadingDots /> : "Save exercise"}
               </button>
             </form>
           </section>
 
           <section id="create-template-form" className="glass-card mb-6 p-6">
-            <div className="mb-6">
-              <p className="mb-2 text-xs font-semibold tracking-widest text-[#EEFF00] uppercase">
-                CREATE TEMPLATE
-              </p>
-              <h2 className="font-heading text-xl font-bold tracking-tight text-white">
-                Create workout template
-              </h2>
-              <p className="mt-1 text-sm text-[#94a3b8]">
-                Build a repeatable workout structure from your exercise library.
-              </p>
+            <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="mb-2 text-xs font-semibold tracking-widest text-[#EEFF00] uppercase">
+                  {editingTemplateId ? "EDIT TEMPLATE" : "CREATE TEMPLATE"}
+                </p>
+                <h2 className="font-heading text-xl font-bold tracking-tight text-white">
+                  {editingTemplateId
+                    ? "Edit workout template"
+                    : "Create workout template"}
+                </h2>
+                <p className="mt-1 text-sm text-[#94a3b8]">
+                  {editingTemplateId
+                    ? "Adjust the exercises, sets, or rep targets — then save."
+                    : "Build a repeatable workout structure from your exercise library."}
+                </p>
+              </div>
+              {editingTemplateId ? (
+                <button
+                  type="button"
+                  onClick={cancelEditingTemplate}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10"
+                >
+                  Cancel edit
+                </button>
+              ) : null}
             </div>
             <form className="space-y-4" onSubmit={handleCreateTemplate}>
               <label className="text-sm font-medium text-white">
@@ -515,24 +692,29 @@ export function WorkoutWorkspace() {
                 </button>
                 <button
                   type="submit"
-                  className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm"
+                  disabled={
+                    createTemplate.isPending || updateTemplate.isPending
+                  }
+                  aria-busy={
+                    createTemplate.isPending || updateTemplate.isPending
+                  }
+                  aria-label={
+                    editingTemplateId ? "Save changes" : "Save template"
+                  }
+                  className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Save template
+                  {createTemplate.isPending || updateTemplate.isPending ? (
+                    <LoadingDots />
+                  ) : editingTemplateId ? (
+                    "Save changes"
+                  ) : (
+                    "Save template"
+                  )}
                 </button>
               </div>
             </form>
           </section>
         </div>
-
-        {activeSession ? (
-          <ActiveWorkoutSession
-            session={activeSession}
-            availableExercises={exercises}
-            onRefresh={() => loadData()}
-            onClose={() => setActiveSession(null)}
-            onDiscard={() => discardSession(activeSession.id)}
-          />
-        ) : null}
 
         <section className="glass-card p-6">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -549,10 +731,13 @@ export function WorkoutWorkspace() {
             </div>
             <button
               type="button"
-              onClick={() => void startBlankSession()}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-white/10"
+              onClick={() => handleStartSession({ name: "Quick workout" })}
+              disabled={startSession.isPending}
+              aria-busy={startSession.isPending}
+              aria-label="Start blank workout"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Start blank workout
+              {startSession.isPending ? <LoadingDots /> : "Start blank workout"}
             </button>
           </div>
 
@@ -588,10 +773,44 @@ export function WorkoutWorkspace() {
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        onClick={() => void startSession(template.id)}
-                        className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm"
+                        onClick={() =>
+                          handleStartSession({ templateId: template.id })
+                        }
+                        disabled={startSession.isPending}
+                        aria-busy={startSession.isPending}
+                        aria-label="Start workout"
+                        className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-60"
                       >
-                        Start workout
+                        {startSession.isPending ? (
+                          <LoadingDots />
+                        ) : (
+                          "Start workout"
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => startEditingTemplate(template)}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/10"
+                      >
+                        <Pencil className="h-4 w-4" />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => duplicateTemplate.mutate(template)}
+                        disabled={duplicateTemplate.isPending}
+                        aria-busy={duplicateTemplate.isPending}
+                        aria-label="Duplicate template"
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {duplicateTemplate.isPending ? (
+                          <LoadingDots />
+                        ) : (
+                          <>
+                            <Copy className="h-4 w-4" />
+                            Duplicate
+                          </>
+                        )}
                       </button>
                       <button
                         type="button"
@@ -724,7 +943,7 @@ export function WorkoutWorkspace() {
           confirmLabel="Delete"
           onConfirm={() => {
             if (templateToDelete) {
-              void deleteTemplate(templateToDelete.id);
+              deleteTemplate.mutate(templateToDelete.id);
             }
             setTemplateToDelete(null);
           }}

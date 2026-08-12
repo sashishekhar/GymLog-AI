@@ -1,27 +1,12 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { templateSchema } from "@/lib/schemas";
+import { assertExercisesUsable } from "@/lib/exercise-ownership";
+import { withApi } from "@/lib/api-helpers";
 
-const templateSchema = z.object({
-  name: z.string().trim().min(1, "Template name is required"),
-  description: z.string().trim().optional(),
-  exercises: z
-    .array(
-      z.object({
-        exerciseId: z.string().trim().min(1),
-        order: z.number().int().positive().optional(),
-        targetSets: z.number().int().positive().optional(),
-        targetRepsMin: z.number().int().positive().optional(),
-        targetRepsMax: z.number().int().positive().optional(),
-        notes: z.string().trim().optional(),
-      }),
-    )
-    .default([]),
-});
-
-export async function GET() {
+export const GET = withApi(async () => {
   const user = await getCurrentUser();
 
   const templates = await db.workoutTemplate.findMany({
@@ -36,10 +21,16 @@ export async function GET() {
   });
 
   return NextResponse.json(templates);
-}
+});
 
-export async function POST(request: Request) {
-  const payload = await request.json();
+export const POST = withApi(async (request) => {
+  let payload: unknown;
+  try {
+    payload = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
   const parsed = templateSchema.safeParse(payload);
 
   if (!parsed.success) {
@@ -51,15 +42,26 @@ export async function POST(request: Request) {
 
   const user = await getCurrentUser();
 
+  // Only allow linking exercises the user owns or that are part of the
+  // public library — never another user's private exercise.
+  await assertExercisesUsable(
+    user.id,
+    parsed.data.exercises.map((e) => e.exerciseId),
+  );
+
   const template = await db.workoutTemplate.create({
     data: {
       userId: user.id,
       name: parsed.data.name,
       description: parsed.data.description ?? null,
       templateExercises: {
+        // Order is SERVER-RENUMBERED by array position (index + 1), exactly
+        // like the PUT replace. Trusting a client-supplied order would let a
+        // payload with two identical orders collide on
+        // @@unique([templateId, order]) and surface as an unmapped P2002.
         create: parsed.data.exercises.map((exercise, index) => ({
           exerciseId: exercise.exerciseId,
-          order: exercise.order ?? index + 1,
+          order: index + 1,
           targetSets: exercise.targetSets ?? 3,
           targetRepsMin: exercise.targetRepsMin ?? null,
           targetRepsMax: exercise.targetRepsMax ?? null,
@@ -76,4 +78,4 @@ export async function POST(request: Request) {
   });
 
   return NextResponse.json(template, { status: 201 });
-}
+});

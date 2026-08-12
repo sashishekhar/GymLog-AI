@@ -4,6 +4,9 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { callGemini } from "@/lib/ai";
+import { toNumber } from "@/lib/training";
+import { withRateLimit } from "@/lib/rate-limit";
+import { aiCacheKey, getAiCache, setAiCache } from "@/lib/ai-cache";
 
 const overloadExerciseSchema = z.object({
   exerciseName: z.string().trim().min(1),
@@ -11,7 +14,12 @@ const overloadExerciseSchema = z.object({
   currentReps: z.number().nonnegative(),
   suggestedNextWeight: z.number().nonnegative(),
   suggestedReps: z.number().nonnegative(),
-  overloadType: z.enum(["weight_increase", "rep_increase", "maintain", "deload"]),
+  overloadType: z.enum([
+    "weight_increase",
+    "rep_increase",
+    "maintain",
+    "deload",
+  ]),
   reasoning: z.string().trim().min(1),
 });
 
@@ -24,17 +32,24 @@ type OverloadResponse = z.infer<typeof overloadResponseSchema>;
 
 const fallbackResponse: OverloadResponse = {
   exercises: [],
-  generalAdvice: "Log more completed sets with consistent weight and rep data to get overload suggestions.",
+  generalAdvice:
+    "Log more completed sets with consistent weight and rep data to get overload suggestions.",
 };
 
-function toNumber(value: unknown): number {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
+export async function GET(request: Request) {
+  // Cost control: sliding-window limit keyed on the Clerk id (no DB round-trip).
+  const limited = await withRateLimit(request, {
+    prefix: "ai:coach:progressive-overload",
+  });
+  if (limited) return limited;
 
-export async function GET() {
   try {
     const user = await getCurrentUser();
+
+    // Cache hit → serve the last suggestion, skip the query + model call.
+    const cacheKey = aiCacheKey("coach:progressive-overload", user.id);
+    const cached = await getAiCache<OverloadResponse>(cacheKey);
+    if (cached) return NextResponse.json({ data: cached });
 
     const sessions = await db.workoutSession.findMany({
       where: {
@@ -61,12 +76,20 @@ export async function GET() {
       return NextResponse.json({ data: fallbackResponse });
     }
 
-    const exercisesMap = new Map<string, {
-      name: string;
-      category: string;
-      muscleGroup: string | null;
-      recentSets: Array<{ weightKg: number; reps: number; rpe: number | null; date: string }>;
-    }>();
+    const exercisesMap = new Map<
+      string,
+      {
+        name: string;
+        category: string;
+        muscleGroup: string | null;
+        recentSets: Array<{
+          weightKg: number;
+          reps: number;
+          rpe: number | null;
+          date: string;
+        }>;
+      }
+    >();
 
     for (const session of sessions) {
       for (const we of session.workoutExercises) {
@@ -86,7 +109,9 @@ export async function GET() {
             weightKg: toNumber(set.weightKg),
             reps: set.reps ?? 0,
             rpe: set.rpe ? toNumber(set.rpe) : null,
-            date: (set.completedAt ?? session.completedAt ?? session.startedAt).toISOString().slice(0, 10),
+            date: (set.completedAt ?? session.completedAt ?? session.startedAt)
+              .toISOString()
+              .slice(0, 10),
           });
         }
       }
@@ -104,38 +129,50 @@ export async function GET() {
       return NextResponse.json({ data: fallbackResponse });
     }
 
-    const systemPrompt = "You are a strength coach specializing in progressive overload. For each exercise, review the most recent sets and suggest the next weight and rep target. Use 2-5% weight increase if all reps were hit, or increase rep target if weight is stalled.\n\n"
-      + 'Return a JSON object with exactly this structure — no markdown, no extra text, only the JSON object:\n'
-      + '{\n'
-      + '  "exercises": [\n'
-      + '    {\n'
-      + '      "exerciseName": "Bench Press",\n'
-      + '      "currentMaxWeight": 60,\n'
-      + '      "currentReps": 8,\n'
-      + '      "suggestedNextWeight": 62.5,\n'
-      + '      "suggestedReps": 8,\n'
-      + '      "overloadType": "weight_increase",\n'
-      + '      "reasoning": "Increasing weight by 2.5kg because all reps were completed."\n'
-      + '    }\n'
-      + '  ],\n'
-      + '  "generalAdvice": "..."\n'
-      + '}\n\n'
-      + 'Rules:\n'
-      + '- overloadType must be "weight_increase", "rep_increase", "maintain", or "deload"\n'
-      + '- Include 1 exercise suggestion per exercise with enough data\n'
-      + '- Escape any internal double quotes with backslash';
+    const systemPrompt =
+      "You are a strength coach specializing in progressive overload. For each exercise, review the most recent sets and suggest the next weight and rep target. Use 2-5% weight increase if all reps were hit, or increase rep target if weight is stalled.\n\n" +
+      "Return a JSON object with exactly this structure — no markdown, no extra text, only the JSON object:\n" +
+      "{\n" +
+      '  "exercises": [\n' +
+      "    {\n" +
+      '      "exerciseName": "Bench Press",\n' +
+      '      "currentMaxWeight": 60,\n' +
+      '      "currentReps": 8,\n' +
+      '      "suggestedNextWeight": 62.5,\n' +
+      '      "suggestedReps": 8,\n' +
+      '      "overloadType": "weight_increase",\n' +
+      '      "reasoning": "Increasing weight by 2.5kg because all reps were completed."\n' +
+      "    }\n" +
+      "  ],\n" +
+      '  "generalAdvice": "..."\n' +
+      "}\n\n" +
+      "Rules:\n" +
+      '- overloadType must be "weight_increase", "rep_increase", "maintain", or "deload"\n' +
+      "- Include 1 exercise suggestion per exercise with enough data\n" +
+      "- Escape any internal double quotes with backslash";
 
     const userData = JSON.stringify({ exercises: exerciseData });
 
-    const result = await callGemini(systemPrompt, userData, overloadResponseSchema, fallbackResponse);
+    const result = await callGemini(
+      systemPrompt,
+      userData,
+      overloadResponseSchema,
+      fallbackResponse,
+    );
 
     if (!result.success) {
       return NextResponse.json({ data: result.fallback, error: result.error });
     }
 
+    // Only validated successes are cached — never fallbacks.
+    await setAiCache(cacheKey, result.data);
+
     return NextResponse.json({ data: result.data });
   } catch (error) {
     console.error("[PROGRESSIVE_OVERLOAD]", error);
-    return NextResponse.json({ data: fallbackResponse, error: "Unable to complete analysis" }, { status: 500 });
+    return NextResponse.json(
+      { data: fallbackResponse, error: "Unable to complete analysis" },
+      { status: 500 },
+    );
   }
 }

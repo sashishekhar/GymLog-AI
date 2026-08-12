@@ -4,6 +4,9 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { callGemini } from "@/lib/ai";
+import { toNumber } from "@/lib/training";
+import { withRateLimit } from "@/lib/rate-limit";
+import { aiCacheKey, getAiCache, setAiCache } from "@/lib/ai-cache";
 
 const suggestedExerciseSchema = z.object({
   exerciseId: z.string().trim().min(1),
@@ -17,7 +20,9 @@ const suggestedExerciseSchema = z.object({
 
 const nextWorkoutResponseSchema = z.object({
   sessionName: z.string().trim().min(1),
-  exercises: z.array(suggestedExerciseSchema).min(1),
+  // min(0): the empty-array fallback must satisfy its own schema. The prompt
+  // still instructs Gemini to suggest 4-6 exercises when data is available.
+  exercises: z.array(suggestedExerciseSchema).min(0),
   warmupSuggestion: z.string().trim().min(1),
   focusArea: z.string().trim().min(1),
 });
@@ -27,18 +32,25 @@ type NextWorkoutResponse = z.infer<typeof nextWorkoutResponseSchema>;
 const fallbackResponse: NextWorkoutResponse = {
   sessionName: "Suggested Workout",
   exercises: [],
-  warmupSuggestion: "Complete more workouts to receive personalised next-workout suggestions.",
+  warmupSuggestion:
+    "Complete more workouts to receive personalised next-workout suggestions.",
   focusArea: "Keep training consistently.",
 };
 
-function toNumber(value: unknown): number {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
+export async function GET(request: Request) {
+  // Cost control: sliding-window limit keyed on the Clerk id (no DB round-trip).
+  const limited = await withRateLimit(request, {
+    prefix: "ai:coach:next-workout",
+  });
+  if (limited) return limited;
 
-export async function GET() {
   try {
     const user = await getCurrentUser();
+
+    // Cache hit → serve the last suggestion, skip the two queries + model call.
+    const cacheKey = aiCacheKey("coach:next-workout", user.id);
+    const cached = await getAiCache<NextWorkoutResponse>(cacheKey);
+    if (cached) return NextResponse.json({ data: cached });
 
     const sessions = await db.workoutSession.findMany({
       where: { userId: user.id, status: "COMPLETED" },
@@ -81,44 +93,56 @@ export async function GET() {
       category: e.category,
     }));
 
-    const systemPrompt = "You are a personal training coach. Based on the user's recent workouts and their full exercise library, suggest the next workout session. Consider which muscles were recently trained, which need more volume, and appropriate weights/reps.\n\n"
-      + 'Return a JSON object with exactly this structure — no markdown, no extra text, only the JSON object:\n'
-      + '{\n'
-      + '  "sessionName": "Push Day",\n'
-      + '  "exercises": [\n'
-      + '    {\n'
-      + '      "exerciseId": "...",\n'
-      + '      "exerciseName": "Bench Press",\n'
-      + '      "suggestedWeight": 65,\n'
-      + '      "suggestedReps": 8,\n'
-      + '      "suggestedSets": 3,\n'
-      + '      "order": 0,\n'
-      + '      "reasoning": "Primary chest movement for this push day."\n'
-      + '    }\n'
-      + '  ],\n'
-      + '  "warmupSuggestion": "...",\n'
-      + '  "focusArea": "..."\n'
-      + '}\n\n'
-      + 'Rules:\n'
-      + '- Choose exerciseId from the provided catalog (use the exact id string)\n'
-      + '- Suggest 4-6 exercises for the session\n'
-      + '- Vary muscle groups based on what was recently trained\n'
-      + '- Escape any internal double quotes with backslash';
+    const systemPrompt =
+      "You are a personal training coach. Based on the user's recent workouts and their full exercise library, suggest the next workout session. Consider which muscles were recently trained, which need more volume, and appropriate weights/reps.\n\n" +
+      "Return a JSON object with exactly this structure — no markdown, no extra text, only the JSON object:\n" +
+      "{\n" +
+      '  "sessionName": "Push Day",\n' +
+      '  "exercises": [\n' +
+      "    {\n" +
+      '      "exerciseId": "...",\n' +
+      '      "exerciseName": "Bench Press",\n' +
+      '      "suggestedWeight": 65,\n' +
+      '      "suggestedReps": 8,\n' +
+      '      "suggestedSets": 3,\n' +
+      '      "order": 0,\n' +
+      '      "reasoning": "Primary chest movement for this push day."\n' +
+      "    }\n" +
+      "  ],\n" +
+      '  "warmupSuggestion": "...",\n' +
+      '  "focusArea": "..."\n' +
+      "}\n\n" +
+      "Rules:\n" +
+      "- Choose exerciseId from the provided catalog (use the exact id string)\n" +
+      "- Suggest 4-6 exercises for the session\n" +
+      "- Vary muscle groups based on what was recently trained\n" +
+      "- Escape any internal double quotes with backslash";
 
     const userData = JSON.stringify({
       recentSessions,
       exerciseCatalog,
     });
 
-    const result = await callGemini(systemPrompt, userData, nextWorkoutResponseSchema, fallbackResponse);
+    const result = await callGemini(
+      systemPrompt,
+      userData,
+      nextWorkoutResponseSchema,
+      fallbackResponse,
+    );
 
     if (!result.success) {
       return NextResponse.json({ data: result.fallback, error: result.error });
     }
 
+    // Only validated successes are cached — never fallbacks.
+    await setAiCache(cacheKey, result.data);
+
     return NextResponse.json({ data: result.data });
   } catch (error) {
     console.error("[NEXT_WORKOUT]", error);
-    return NextResponse.json({ data: fallbackResponse, error: "Unable to complete analysis" }, { status: 500 });
+    return NextResponse.json(
+      { data: fallbackResponse, error: "Unable to complete analysis" },
+      { status: 500 },
+    );
   }
 }

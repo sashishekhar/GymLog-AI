@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { GlassStat } from "@/components/ui/glass-stat";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -9,6 +10,9 @@ import { TimePicker } from "@/components/ui/time-picker";
 import { GlassSelect } from "@/components/ui/glass-select";
 import { useToast } from "@/components/ui/toast";
 import { EmptyState } from "@/components/ui/empty-state";
+import { LoadingDots } from "@/components/ui/loading-dots";
+import { api, ApiError, getApiErrorMessage } from "@/lib/api";
+import { queryKeys } from "@/lib/query-keys";
 
 function toDateInput(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -43,9 +47,12 @@ export function NutritionDashboard({
 }: {
   hasGeminiKey: boolean;
 }) {
-  const [meals, setMeals] = useState<Meal[]>([]);
-  const [selectedDate, setSelectedDate] = useState(
-    new Date().toISOString().slice(0, 10),
+  const queryClient = useQueryClient();
+  // Day keys use the LOCAL calendar day so they line up with the meal GET
+  // route's local-day grouping. `toISOString().slice(0,10)` would use UTC and
+  // miss meals logged late at night in any non-UTC timezone.
+  const [selectedDate, setSelectedDate] = useState(() =>
+    toDateInput(new Date()),
   );
   const [description, setDescription] = useState("");
   const [mealType, setMealType] = useState("BREAKFAST");
@@ -53,21 +60,15 @@ export function NutritionDashboard({
   const [mealTime, setMealTime] = useState(() => toTimeInput(new Date()));
   const toast = useToast();
 
-  const loadData = useCallback(async () => {
-    const mealsResponse = await fetch(
-      `/api/nutrition/meals?date=${selectedDate}`,
-    );
-    if (!mealsResponse.ok) {
-      toast.error("Unable to load meals for the selected date.");
-      return;
-    }
+  // Switching the date picks a new query key, so the list refetches
+  // automatically — no manual load/effect bookkeeping.
+  const { data: meals = [] } = useQuery<Meal[]>({
+    queryKey: queryKeys.meals(selectedDate),
+    queryFn: () => api.get<Meal[]>(`/api/nutrition/meals?date=${selectedDate}`),
+  });
 
-    setMeals(await mealsResponse.json());
-  }, [selectedDate]);
-
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
+  // The user's saved food library lives in the database and is reconciled by
+  // the meals POST — intentionally not surfaced on this page.
 
   const summary = useMemo(() => {
     return meals.reduce(
@@ -87,7 +88,61 @@ export function NutritionDashboard({
     );
   }, [meals]);
 
-  const handleLogMeal = async (event: React.FormEvent) => {
+  const logMealMutation = useMutation({
+    mutationFn: (body: {
+      type: string;
+      eatenAt: string;
+      description: string;
+    }) => api.post("/api/nutrition/meals", body),
+    onSuccess: (_data, body) => {
+      setDescription("");
+      setMealType("BREAKFAST");
+      const now = new Date();
+      setMealDate(toDateInput(now));
+      setMealTime(toTimeInput(now));
+      toast.success("Meal logged and analyzed.");
+      // Refresh this page's list for the logged date AND the dashboard's
+      // daily totals (which queries today's date under the same key prefix).
+      // Both keys derive the LOCAL calendar day so they match the GET route's
+      // local-day grouping and the dashboard's own toLocalDateKey.
+      const loggedDate = toDateInput(new Date(body.eatenAt));
+      queryClient.invalidateQueries({ queryKey: queryKeys.meals(loggedDate) });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.meals(toDateInput(new Date())),
+      });
+    },
+    onError: (error) => {
+      // The meal POST returns a Zod flatten shape when the description fails
+      // validation — turn that into one readable toast instead of the raw
+      // shape. Anything else goes through the standard message picker.
+      if (
+        error instanceof ApiError &&
+        error.body &&
+        typeof error.body === "object" &&
+        "error" in error.body
+      ) {
+        const err = (error.body as { error?: unknown }).error;
+        if (err && typeof err === "object") {
+          const messages = Object.entries(err as Record<string, unknown>)
+            .map(
+              ([field, msgs]) =>
+                `${field}: ${Array.isArray(msgs) ? msgs.join(", ") : String(msgs)}`,
+            )
+            .join(" | ");
+          toast.error(messages || "Validation failed.");
+          return;
+        }
+      }
+      toast.error(
+        getApiErrorMessage(
+          error,
+          "Could not analyze and log the meal. Ensure Gemini credentials are configured.",
+        ),
+      );
+    },
+  });
+
+  const handleLogMeal = (event: React.FormEvent) => {
     event.preventDefault();
 
     if (!description.trim()) {
@@ -95,48 +150,12 @@ export function NutritionDashboard({
       return;
     }
 
-    const response = await fetch("/api/nutrition/meals", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        type: mealType,
-        eatenAt: new Date(`${mealDate}T${mealTime}`).toISOString(),
-        description,
-      }),
+    logMealMutation.mutate({
+      type: mealType,
+      eatenAt: new Date(`${mealDate}T${mealTime}`).toISOString(),
+      description,
     });
-
-    if (!response.ok) {
-      const body = await response.json().catch(() => null);
-
-      // FIX: Check if the error is a Zod validation object and flatten it into a string
-      if (body?.error && typeof body.error === "object") {
-        const messages = Object.entries(body.error)
-          .map(
-            ([field, msgs]) =>
-              `${field}: ${Array.isArray(msgs) ? msgs.join(", ") : String(msgs)}`,
-          )
-          .join(" | ");
-        toast.error(messages || "Validation failed.");
-      } else {
-        toast.error(
-          body?.error ||
-            "Could not analyze and log the meal. Ensure Gemini credentials are configured.",
-        );
-      }
-      return;
-    }
-
-    setDescription("");
-    setMealType("BREAKFAST");
-    const now = new Date();
-    setMealDate(toDateInput(now));
-    setMealTime(toTimeInput(now));
-    toast.success("Meal logged and analyzed.");
-    await loadData();
   };
-
-  const inputClasses =
-    "w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#eeff00]";
 
   return (
     <div className="flex flex-col gap-8">
@@ -210,17 +229,23 @@ export function NutritionDashboard({
             <textarea
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              className={`mt-1 min-h-40 ${inputClasses}`}
+              className="mt-1 min-h-40 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#eeff00]"
               placeholder="Example: Grilled chicken salad with mixed greens, avocado, tomatoes, feta cheese, olive oil dressing, and a side of quinoa."
             />
           </label>
 
           <button
             type="submit"
-            disabled={!hasGeminiKey}
-            className="glass-button-lime inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+            disabled={!hasGeminiKey || logMealMutation.isPending}
+            aria-busy={logMealMutation.isPending}
+            aria-label="Analyze and log meal"
+            className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-6 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40"
           >
-            Analyze and log meal
+            {logMealMutation.isPending ? (
+              <LoadingDots />
+            ) : (
+              "Analyze and log meal"
+            )}
           </button>
           {!hasGeminiKey && (
             <p className="text-xs text-[#475569]">

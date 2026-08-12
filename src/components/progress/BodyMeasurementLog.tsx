@@ -8,6 +8,8 @@ import * as z from "zod";
 import { DatePicker, toDefaultValue } from "@/components/ui/date-picker";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
+import { LoadingDots } from "@/components/ui/loading-dots";
+import { queryKeys } from "@/lib/query-keys";
 import BodyMeasurementChart from "./BodyMeasurementChart";
 
 type NumericValue = number | string | null;
@@ -108,6 +110,8 @@ const BodyMeasurementLog = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["bodyMeasurements"] });
+      // Latest measurement feeds the analytics overview.
+      queryClient.invalidateQueries({ queryKey: queryKeys.analytics });
     },
   });
 
@@ -367,9 +371,11 @@ const BodyMeasurementLog = () => {
           <button
             type="submit"
             disabled={mutation.isPending}
-            className="glass-button-lime w-full cursor-pointer px-5 py-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+            aria-busy={mutation.isPending}
+            aria-label="Save measurements"
+            className="glass-button-lime inline-flex w-full cursor-pointer items-center justify-center gap-2 px-5 py-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
-            {mutation.isPending ? "Saving..." : "Save measurements"}
+            {mutation.isPending ? <LoadingDots /> : "Save measurements"}
           </button>
         </form>
 

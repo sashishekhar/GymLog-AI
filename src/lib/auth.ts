@@ -1,21 +1,22 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { db } from "@/lib/db";
+import { UnauthorizedError } from "@/lib/api-helpers";
 
 /**
  * Gets the currently authenticated user from the local database.
  *
  * - Fast path: looks up existing user by Clerk externalId
  * - First sign-in: creates a local User record synced from Clerk profile data
- * - Seed migration: transfers data from the demo seed user to the new user
+ * - Seed migration (dev only): transfers data from the demo seed user
  *
- * Throws if unauthenticated — middleware handles redirect for pages,
- * API routes catch the error and return 401.
+ * Throws `UnauthorizedError` if unauthenticated — middleware handles redirect
+ * for pages; API routes map it to a 401 via `withApi`.
  */
 export async function getCurrentUser() {
   const { userId: clerkUserId } = await auth();
 
   if (!clerkUserId) {
-    throw new Error("Unauthenticated");
+    throw new UnauthorizedError();
   }
 
   // Fast path — existing user
@@ -45,10 +46,19 @@ export async function getCurrentUser() {
     },
   });
 
-  // Seed data migration — transfer data from development_user_id to this user
-  await migrateSeedData(user.id);
+  // Seed data migration — transfer data from development_user_id to this user.
+  // Dev-only: gated behind an env flag and disabled entirely in production so
+  // a real first sign-in can never race the demo-user cleanup.
+  if (seedMigrationEnabled()) {
+    await migrateSeedData(user.id);
+  }
 
   return user;
+}
+
+function seedMigrationEnabled(): boolean {
+  if (process.env.NODE_ENV === "production") return false;
+  return process.env.SEED_MIGRATION_ENABLED === "true";
 }
 
 /**
@@ -62,7 +72,9 @@ export async function getCurrentUser() {
 async function migrateSeedData(toUserId: string) {
   const demoUser =
     (await db.user.findUnique({ where: { id: "development_user_id" } })) ??
-    (await db.user.findFirst({ where: { email: "demo@gymlog.ai", externalId: null } }));
+    (await db.user.findFirst({
+      where: { email: "demo@gymlog.ai", externalId: null },
+    }));
 
   if (!demoUser || demoUser.id === toUserId) return;
 

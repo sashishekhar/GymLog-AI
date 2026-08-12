@@ -1,9 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Pencil, Trash2, Play, Pause, Flag, Check } from "lucide-react";
 import { GlassSelect } from "@/components/ui/glass-select";
+import { LoadingDots } from "@/components/ui/loading-dots";
 import { useToast } from "@/components/ui/toast";
+import { api, getApiErrorMessage } from "@/lib/api";
+import { queryKeys } from "@/lib/query-keys";
+import { buildSetUpdatePayload } from "@/lib/training";
 
 type WorkoutSet = {
   id: string;
@@ -38,6 +43,12 @@ type Props = {
   onRefresh: () => Promise<void>;
   onClose: () => void;
   onDiscard: () => Promise<void>;
+  /** The parent's discard mutation in flight. */
+  discardPending?: boolean;
+  /** Optional extra query key (the hosting page's ["sessions","active"]) that
+   *  set-level mutations must ALSO invalidate, so the page's live copy of the
+   *  session refreshes in step with the ["sessions", id] detail cache. */
+  refreshKey?: readonly unknown[];
 };
 
 export function ActiveWorkoutSession({
@@ -46,8 +57,11 @@ export function ActiveWorkoutSession({
   onRefresh,
   onClose,
   onDiscard,
+  discardPending = false,
+  refreshKey,
 }: Props) {
   const toast = useToast();
+  const queryClient = useQueryClient();
   const [pendingWeight, setPendingWeight] = useState("");
   const [pendingReps, setPendingReps] = useState("");
   const [pendingNotes, setPendingNotes] = useState("");
@@ -56,17 +70,32 @@ export function ActiveWorkoutSession({
   const [editWeight, setEditWeight] = useState("");
   const [editReps, setEditReps] = useState("");
   const [editNotes, setEditNotes] = useState("");
+  // Which set's DELETE is in flight. All set rows share one deleteSetMutation
+  // object (so they all disable during a delete to prevent concurrency), but
+  // this id scopes the spinner/aria-busy to the actual row being deleted
+  // instead of lighting up every Delete button in the panel.
+  const [pendingDeleteSetId, setPendingDeleteSetId] = useState<string | null>(
+    null,
+  );
   const [sessionNotes, setSessionNotes] = useState(session.notes ?? "");
   const [selectedExerciseId, setSelectedExerciseId] = useState(
     session.workoutExercises[0]?.id ?? "",
   );
 
+  // Sync the server's saved notes into the draft ONLY when the saved value
+  // changes. Deliberately NOT dependent on `session.workoutExercises`: that
+  // array is a fresh reference on every refetch (set-level mutation →
+  // refreshSession → invalidateQueries(["sessions", id])), so depending on it
+  // would overwrite unsaved typed notes — e.g. "Log a set" after typing notes
+  // but before "Save notes" — with the still-empty server value, silently
+  // wiping the draft. Selection is preserved by the functional updater below
+  // and by addExerciseMutation.onSuccess setting it explicitly.
   useEffect(() => {
     setSessionNotes(session.notes ?? "");
     setSelectedExerciseId(
       (current) => current || session.workoutExercises[0]?.id || "",
     );
-  }, [session.notes, session.workoutExercises]);
+  }, [session.notes]);
 
   useEffect(() => {
     if (availableExercises.length > 0) {
@@ -87,6 +116,39 @@ export function ActiveWorkoutSession({
   const selectedExercise = session.workoutExercises.find(
     (exercise) => exercise.id === selectedExerciseId,
   );
+
+  // "Last session: 60kg × 8 · 60kg × 8 · 62.5kg × 6" — the most recent
+  // COMPLETED session's sets for the selected exercise, so the user can pick
+  // their working weight off last time. Keyed by exerciseId (stable), not the
+  // fresh exercise object reference; switches automatically when the user
+  // selects a different exercise. Deliberately NOT folded into refreshSession:
+  // logging a set on the IN_PROGRESS session does not change previous
+  // completed-session performance, so it stays cached until finish invalidates
+  // it below.
+  const { data: previousPerformance } = useQuery<{
+    sets: Array<{
+      weightKg: number | string | null;
+      reps: number | null;
+      order: number;
+    }>;
+    sessionName: string | null;
+    completedAt: string | null;
+  }>({
+    queryKey: queryKeys.previousPerformance(
+      selectedExercise?.exercise.id ?? "",
+    ),
+    queryFn: () =>
+      api.get<{
+        sets: Array<{
+          weightKg: number | string | null;
+          reps: number | null;
+          order: number;
+        }>;
+        sessionName: string | null;
+        completedAt: string | null;
+      }>(`/api/workouts/exercises/${selectedExercise?.exercise.id}/previous`),
+    enabled: Boolean(selectedExercise?.exercise.id),
+  });
 
   const summary = useMemo(() => {
     const totalSets = session.workoutExercises.reduce(
@@ -112,98 +174,197 @@ export function ActiveWorkoutSession({
     };
   }, [session.workoutExercises]);
 
-  const addExerciseToSession = async (exerciseId: string) => {
+  // Set/exercise-level mutations invalidate ONLY this session's detail key
+  // (["sessions", id]), so logging N sets means N cheap single-session
+  // refetches — never N full-history refetches of the whole timeline. The
+  // coarse ["sessions"] list (history + dashboard streak) is invalidated only
+  // on finish/discard, where the coarse aggregates actually change.
+  const refreshSession = () => {
+    queryClient.invalidateQueries({ queryKey: queryKeys.session(session.id) });
+    if (refreshKey) {
+      queryClient.invalidateQueries({ queryKey: refreshKey });
+    }
+  };
+
+  const addExerciseMutation = useMutation({
+    mutationFn: (exerciseId: string) =>
+      api.post<{ id?: string }>(
+        `/api/workouts/sessions/${session.id}/exercises`,
+        { exerciseId },
+      ),
+    onSuccess: (addedExercise, exerciseId) => {
+      setSelectedExerciseId(addedExercise?.id ?? exerciseId);
+      setSelectedExerciseToAddId(exerciseId);
+      void refreshSession();
+    },
+    onError: (error) =>
+      toast.error(
+        getApiErrorMessage(
+          error,
+          "Could not add that exercise. Please try again.",
+        ),
+      ),
+  });
+
+  const addSetMutation = useMutation({
+    mutationFn: (payload: {
+      exerciseId: string;
+      weightKg?: number;
+      reps?: number;
+      notes?: string;
+    }) =>
+      api.post(`/api/workouts/exercises/${payload.exerciseId}/sets`, {
+        weightKg: payload.weightKg,
+        reps: payload.reps,
+        notes: payload.notes,
+      }),
+    onSuccess: () => {
+      setPendingWeight("");
+      setPendingReps("");
+      setPendingNotes("");
+      void refreshSession();
+    },
+    onError: (error) =>
+      toast.error(
+        getApiErrorMessage(error, "Could not save the set. Please try again."),
+      ),
+  });
+
+  const updateSetMutation = useMutation({
+    mutationFn: (payload: {
+      setId: string;
+      body: {
+        weightKg: number | null;
+        reps: number | null;
+        notes: string | null;
+      };
+    }) => api.patch(`/api/workouts/sets/${payload.setId}`, payload.body),
+    onSuccess: (_data, payload) => {
+      // While this PATCH was in flight the user may have opened the edit form
+      // on a DIFFERENT set (sibling Edit buttons stay enabled during a save).
+      // Only clear the editing state if it still refers to the set just saved —
+      // otherwise the stale onSuccess wipes the newly-opened edit and discards
+      // the user's in-progress typing.
+      if (editingSetId === payload.setId) {
+        setEditingSetId(null);
+        setEditWeight("");
+        setEditReps("");
+        setEditNotes("");
+      }
+      void refreshSession();
+    },
+    onError: (error) =>
+      toast.error(getApiErrorMessage(error, "Could not update that set.")),
+  });
+
+  const deleteSetMutation = useMutation({
+    mutationFn: (setId: string) => api.del(`/api/workouts/sets/${setId}`),
+    onMutate: (setId) => setPendingDeleteSetId(setId),
+    onSuccess: () => void refreshSession(),
+    onSettled: () => setPendingDeleteSetId(null),
+    onError: (error) =>
+      toast.error(getApiErrorMessage(error, "Could not delete that set.")),
+  });
+
+  const updateStatusMutation = useMutation({
+    mutationFn: (nextStatus: "PAUSED" | "IN_PROGRESS") =>
+      api.patch(`/api/workouts/sessions/${session.id}`, { status: nextStatus }),
+    onSuccess: (_data, nextStatus) => {
+      toast.success(
+        nextStatus === "PAUSED"
+          ? `Paused ${session.name}.`
+          : `Resumed ${session.name}.`,
+      );
+      void refreshSession();
+    },
+    onError: (error) =>
+      toast.error(
+        getApiErrorMessage(error, "Could not update the workout status."),
+      ),
+  });
+
+  const saveNotesMutation = useMutation({
+    mutationFn: (notes: string) =>
+      api.patch(`/api/workouts/sessions/${session.id}`, { notes }),
+    onSuccess: () => void refreshSession(),
+    onError: (error) =>
+      toast.error(
+        getApiErrorMessage(error, "Could not save the session notes."),
+      ),
+  });
+
+  const finishMutation = useMutation({
+    mutationFn: () =>
+      api.patch(`/api/workouts/sessions/${session.id}`, {
+        status: "COMPLETED",
+      }),
+    onSuccess: () => {
+      toast.success(`Finished ${session.name}.`);
+      // This session's sets become the "last session" reference for the next
+      // one, so the previous-performance cache for each logged exercise is now
+      // stale. Must be invalidated HERE — onClose unmounts this panel, so a
+      // cleanup on unmount would never run the invalidation.
+      for (const exercise of session.workoutExercises) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.previousPerformance(exercise.exercise.id),
+        });
+      }
+      void onRefresh();
+      onClose();
+    },
+    onError: (error) =>
+      toast.error(
+        getApiErrorMessage(
+          error,
+          "Could not finish the workout. Please try again.",
+        ),
+      ),
+  });
+
+  const addExerciseToSession = (exerciseId: string) => {
     if (!exerciseId) {
       toast.error("Choose an exercise before adding it.");
       return;
     }
-
-    const response = await fetch(
-      `/api/workouts/sessions/${session.id}/exercises`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ exerciseId }),
-      },
-    );
-
-    if (!response.ok) {
-      toast.error("Could not add that exercise. Please try again.");
-      return;
-    }
-
-    const addedExercise = (await response.json().catch(() => null)) as {
-      id?: string;
-    } | null;
-    setSelectedExerciseId(addedExercise?.id ?? exerciseId);
-    setSelectedExerciseToAddId(exerciseId);
-    await onRefresh();
+    addExerciseMutation.mutate(exerciseId);
   };
 
-  const addSet = async () => {
+  const addSet = () => {
     if (!selectedExercise) {
       toast.error("Choose an exercise before logging a set.");
       return;
     }
 
-    const response = await fetch(
-      `/api/workouts/exercises/${selectedExercise.id}/sets`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          order: selectedExercise.sets.length + 1,
-          weightKg: pendingWeight ? Number(pendingWeight) : undefined,
-          reps: pendingReps ? Number(pendingReps) : undefined,
-          notes: pendingNotes || undefined,
-        }),
-      },
-    );
-
-    if (!response.ok) {
-      toast.error("Could not save the set. Please try again.");
+    // Guard non-finite input (e.g. "1e999" → Infinity) before it rides through
+    // JSON.stringify, which coerces non-finite numbers to null and would
+    // silently drop the logged value.
+    const nextWeight = pendingWeight === "" ? undefined : Number(pendingWeight);
+    const nextReps = pendingReps === "" ? undefined : Number(pendingReps);
+    if (
+      (nextWeight !== undefined && !Number.isFinite(nextWeight)) ||
+      (nextReps !== undefined && !Number.isFinite(nextReps))
+    ) {
+      toast.error("Weight and reps must be valid numbers.");
       return;
     }
 
-    setPendingWeight("");
-    setPendingReps("");
-    setPendingNotes("");
-    await onRefresh();
+    // `order` is omitted and assigned server-side (as _max + 1) — a client
+    // "sets.length + 1" guess collides with @@unique([workoutExerciseId, order])
+    // after a delete or a rapid double-log, so the set would be rejected.
+    addSetMutation.mutate({
+      exerciseId: selectedExercise.id,
+      weightKg: nextWeight,
+      reps: nextReps,
+      notes: pendingNotes || undefined,
+    });
   };
 
-  const updateSessionStatus = async (nextStatus: "PAUSED" | "IN_PROGRESS") => {
-    const response = await fetch(`/api/workouts/sessions/${session.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: nextStatus }),
-    });
-
-    if (!response.ok) {
-      toast.error("Could not update the workout status.");
-      return;
-    }
-
-    toast.success(
-      nextStatus === "PAUSED"
-        ? `Paused ${session.name}.`
-        : `Resumed ${session.name}.`,
-    );
-    await onRefresh();
+  const updateSessionStatus = (nextStatus: "PAUSED" | "IN_PROGRESS") => {
+    updateStatusMutation.mutate(nextStatus);
   };
 
-  const saveSessionNotes = async () => {
-    const response = await fetch(`/api/workouts/sessions/${session.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ notes: sessionNotes }),
-    });
-
-    if (!response.ok) {
-      toast.error("Could not save the session notes.");
-      return;
-    }
-
-    await onRefresh();
+  const saveSessionNotes = () => {
+    saveNotesMutation.mutate(sessionNotes);
   };
 
   const startEditSet = (set: WorkoutSet) => {
@@ -213,60 +374,37 @@ export function ActiveWorkoutSession({
     setEditNotes(set.notes ?? "");
   };
 
-  const saveEditedSet = async () => {
+  const saveEditedSet = () => {
     if (!editingSetId) {
       return;
     }
 
-    const response = await fetch(`/api/workouts/sets/${editingSetId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        weightKg: editWeight ? Number(editWeight) : undefined,
-        reps: editReps ? Number(editReps) : undefined,
-        notes: editNotes || undefined,
-      }),
-    });
-
-    if (!response.ok) {
-      toast.error("Could not update that set.");
+    // The empty-input → null mapping (clears a field) is extracted into
+    // buildSetUpdatePayload for unit testing; the mapping itself is a straight
+    // number coercion, so a non-finite input must be rejected HERE before it
+    // rides through JSON.stringify, which would coerce it to null and CLEAR a
+    // stored field the user never meant to erase.
+    const payload = buildSetUpdatePayload(editWeight, editReps, editNotes);
+    if (
+      (payload.weightKg !== null && !Number.isFinite(payload.weightKg)) ||
+      (payload.reps !== null && !Number.isFinite(payload.reps))
+    ) {
+      toast.error("Weight and reps must be valid numbers.");
       return;
     }
 
-    setEditingSetId(null);
-    setEditWeight("");
-    setEditReps("");
-    setEditNotes("");
-    await onRefresh();
+    updateSetMutation.mutate({
+      setId: editingSetId,
+      body: payload,
+    });
   };
 
-  const deleteSet = async (setId: string) => {
-    const response = await fetch(`/api/workouts/sets/${setId}`, {
-      method: "DELETE",
-    });
-    if (!response.ok) {
-      toast.error("Could not delete that set.");
-      return;
-    }
-
-    await onRefresh();
+  const deleteSet = (setId: string) => {
+    deleteSetMutation.mutate(setId);
   };
 
-  const finishSession = async () => {
-    const response = await fetch(`/api/workouts/sessions/${session.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "COMPLETED" }),
-    });
-
-    if (!response.ok) {
-      toast.error("Could not finish the workout. Please try again.");
-      return;
-    }
-
-    toast.success(`Finished ${session.name}.`);
-    await onRefresh();
-    onClose();
+  const finishSession = () => {
+    finishMutation.mutate();
   };
 
   const inputClasses =
@@ -287,10 +425,19 @@ export function ActiveWorkoutSession({
         <button
           type="button"
           onClick={() => void onDiscard()}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-medium text-red-400 transition hover:bg-red-500/20"
+          disabled={discardPending}
+          aria-busy={discardPending}
+          aria-label="Discard workout"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-medium text-red-400 transition hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Trash2 className="h-4 w-4" />
-          Discard workout
+          {discardPending ? (
+            <LoadingDots />
+          ) : (
+            <>
+              <Trash2 className="h-4 w-4" />
+              Discard workout
+            </>
+          )}
         </button>
       </div>
 
@@ -348,13 +495,20 @@ export function ActiveWorkoutSession({
               />
               <button
                 type="button"
-                onClick={() =>
-                  void addExerciseToSession(selectedExerciseToAddId)
-                }
-                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#eeff00]/20 bg-[#eeff00]/10 px-4 py-2 text-sm font-medium text-[#eeff00] transition hover:bg-[#eeff00]/20"
+                onClick={() => addExerciseToSession(selectedExerciseToAddId)}
+                disabled={addExerciseMutation.isPending}
+                aria-busy={addExerciseMutation.isPending}
+                aria-label="Add exercise"
+                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#eeff00]/20 bg-[#eeff00]/10 px-4 py-2 text-sm font-medium text-[#eeff00] transition hover:bg-[#eeff00]/20 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <Plus className="h-4 w-4" />
-                Add exercise
+                {addExerciseMutation.isPending ? (
+                  <LoadingDots />
+                ) : (
+                  <>
+                    <Plus className="h-4 w-4" />
+                    Add exercise
+                  </>
+                )}
               </button>
             </>
           ) : (
@@ -394,6 +548,22 @@ export function ActiveWorkoutSession({
             </span>
           </div>
 
+          {/* Previous performance — the most recent completed session's work
+              sets for this exercise, so the working weight can be picked off
+              last time. Hidden when there is nothing to show. */}
+          {previousPerformance && previousPerformance.sets.length > 0 ? (
+            <p className="text-sm text-[#94a3b8]">
+              Last session:{" "}
+              <span className="text-white">
+                {previousPerformance.sets
+                  .map(
+                    (set) => `${set.weightKg ?? "—"} kg × ${set.reps ?? "—"}`,
+                  )
+                  .join(" · ")}
+              </span>
+            </p>
+          ) : null}
+
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="text-sm font-medium text-white">
               Weight (kg)
@@ -425,11 +595,20 @@ export function ActiveWorkoutSession({
 
           <button
             type="button"
-            onClick={() => void addSet()}
-            className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm"
+            onClick={() => addSet()}
+            disabled={addSetMutation.isPending}
+            aria-busy={addSetMutation.isPending}
+            aria-label="Log set"
+            className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <Check className="h-4 w-4" />
-            Log set
+            {addSetMutation.isPending ? (
+              <LoadingDots />
+            ) : (
+              <>
+                <Check className="h-4 w-4" />
+                Log set
+              </>
+            )}
           </button>
 
           <div className="space-y-2">
@@ -465,10 +644,13 @@ export function ActiveWorkoutSession({
                     <div className="flex gap-2">
                       <button
                         type="button"
-                        onClick={() => void saveEditedSet()}
-                        className="cursor-pointer rounded-lg border border-[#eeff00]/20 bg-[#eeff00]/10 px-3 py-1.5 text-xs font-medium text-[#eeff00] transition hover:bg-[#eeff00]/20"
+                        onClick={() => saveEditedSet()}
+                        disabled={updateSetMutation.isPending}
+                        aria-busy={updateSetMutation.isPending}
+                        aria-label="Save set"
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#eeff00]/20 bg-[#eeff00]/10 px-3 py-1.5 text-xs font-medium text-[#eeff00] transition hover:bg-[#eeff00]/20 disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        Save
+                        {updateSetMutation.isPending ? <LoadingDots /> : "Save"}
                       </button>
                       <button
                         type="button"
@@ -499,11 +681,20 @@ export function ActiveWorkoutSession({
                       </button>
                       <button
                         type="button"
-                        className="inline-flex cursor-pointer items-center gap-1 text-sm text-red-400 transition hover:opacity-80"
-                        onClick={() => void deleteSet(set.id)}
+                        className="inline-flex cursor-pointer items-center gap-1 text-sm text-red-400 transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
+                        onClick={() => deleteSet(set.id)}
+                        disabled={deleteSetMutation.isPending}
+                        aria-busy={pendingDeleteSetId === set.id}
+                        aria-label="Delete set"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Delete
+                        {pendingDeleteSetId === set.id ? (
+                          <LoadingDots />
+                        ) : (
+                          <>
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete
+                          </>
+                        )}
                       </button>
                     </div>
                   </div>
@@ -528,37 +719,67 @@ export function ActiveWorkoutSession({
         <div className="flex flex-wrap gap-3">
           <button
             type="button"
-            onClick={() => void saveSessionNotes()}
-            className="cursor-pointer rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10"
+            onClick={() => saveSessionNotes()}
+            disabled={saveNotesMutation.isPending}
+            aria-busy={saveNotesMutation.isPending}
+            aria-label="Save notes"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Save notes
+            {saveNotesMutation.isPending ? <LoadingDots /> : "Save notes"}
           </button>
           {session.status === "PAUSED" ? (
             <button
               type="button"
-              onClick={() => void updateSessionStatus("IN_PROGRESS")}
-              className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm"
+              onClick={() => updateSessionStatus("IN_PROGRESS")}
+              disabled={updateStatusMutation.isPending}
+              aria-busy={updateStatusMutation.isPending}
+              aria-label="Resume workout"
+              className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <Play className="h-4 w-4 fill-current" />
-              Resume workout
+              {updateStatusMutation.isPending ? (
+                <LoadingDots />
+              ) : (
+                <>
+                  <Play className="h-4 w-4 fill-current" />
+                  Resume workout
+                </>
+              )}
             </button>
           ) : (
             <button
               type="button"
-              onClick={() => void updateSessionStatus("PAUSED")}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-white/10"
+              onClick={() => updateSessionStatus("PAUSED")}
+              disabled={updateStatusMutation.isPending}
+              aria-busy={updateStatusMutation.isPending}
+              aria-label="Pause workout"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Pause className="h-4 w-4" />
-              Pause workout
+              {updateStatusMutation.isPending ? (
+                <LoadingDots />
+              ) : (
+                <>
+                  <Pause className="h-4 w-4" />
+                  Pause workout
+                </>
+              )}
             </button>
           )}
           <button
             type="button"
-            onClick={() => void finishSession()}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-5 py-2.5 text-sm font-medium text-red-400 transition hover:bg-red-500/20"
+            onClick={() => finishSession()}
+            disabled={finishMutation.isPending}
+            aria-busy={finishMutation.isPending}
+            aria-label="Finish workout"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-5 py-2.5 text-sm font-medium text-red-400 transition hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Flag className="h-4 w-4" />
-            Finish workout
+            {finishMutation.isPending ? (
+              <LoadingDots />
+            ) : (
+              <>
+                <Flag className="h-4 w-4" />
+                Finish workout
+              </>
+            )}
           </button>
         </div>
       </div>
