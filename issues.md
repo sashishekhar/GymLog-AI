@@ -113,4 +113,5 @@ Remaining (non-blocking, optional): the 246 kB shared baseline is mostly Clerk/N
 3. ✅ DB backup/restore runbook + script added (#7); confirm prod-branch instant restore + History window in console before deploy.
 4. ✅ PWA verified and fixed (#8); installable with correct manifest/sw/icons.
 5. ✅ Performance pass (#9): lazy-loaded recharts, bounded sessions query.
-6. Keep docs and this tracker synced as Phase 9 lands.
+6. ✅ Accessibility pass (#10): fixed systemic contrast fail (slate-600 `#475569` visible text → slate-400 `#94a3b8` across ~14 components, ~3.1:1→~6.9:1 on dark surfaces; `placeholder:text` left exempt); added global `:focus-visible` lime ring and `prefers-reduced-motion` support (CSS media query + framer-motion `MotionConfig reducedMotion="user"`). Toast `aria-live`, labeled icon buttons, single `<h1>`/`<main>` per route already verified good.
+7. Keep docs and this tracker synced as Phase 9 lands.

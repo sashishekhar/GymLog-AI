@@ -432,7 +432,7 @@ export function WorkoutWorkspace() {
 
   return (
     <main className="min-h-dvh bg-[#0a0c10] pb-28">
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
         <div className="mb-8 flex flex-col gap-3">
           <Link
             href="/dashboard"

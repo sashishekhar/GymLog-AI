@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 interface GlassStatProps {
   label: string;
-  value: string | number;
+  value: React.ReactNode;
   icon?: LucideIcon;
   className?: string;
   trend?: "up" | "down";
@@ -32,9 +32,9 @@ export function GlassStat({
         <p className="text-xs font-semibold tracking-[0.05em] text-[#94a3b8] uppercase">
           {label}
         </p>
-        <p className="font-heading mt-2 text-2xl font-bold tracking-tight text-white">
+        <div className="font-heading mt-2 text-2xl font-bold tracking-tight text-white">
           {value}
-        </p>
+        </div>
         {trend && (
           <p
             className={cn(

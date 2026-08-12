@@ -142,7 +142,7 @@ Milestone
 - [x] Testing — 126 unit tests passing; integration/authz tests run in CI via `postgres:16` service + `TEST_DATABASE_URL`
 - [x] Performance optimization — lazy-loaded recharts (progress page first-load JS 417→315 kB); bounded workout-session query
 - [x] Error handling — structured `withApi` wrapper + Sentry capture on unhandled 500s (disabled-by-default via `SENTRY_DSN`)
-- [ ] Accessibility improvements
+- [x] Accessibility improvements — fixed systemic contrast fail (slate-600 `#475569` text → slate-400 `#94a3b8`, ~3.1:1→~6.9:1 on dark surfaces); added global `:focus-visible` ring and `prefers-reduced-motion` support (CSS media query + framer-motion `MotionConfig reducedMotion="user"`)
 - [x] PWA support — manifest + service worker present, verified installable (fixed Clerk middleware intercepting /sw.js and /manifest)
 - [ ] Deployment (Vercel)
 - [x] Monitoring / observability — Sentry wired, activates only when `SENTRY_DSN` set

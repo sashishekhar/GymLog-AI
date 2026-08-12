@@ -64,11 +64,11 @@ export function ExerciseSelector({
         onClick={() => setOpen(!open)}
         className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none hover:bg-[#1a1f2b]/60 focus:border-[#EEFF00]"
       >
-        <span className={selected ? "text-white" : "text-[#475569]"}>
+        <span className={selected ? "text-white" : "text-[#94a3b8]"}>
           {selected?.name ?? placeholder}
         </span>
         <svg
-          className={`ml-2 h-4 w-4 text-[#475569] transition ${open ? "rotate-180" : ""}`}
+          className={`ml-2 h-4 w-4 text-[#94a3b8] transition ${open ? "rotate-180" : ""}`}
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
@@ -101,7 +101,7 @@ export function ExerciseSelector({
             {/* Groups */}
             <div className="max-h-72 overflow-y-auto">
               {grouped.length === 0 ? (
-                <div className="p-4 text-center text-sm text-[#475569]">
+                <div className="p-4 text-center text-sm text-[#94a3b8]">
                   No exercises found.
                 </div>
               ) : (

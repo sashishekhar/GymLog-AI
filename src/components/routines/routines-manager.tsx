@@ -233,7 +233,7 @@ export function RoutinesManager() {
                     key={day.dayOfWeek}
                     className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
                       day.isRestDay
-                        ? "border-white/10 bg-white/5 text-[#475569]"
+                        ? "border-white/10 bg-white/5 text-[#94a3b8]"
                         : "border-[#eeff00]/20 bg-[#eeff00]/10 text-[#eeff00]"
                     }`}
                   >

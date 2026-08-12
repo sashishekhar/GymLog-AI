@@ -328,7 +328,7 @@ export function CoachingDashboard() {
 
   return (
     <main className="min-h-dvh bg-[#0a0c10] pb-28">
-      <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 sm:px-6 lg:px-8">
         <div className="mb-4 flex flex-col gap-3">
           <Link
             href="/dashboard"

@@ -198,7 +198,7 @@ export function AnalyticsOverview() {
 
 function EmptyState({ message }: { message: string }) {
   return (
-    <div className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-sm text-[#475569]">
+    <div className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-sm text-[#94a3b8]">
       {message}
     </div>
   );

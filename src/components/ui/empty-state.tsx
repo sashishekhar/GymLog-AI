@@ -26,7 +26,7 @@ export function EmptyState({
       {title ? (
         <p className="font-heading text-base font-bold text-white">{title}</p>
       ) : null}
-      <p className="mt-1 text-sm text-[#475569]">{message}</p>
+      <p className="mt-1 text-sm text-[#94a3b8]">{message}</p>
       {action ? (
         <button
           type="button"

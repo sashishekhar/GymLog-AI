@@ -182,3 +182,30 @@ body {
 ::-webkit-scrollbar-corner {
   background: transparent;
 }
+
+/* ── Accessibility: visible focus ring for keyboard users ── */
+/* Buttons/links already carry their own focus/border styles; this adds a
+   consistent, high-contrast lime ring for anything that receives keyboard
+   focus (and isn't a text input that shows its own border highlight). */
+:focus-visible {
+  outline: 2px solid var(--accent-lime);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+/* ── Accessibility: honor reduced-motion preference ──
+   framer-motion reads `prefers-reduced-motion` via its own MotionConfig when
+   set, but plain CSS transitions/animations (Tailwind `transition-*`, the
+   loader dots, nav pill layout springs) still run. Disable them here so users
+   who request reduced motion get no non-essential movement. framer-motion also
+   respects this media query for its defaults. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

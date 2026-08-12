@@ -29,7 +29,7 @@ const PRsPage = () => {
 
   return (
     <main className="min-h-dvh bg-[#0a0c10] pb-28">
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
         <Link
           href="/progress"
           className="text-sm font-semibold text-[#EEFF00] transition hover:opacity-80"

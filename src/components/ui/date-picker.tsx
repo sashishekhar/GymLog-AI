@@ -106,7 +106,7 @@ export function DatePicker({
           type="button"
           className={cn(
             "flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#eeff00]",
-            !selected && "text-[#475569]",
+            !selected && "text-[#94a3b8]",
             className,
           )}
         >
@@ -145,7 +145,7 @@ export function DatePicker({
             {WEEKDAYS.map((w) => (
               <div
                 key={w}
-                className="py-1 text-center text-[10px] font-semibold tracking-wider text-[#475569] uppercase"
+                className="py-1 text-center text-[10px] font-semibold tracking-wider text-[#94a3b8] uppercase"
               >
                 {w}
               </div>

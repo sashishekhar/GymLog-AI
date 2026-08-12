@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
+import { useClerk } from "@clerk/nextjs";
 import {
   Dumbbell,
   Flame,
@@ -14,12 +15,14 @@ import {
   BarChart3,
   Sparkles,
   CalendarDays,
+  LogOut,
   X,
 } from "lucide-react";
 
 import { GlassCard } from "@/components/ui/glass-card";
 import { GlassStat } from "@/components/ui/glass-stat";
 import { PillBadge } from "@/components/ui/pill-badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { computeStreak } from "@/lib/streak";
 import { api } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
@@ -69,35 +72,54 @@ interface AgendaData {
   };
 }
 
+/* Inline value skeleton — only the number area of a stat shimmers while its
+   own query is pending; the card chrome (label, icon) stays put. */
+function StatValueSkeleton() {
+  return <Skeleton className="mt-2 h-7 w-16" />;
+}
+
 export function DashboardOverview() {
   // Day key is the user's LOCAL calendar day, matching how the nutrition GET
   // route groups meals; toISOString() would use UTC and disagree in any
   // non-UTC timezone.
   const today = toLocalDateKey(new Date());
   const [dismissNoRoutine, setDismissNoRoutine] = useState(false);
+  const { signOut } = useClerk();
 
   // The dashboard shares query keys with the pages that mutate the same data:
   // sessions with the workouts history, meals(date) with the nutrition page,
   // weight with the progress weight log, routineToday with the routines page.
   // A mutation on those pages invalidates the shared key and this view — the
   // streak, daily totals, latest weight, and Today's Workout — refreshes.
-  const { data: sessions = [] } = useQuery<WorkoutSession[]>({
+  const { data: sessions = [], isPending: sessionsLoading } = useQuery<
+    WorkoutSession[]
+  >({
     queryKey: queryKeys.sessions,
     queryFn: () => api.get<WorkoutSession[]>("/api/workouts/sessions"),
   });
-  const { data: meals = [] } = useQuery<NutritionMeal[]>({
+  const { data: meals = [], isPending: mealsLoading } = useQuery<
+    NutritionMeal[]
+  >({
     queryKey: queryKeys.meals(today),
     queryFn: () =>
       api.get<NutritionMeal[]>(`/api/nutrition/meals?date=${today}`),
   });
-  const { data: weightLogs = [] } = useQuery<WeightLog[]>({
+  const { data: weightLogs = [], isPending: weightLoading } = useQuery<
+    WeightLog[]
+  >({
     queryKey: queryKeys.weight,
     queryFn: () => api.get<WeightLog[]>("/api/weight"),
   });
-  const { data: agenda } = useQuery<AgendaData>({
+  const { data: agenda, isPending: agendaLoading } = useQuery<AgendaData>({
     queryKey: queryKeys.routineToday,
     queryFn: () => api.get<AgendaData>("/api/routines/today"),
   });
+
+  // The agenda region is the one block we DON'T skeleton: it carries the
+  // routine notification the user wants to keep visible. Instead we reserve a
+  // fixed-height slot while it loads and when there's nothing to show, so the
+  // stats/activity below never get pushed down as the data arrives.
+  const agendaReserved = <div className="mb-8 h-32" aria-hidden />;
 
   const summary = useMemo(() => {
     const totals = meals.reduce(
@@ -138,6 +160,10 @@ export function DashboardOverview() {
     { href: "/analytics", label: "Analytics", icon: Trophy },
   ];
 
+  const handleLogout = () => {
+    void signOut({ redirectUrl: "/" });
+  };
+
   return (
     <main className="min-h-dvh bg-[#0a0c10] pb-28">
       <div className="mx-auto max-w-6xl px-4 pt-8 sm:px-6 lg:px-8">
@@ -159,14 +185,29 @@ export function DashboardOverview() {
               })}
             </p>
           </div>
-          <PillBadge variant="lime">
-            <Flame className="mr-1 -ml-0.5 inline h-3 w-3" />
-            {summary.streak} day streak
-          </PillBadge>
+          <div className="flex shrink-0 items-center gap-3">
+            <PillBadge variant="lime">
+              <Flame className="mr-1 -ml-0.5 inline h-3 w-3" />
+              {summary.streak} day streak
+            </PillBadge>
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Log out"
+              className="flex size-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#94a3b8] transition hover:border-white/20 hover:text-white"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
         </motion.div>
 
-        {/* ── No Routine Notice (dismissible) ── */}
-        {agenda && !agenda.hasRoutine && !dismissNoRoutine && (
+        {/* ── Agenda region (reserved slot — no layout shift) ──
+            The routine notification stays visible (not skeletoned) but its
+            slot is fixed-height while loading and when empty, so it can never
+            shove the content below it down as data streams in. */}
+        {agendaLoading ? (
+          <Skeleton className="mb-8 h-32 w-full rounded-3xl" />
+        ) : agenda && !agenda.hasRoutine && !dismissNoRoutine ? (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -190,10 +231,7 @@ export function DashboardOverview() {
               <X className="h-4 w-4" />
             </button>
           </motion.div>
-        )}
-
-        {/* ── Today's Agenda ── */}
-        {agenda?.hasRoutine && agenda?.template && (
+        ) : agenda?.hasRoutine && agenda?.template ? (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -238,9 +276,7 @@ export function DashboardOverview() {
               </div>
             </div>
           </motion.div>
-        )}
-
-        {agenda?.hasRoutine && agenda?.isRestDay && (
+        ) : agenda?.hasRoutine && agenda?.isRestDay ? (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -254,9 +290,11 @@ export function DashboardOverview() {
               Recovery is part of the progress. Take it easy today.
             </p>
           </motion.div>
+        ) : (
+          agendaReserved
         )}
 
-        {/* ── Stats Grid ── */}
+        {/* ── Stats Grid (skeleton while loading) ── */}
         <motion.div
           initial="hidden"
           animate="visible"
@@ -271,22 +309,29 @@ export function DashboardOverview() {
           {[
             {
               label: "WORKOUTS THIS WEEK",
+              loading: sessionsLoading,
               value: summary.workoutsThisWeek,
               icon: Dumbbell,
-              trend: summary.workoutsThisWeek > 0 ? ("up" as const) : undefined,
+              trend:
+                !sessionsLoading && summary.workoutsThisWeek > 0
+                  ? ("up" as const)
+                  : undefined,
             },
             {
               label: "CALORIES TODAY",
+              loading: mealsLoading,
               value: `${Math.round(summary.totals.cals)}`,
               icon: Flame,
             },
             {
               label: "PROTEIN TODAY",
+              loading: mealsLoading,
               value: `${Math.round(summary.totals.protein)}g`,
               icon: Apple,
             },
             {
               label: "LATEST WEIGHT",
+              loading: weightLoading,
               value: summary.latestWeight
                 ? `${Number(summary.latestWeight.weightKg ?? 0).toFixed(1)} kg`
                 : "—",
@@ -306,7 +351,7 @@ export function DashboardOverview() {
             >
               <GlassStat
                 label={stat.label}
-                value={stat.value}
+                value={stat.loading ? <StatValueSkeleton /> : stat.value}
                 icon={stat.icon}
                 trend={stat.trend}
                 hover={false}
@@ -343,7 +388,7 @@ export function DashboardOverview() {
           </div>
         </div>
 
-        {/* ── Recent Activity ── */}
+        {/* ── Recent Activity (skeleton while loading) ── */}
         <GlassCard hover={false}>
           <div className="flex items-center justify-between gap-3 p-4">
             <div>
@@ -362,8 +407,21 @@ export function DashboardOverview() {
             </Link>
           </div>
           <div className="m-3 space-y-3">
-            {sessions.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-white/10 p-8 text-center text-sm text-[#475569]">
+            {sessionsLoading ? (
+              Array.from({ length: 3 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
+                >
+                  <div className="flex-1 space-y-2">
+                    <Skeleton className="h-4 w-32" />
+                    <Skeleton className="h-3 w-24" />
+                  </div>
+                  <Skeleton className="h-5 w-12 rounded-full" />
+                </div>
+              ))
+            ) : sessions.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-white/10 p-8 text-center text-sm text-[#94a3b8]">
                 No workout sessions yet. Start your first one to build momentum.
               </div>
             ) : (
@@ -379,7 +437,7 @@ export function DashboardOverview() {
                     <p className="font-semibold text-white">
                       {session.name ?? "Workout"}
                     </p>
-                    <p className="text-xs text-[#475569]">
+                    <p className="text-xs text-[#94a3b8]">
                       {new Date(session.startedAt).toLocaleDateString("en-US", {
                         month: "short",
                         day: "numeric",
@@ -394,7 +452,7 @@ export function DashboardOverview() {
                         ? "bg-[#eeff00]/10 text-[#eeff00]"
                         : session.status === "IN_PROGRESS"
                           ? "bg-[#3e25f5]/10 text-[#3e25f5]"
-                          : "bg-white/5 text-[#475569]"
+                          : "bg-white/5 text-[#94a3b8]"
                     }`}
                   >
                     {session.status === "COMPLETED"

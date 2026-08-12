@@ -248,7 +248,7 @@ export function NutritionDashboard({
             )}
           </button>
           {!hasGeminiKey && (
-            <p className="text-xs text-[#475569]">
+            <p className="text-xs text-[#94a3b8]">
               Gemini API key is not configured — meal logging is disabled.
             </p>
           )}
@@ -325,7 +325,7 @@ export function NutritionDashboard({
                     <h3 className="font-heading font-semibold text-white">
                       {meal.type.charAt(0) + meal.type.slice(1).toLowerCase()}
                     </h3>
-                    <p className="mt-1 text-sm text-[#475569]">
+                    <p className="mt-1 text-sm text-[#94a3b8]">
                       {new Date(meal.eatenAt).toLocaleString(undefined, {
                         hour: "numeric",
                         minute: "2-digit",

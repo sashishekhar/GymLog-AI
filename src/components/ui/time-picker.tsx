@@ -55,7 +55,7 @@ export function TimePicker({ value, onChange, className }: TimePickerProps) {
           className="z-50 flex max-w-[calc(100vw-1.5rem)] gap-1 rounded-2xl border border-white/10 bg-[#131921]/95 p-3 shadow-2xl backdrop-blur-xl"
         >
           <div className="flex w-14 flex-col">
-            <span className="px-1 pb-1 text-center text-[10px] font-semibold tracking-wider text-[#475569] uppercase">
+            <span className="px-1 pb-1 text-center text-[10px] font-semibold tracking-wider text-[#94a3b8] uppercase">
               Hour
             </span>
             <div className="max-h-44 space-y-1 overflow-y-auto pr-1">
@@ -80,7 +80,7 @@ export function TimePicker({ value, onChange, className }: TimePickerProps) {
             </div>
           </div>
           <div className="flex w-14 flex-col">
-            <span className="px-1 pb-1 text-center text-[10px] font-semibold tracking-wider text-[#475569] uppercase">
+            <span className="px-1 pb-1 text-center text-[10px] font-semibold tracking-wider text-[#94a3b8] uppercase">
               Min
             </span>
             <div className="max-h-44 space-y-1 overflow-y-auto pr-1">

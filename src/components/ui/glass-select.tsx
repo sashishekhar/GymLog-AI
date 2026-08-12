@@ -41,7 +41,7 @@ export function GlassSelect({
           <span
             className={cn(
               "truncate",
-              selected ? "text-white" : "text-[#475569]",
+              selected ? "text-white" : "text-[#94a3b8]",
             )}
           >
             {selected?.label ?? placeholder}
@@ -61,7 +61,7 @@ export function GlassSelect({
           className="z-50 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-white/10 bg-[#131921]/95 p-2 shadow-2xl backdrop-blur-xl"
         >
           {options.length === 0 ? (
-            <div className="px-4 py-2 text-sm text-[#475569]">No options</div>
+            <div className="px-4 py-2 text-sm text-[#94a3b8]">No options</div>
           ) : (
             options.map((option) => (
               <button

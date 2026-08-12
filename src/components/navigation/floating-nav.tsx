@@ -48,7 +48,7 @@ export function FloatingNav() {
               onClick={() => router.push(tab.href)}
               aria-current={active ? "page" : undefined}
               className={`relative flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl px-1 py-2 text-xs font-medium transition-colors sm:gap-1 sm:px-2 ${
-                active ? "text-[#0a0c10]" : "text-[#475569] hover:text-white"
+                active ? "text-[#0a0c10]" : "text-[#94a3b8] hover:text-white"
               }`}
             >
               {active && (
