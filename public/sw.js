@@ -1,5 +1,8 @@
 const CACHE_NAME = "gymlog-v1";
-const STATIC_ASSETS = ["/", "/dashboard", "/sign-in", "/sign-up"];
+// Only cache unauthenticated routes. Authed routes (e.g. /dashboard) redirect
+// when signed out, and cache.addAll rejects the whole batch on any non-2xx,
+// which would abort service-worker installation.
+const STATIC_ASSETS = ["/", "/sign-in", "/sign-up"];
 
 // Install: precache key pages
 self.addEventListener("install", (event) => {

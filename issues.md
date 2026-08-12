@@ -78,11 +78,16 @@ None currently known. Authorization is enforced via `getCurrentUser()` + `userId
 
 **Action:** Configure Neon branch backups + a documented restore procedure.
 
-### 8. PWA partially wired
+### 8. PWA partially wired — ✅ RESOLVED
 
-**Files:** [src/app/manifest.ts](src/app/manifest.ts), [public/sw.js](public/sw.js), [src/components/common/sw-register.tsx](src/components/common/sw-register.tsx)
+**Files:** [src/app/manifest.ts](src/app/manifest.ts), [public/sw.js](public/sw.js), [src/components/common/sw-register.tsx](src/components/common/sw-register.tsx), [src/middleware.ts](src/middleware.ts)
 
-**Status:** Manifest + service worker + registrar exist. Verify offline behavior and icon assets before claiming full PWA support.
+**Status:** Verified live against a production build. Found and fixed two install-blocking bugs:
+
+- **Middleware intercepted `/sw.js` and `/manifest.webmanifest`** — Clerk's matcher wasn't excluding `.webmanifest`/`.js` extensions, so `auth.protect()` redirected signed-out requests to a Clerk dev-browser route → both returned 404. Fixed the matcher to exclude static assets (incl. `webmanifest`, `js`, `ico`, `txt`, `xml`) while still gating `/api/(.*)`. Now both serve `200` with correct content types and no Clerk headers.
+- **Service worker precache batch aborted** — `STATIC_ASSETS` included `/dashboard`, which is auth-gated (redirects/404 when signed out); `cache.addAll` rejects the whole install on any non-2xx. Removed `/dashboard` from the precache list.
+
+Post-fix verification: manifest valid JSON (3 icons, `start_url:/dashboard`, `display:standalone`), `sw.js` valid JS served as `application/javascript`, all precache targets + icons return `200`. PWA is installable; offline page fallback works via the SW's network-first navigation handler.
 
 ---
 
@@ -91,5 +96,5 @@ None currently known. Authorization is enforced via `getCurrentUser()` + `userId
 1. ✅ Integration/authz tests run in CI (#5) — keep `TEST_DATABASE_URL` provisioned.
 2. ✅ Error tracking via Sentry (#6) done; set `SENTRY_DSN` in prod env to activate.
 3. Add a DB backup/restore runbook for the Neon instance (#7) before any public deployment.
-4. Verify PWA offline behavior (#8) and confirm icon assets render.
+4. ✅ PWA verified and fixed (#8); installable with correct manifest/sw/icons.
 5. Keep docs and this tracker synced as Phase 9 lands.

@@ -27,7 +27,10 @@ export default clerkMiddleware(async (auth, request) => {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    // Skip Next.js internals and all static assets (incl. sw.js and the PWA
+    // manifest) so they are served without Clerk auth in the way. API routes
+    // are matched separately below and always run through auth.
+    "/((?!_next|[^?]*\\.(?:css|js(?!on)|jpe?g|webp|png|gif|svg|ico|webmanifest|txt|xml)).*)",
     "/api/(.*)",
   ],
 };

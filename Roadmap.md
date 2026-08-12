@@ -143,7 +143,7 @@ Milestone
 - [ ] Performance optimization
 - [x] Error handling — structured `withApi` wrapper + Sentry capture on unhandled 500s (disabled-by-default via `SENTRY_DSN`)
 - [ ] Accessibility improvements
-- [~] PWA support — manifest + service worker present
+- [x] PWA support — manifest + service worker present, verified installable (fixed Clerk middleware intercepting /sw.js and /manifest)
 - [ ] Deployment (Vercel)
 - [x] Monitoring / observability — Sentry wired, activates only when `SENTRY_DSN` set
 - [ ] Backup strategy
