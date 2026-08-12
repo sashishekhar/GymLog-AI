@@ -45,5 +45,8 @@ next-env.d.ts
 # agent / tooling internal state
 .claude/
 
+# local database dumps (produced by scripts/db-backup.mjs)
+/backups/
+
 /src/generated/prisma
 .aider*

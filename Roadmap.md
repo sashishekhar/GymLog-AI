@@ -146,7 +146,7 @@ Milestone
 - [x] PWA support — manifest + service worker present, verified installable (fixed Clerk middleware intercepting /sw.js and /manifest)
 - [ ] Deployment (Vercel)
 - [x] Monitoring / observability — Sentry wired, activates only when `SENTRY_DSN` set
-- [ ] Backup strategy
+- [x] Backup strategy — runbook + `scripts/db-backup.mjs`; Neon PITR to enable in console
 
 Milestone
 

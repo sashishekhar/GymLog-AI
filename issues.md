@@ -72,11 +72,13 @@ None currently known. Authorization is enforced via `getCurrentUser()` + `userId
 
 **Status:** Sentry (`@sentry/nextjs`) integrated with a **disabled-by-default** pattern — it only initializes when `SENTRY_DSN` is set, so local/dev stays free and reports nothing. `instrumentation.ts` wires server + edge runtimes; `apiError()` in `api-helpers.ts` captures unhandled 500s via `Sentry.captureException`. Free (hobby) tier: one dashboard seat = the operator, not app users; ~5k events/month. Documented `SENTRY_DSN` and sample-rate knobs in `.env.example`.
 
-### 7. No backup strategy
+### 7. No backup strategy — ✅ RESOLVED (docs + script; console setup required)
 
-**Problem:** No documented DB backup / restore plan for the Neon instance.
+**Files:** [docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md), [scripts/db-backup.mjs](scripts/db-backup.mjs), [.gitignore](.gitignore)
 
-**Action:** Configure Neon branch backups + a documented restore procedure.
+**Status:** Added a restore runbook and a `pg_dump`-based local backup script. The runbook documents Neon's **authoritative** point-in-time branch backups (must be enabled once in the Neon console — Project settings → Backup & recovery → PITR ON), plus a manual `node scripts/db-backup.mjs` dump (uses `DIRECT_DATABASE_URL`, output to gitignored `backups/`). Restore procedures for both console and local dumps are included, with a pre-deploy checklist. Script verified: fails gracefully (exit 2) with install guidance when `pg_dump` is absent.
+
+**Action for operator (one-time, required before public deploy):** enable Neon PITR on the production branch and protect it from deletion; dry-run a restore.
 
 ### 8. PWA partially wired — ✅ RESOLVED
 
@@ -95,6 +97,6 @@ Post-fix verification: manifest valid JSON (3 icons, `start_url:/dashboard`, `di
 
 1. ✅ Integration/authz tests run in CI (#5) — keep `TEST_DATABASE_URL` provisioned.
 2. ✅ Error tracking via Sentry (#6) done; set `SENTRY_DSN` in prod env to activate.
-3. Add a DB backup/restore runbook for the Neon instance (#7) before any public deployment.
+3. ✅ DB backup/restore runbook + script added (#7); enable Neon PITR in console before deploy.
 4. ✅ PWA verified and fixed (#8); installable with correct manifest/sw/icons.
 5. Keep docs and this tracker synced as Phase 9 lands.
