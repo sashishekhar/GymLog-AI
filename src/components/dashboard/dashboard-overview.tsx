@@ -185,7 +185,7 @@ export function DashboardOverview() {
               })}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-3">
+          <div className="flex shrink-0 items-center gap-3 pr-14 sm:pr-0">
             <PillBadge variant="lime">
               <Flame className="mr-1 -ml-0.5 inline h-3 w-3" />
               {summary.streak} day streak

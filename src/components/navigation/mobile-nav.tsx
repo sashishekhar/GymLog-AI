@@ -42,7 +42,7 @@ export function MobileNav() {
   };
 
   return (
-    <div className="fixed top-0 right-0 z-50 sm:hidden">
+    <div className="fixed top-4 right-0 z-50 sm:hidden">
       {/* Backdrop */}
       <AnimatePresence>
         {open && (
