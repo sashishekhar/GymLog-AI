@@ -58,7 +58,7 @@ export function GlassSelect({
         <Popover.Content
           sideOffset={6}
           align="start"
-          className="z-50 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-white/10 bg-[#131921]/95 p-2 shadow-2xl backdrop-blur-xl"
+          className="z-50 max-h-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-2xl border border-white/10 bg-[#131921]/95 p-2 shadow-2xl backdrop-blur-xl"
         >
           {options.length === 0 ? (
             <div className="px-4 py-2 text-sm text-[#94a3b8]">No options</div>
