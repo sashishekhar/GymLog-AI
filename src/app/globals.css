@@ -96,6 +96,18 @@ body {
   transform: translateY(-2px);
 }
 
+/* ── Clerk auth card: keep it centered, never full-bleed ──
+   The auth pages render the bare Clerk card (no custom glass container) on every
+   viewport. We just make sure it centers horizontally and doesn't stretch to the
+   screen edges on mobile (Clerk's default cl-rootBox can go edge-to-edge). Scoped
+   to .auth-shell so it never touches a UserButton popover elsewhere. */
+.auth-shell .cl-rootBox {
+  margin-left: auto !important;
+  margin-right: auto !important;
+  width: 100% !important;
+  max-width: 420px !important;
+}
+
 .text-gradient-lime {
   background: linear-gradient(135deg, #eeff00 0%, #a3b800 100%);
   -webkit-background-clip: text;

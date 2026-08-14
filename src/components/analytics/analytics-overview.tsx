@@ -87,7 +87,7 @@ export function AnalyticsOverview() {
         </div>
 
         <div className="mb-8 grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
-          <GlassCard hover={false}>
+          <GlassCard hover={false} className="p-5">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h3 className="font-heading text-lg font-bold text-white">
@@ -127,7 +127,7 @@ export function AnalyticsOverview() {
             </div>
           </GlassCard>
 
-          <GlassCard hover={false}>
+          <GlassCard hover={false} className="p-5">
             <div>
               <h3 className="font-heading text-lg font-bold text-white">
                 Top exercises
@@ -160,7 +160,7 @@ export function AnalyticsOverview() {
           </GlassCard>
         </div>
 
-        <GlassCard hover={false}>
+        <GlassCard hover={false} className="p-5">
           <div>
             <h3 className="font-heading text-lg font-bold text-white">
               Monthly trend
