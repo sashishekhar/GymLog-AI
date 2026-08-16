@@ -118,7 +118,7 @@ const BodyMeasurementLog = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["bodyMeasurements"] });
       // Latest measurement feeds the analytics overview.
-      queryClient.invalidateQueries({ queryKey: queryKeys.analytics });
+      queryClient.invalidateQueries({ queryKey: queryKeys.analytics.overview });
     },
   });
 

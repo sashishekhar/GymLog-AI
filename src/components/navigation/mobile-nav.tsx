@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Dumbbell,
   TrendingUp,
+  BarChart3,
   Sparkles,
   MoreHorizontal,
   Menu,
@@ -22,6 +23,7 @@ const tabs = [
   },
   { id: "workouts", label: "Workouts", icon: Dumbbell, href: "/workouts" },
   { id: "progress", label: "Progress", icon: TrendingUp, href: "/progress" },
+  { id: "analytics", label: "Analytics", icon: BarChart3, href: "/analytics" },
   { id: "coaching", label: "Coaching", icon: Sparkles, href: "/coaching" },
   { id: "more", label: "More", icon: MoreHorizontal, href: "/exercises" },
 ];

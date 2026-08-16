@@ -8,7 +8,7 @@ interface TooltipEntry {
   color?: string;
 }
 
-interface GlassChartTooltipProps {
+export interface GlassChartTooltipProps {
   active?: boolean;
   payload?: TooltipEntry[];
   label?: string | number;

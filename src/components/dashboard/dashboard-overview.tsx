@@ -378,7 +378,7 @@ export function DashboardOverview() {
                     <div className="flex size-10 items-center justify-center rounded-xl bg-[#eeff00]/10">
                       <Icon className="h-5 w-5 text-[#eeff00]" />
                     </div>
-                    <span className="text-[11px] font-semibold tracking-wider text-[#94a3b8] uppercase">
+                    <span className="text-xs font-medium text-[#94a3b8]">
                       {link.label}
                     </span>
                   </motion.div>
@@ -388,53 +388,56 @@ export function DashboardOverview() {
           </div>
         </div>
 
-        {/* ── Recent Activity (skeleton while loading) ── */}
-        <GlassCard hover={false}>
-          <div className="flex items-center justify-between gap-3 p-4">
+        {/* ── Recent Activity ── */}
+        <GlassCard hover={false} className="p-5">
+          <div className="mb-4 flex items-center justify-between">
             <div>
               <h3 className="font-heading text-lg font-bold text-white">
                 Recent activity
               </h3>
-              <p className="mt-0.5 text-sm text-[#94a3b8]">
+              <p className="mt-0.5 text-xs text-[#94a3b8]">
                 Your latest workout sessions.
               </p>
             </div>
             <Link
               href="/workouts"
-              className="text-sm font-semibold text-[#eeff00] transition hover:opacity-80"
+              className="text-xs text-[#eeff00] transition hover:underline"
             >
-              View all →
+              View all
             </Link>
           </div>
-          <div className="m-3 space-y-3">
-            {sessionsLoading ? (
-              Array.from({ length: 3 }).map((_, i) => (
+
+          {sessionsLoading ? (
+            <div className="space-y-3">
+              {[0, 1, 2].map((i) => (
                 <div
                   key={i}
-                  className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
+                  className="flex items-center justify-between rounded-xl bg-white/5 p-3"
                 >
-                  <div className="flex-1 space-y-2">
+                  <div className="space-y-2">
                     <Skeleton className="h-4 w-32" />
                     <Skeleton className="h-3 w-24" />
                   </div>
-                  <Skeleton className="h-5 w-12 rounded-full" />
+                  <Skeleton className="h-6 w-14 rounded-full" />
                 </div>
-              ))
-            ) : sessions.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-white/10 p-8 text-center text-sm text-[#94a3b8]">
-                No workout sessions yet. Start your first one to build momentum.
-              </div>
-            ) : (
-              sessions.slice(0, 3).map((session, i) => (
+              ))}
+            </div>
+          ) : sessions.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-[#94a3b8]">
+              No workout sessions yet. Start your first one to build momentum.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {sessions.slice(0, 3).map((session, i) => (
                 <motion.div
                   key={session.id}
                   initial={{ opacity: 0, x: -10 }}
                   animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: i * 0.05 }}
-                  className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
+                  transition={{ delay: 0.3 + i * 0.05 }}
+                  className="flex items-center justify-between rounded-xl bg-white/5 p-3"
                 >
-                  <div>
-                    <p className="font-semibold text-white">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-white">
                       {session.name ?? "Workout"}
                     </p>
                     <p className="text-xs text-[#94a3b8]">
@@ -446,25 +449,23 @@ export function DashboardOverview() {
                       })}
                     </p>
                   </div>
-                  <span
-                    className={`rounded-full px-3 py-0.5 text-[10px] font-bold tracking-wider uppercase ${
-                      session.status === "COMPLETED"
-                        ? "bg-[#eeff00]/10 text-[#eeff00]"
-                        : session.status === "IN_PROGRESS"
-                          ? "bg-[#3e25f5]/10 text-[#3e25f5]"
-                          : "bg-white/5 text-[#94a3b8]"
-                    }`}
-                  >
-                    {session.status === "COMPLETED"
-                      ? "Done"
-                      : session.status === "IN_PROGRESS"
-                        ? "Live"
-                        : session.status}
-                  </span>
+                  {session.status === "COMPLETED" ? (
+                    <span className="rounded-full border border-[#eeff00]/20 bg-[#eeff00]/10 px-2.5 py-0.5 text-xs font-medium text-[#eeff00]">
+                      Done
+                    </span>
+                  ) : session.status === "IN_PROGRESS" ? (
+                    <span className="rounded-full border border-[#3b82f6]/20 bg-[#3b82f6]/10 px-2.5 py-0.5 text-xs font-medium text-[#3b82f6]">
+                      Live
+                    </span>
+                  ) : (
+                    <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs text-[#94a3b8]">
+                      {session.status}
+                    </span>
+                  )}
                 </motion.div>
-              ))
-            )}
-          </div>
+              ))}
+            </div>
+          )}
         </GlassCard>
       </div>
     </main>

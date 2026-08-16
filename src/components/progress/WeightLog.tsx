@@ -75,7 +75,7 @@ const WeightLog = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.weight });
       // Latest weight feeds the analytics overview too.
-      queryClient.invalidateQueries({ queryKey: queryKeys.analytics });
+      queryClient.invalidateQueries({ queryKey: queryKeys.analytics.overview });
     },
   });
 

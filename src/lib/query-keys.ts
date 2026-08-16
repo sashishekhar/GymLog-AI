@@ -41,7 +41,15 @@ export const queryKeys = {
   /** Analytics overview aggregates sessions/weight/measurements; mutations
    *  that change those (finish workout, log weight, log measurement) must
    *  invalidate this so the stats stay in step with the dashboard. */
-  analytics: ["analytics", "overview"] as const,
+  analytics: {
+    overview: ["analytics", "overview"] as const,
+    volume: ["analytics", "volume"] as const,
+    muscleGroups: ["analytics", "muscle-groups"] as const,
+    prs: ["analytics", "prs"] as const,
+    nutrition: ["analytics", "nutrition"] as const,
+    bodyComposition: ["analytics", "body-composition"] as const,
+    consistency: ["analytics", "consistency"] as const,
+  },
   /** Phase 5: previous-performance lookup for the active workout UI. */
   previousPerformance: (exerciseId: string) =>
     ["previousPerformance", exerciseId] as const,
