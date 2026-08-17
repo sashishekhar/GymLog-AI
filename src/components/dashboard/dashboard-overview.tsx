@@ -60,6 +60,7 @@ interface AgendaData {
   hasRoutine: boolean;
   isRestDay?: boolean;
   isSummaryDay?: boolean;
+  routine?: { id: string; name: string };
   template?: {
     id: string;
     name: string;
@@ -289,6 +290,39 @@ export function DashboardOverview() {
             <p className="mt-2 text-lg text-[#94a3b8]">
               Recovery is part of the progress. Take it easy today.
             </p>
+          </motion.div>
+        ) : agenda?.hasRoutine ? (
+          // Has a routine, but today has no workout scheduled and isn't a rest
+          // day (e.g. a summary day, or a routine entry with no template).
+          // Show a real card instead of an empty reserved slot — the old
+          // `else → agendaReserved` branch left a blank h-32 gap for these
+          // accounts, which read as "the popup is invisible."
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+            className="glass-card mb-8 flex items-start justify-between gap-4 p-6"
+          >
+            <div>
+              <p className="text-xs font-semibold tracking-wider text-[#eeff00] uppercase">
+                {agenda.isSummaryDay
+                  ? "WEEKLY SUMMARY DAY"
+                  : "NO WORKOUT TODAY"}
+              </p>
+              <p className="mt-2 text-sm leading-6 text-[#94a3b8]">
+                {agenda.isSummaryDay
+                  ? "Today is your weekly summary. Review your progress and plan ahead."
+                  : agenda.routine?.name
+                    ? `Nothing scheduled for today in “${agenda.routine.name}”. Your next session will show up here automatically.`
+                    : "Nothing scheduled for today. Your next session will show up here automatically."}
+              </p>
+            </div>
+            <Link
+              href="/routines"
+              className="glass-button-lime inline-flex shrink-0 items-center gap-2 px-4 py-2.5 text-xs font-semibold"
+            >
+              View routine
+            </Link>
           </motion.div>
         ) : (
           agendaReserved

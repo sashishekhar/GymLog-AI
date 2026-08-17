@@ -7,6 +7,7 @@ import { SwRegister } from "@/components/common/sw-register";
 import { FloatingNav } from "@/components/navigation/floating-nav";
 import { MobileNav } from "@/components/navigation/mobile-nav";
 import { LandingGuard } from "@/components/navigation/landing-guard";
+import { SuggestionBox } from "@/components/suggestion/suggestion-box";
 import { ToastProvider } from "@/components/ui/toast";
 
 const inter = Inter({
@@ -50,6 +51,7 @@ export default function RootLayout({
               <LandingGuard>
                 <FloatingNav />
                 <MobileNav />
+                <SuggestionBox />
               </LandingGuard>
             </ToastProvider>
           </Providers>

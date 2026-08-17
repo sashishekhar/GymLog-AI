@@ -10,12 +10,15 @@ export const GET = withApi(async (request) => {
   const url = new URL(request.url);
   const scope = url.searchParams.get("scope") ?? "all";
 
+  // Library is PUBLIC by default: every user sees the shared library PLUS the
+  // custom exercises they created. Only the signed-in owner ever sees their
+  // own custom exercises; the public library is shared by everyone.
   const where =
-    scope === "all"
-      ? { OR: [{ userId: user.id }, { isPublic: true }] }
-      : scope === "public"
-        ? { isPublic: true }
-        : { userId: user.id };
+    scope === "public"
+      ? { isPublic: true }
+      : scope === "custom"
+        ? { userId: user.id }
+        : { OR: [{ userId: user.id }, { isPublic: true }] };
 
   const exercises = await db.exercise.findMany({
     where,
@@ -38,6 +41,9 @@ export const POST = withApi(async (request) => {
 
   const user = await getCurrentUser();
 
+  // Custom exercises are owned by the creator and stay private to them.
+  // `isPublic` defaults to false in the schema, so a user's creation is
+  // never exposed in another account's library.
   const exercise = await db.exercise.create({
     data: {
       userId: user.id,

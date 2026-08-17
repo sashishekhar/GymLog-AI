@@ -68,6 +68,7 @@ model User {
   workoutSessions  WorkoutSession[]
   workoutTemplates WorkoutTemplate[]
   weeklyRoutines   WeeklyRoutine[]
+  suggestions      Suggestion[]
 }
 
 model Exercise {
@@ -293,4 +294,31 @@ model BodyMeasurement {
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, loggedAt])
+}
+
+// ── Temporary customer feedback box ──────────────────────────────────────────
+// One-way submissions; the owner reads these directly from the Neon dashboard.
+// No admin panel. Easy to remove later (drop model + migration + feature code).
+
+enum SuggestionType {
+  FEEDBACK
+  COMPLAINT
+  BUG
+  FEATURE
+}
+
+model Suggestion {
+  id        String         @id @default(cuid())
+  userId    String
+  userEmail String?
+  userName  String?
+  type      SuggestionType @default(FEEDBACK)
+  message   String
+  page      String? // pathname the customer was on — helpful for bug reports
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt])
 }
