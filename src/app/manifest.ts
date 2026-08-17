@@ -5,10 +5,10 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "GymLog AI",
     short_name: "GymLog",
     description: "Your AI-powered fitness companion.",
-    start_url: "/dashboard",
+    start_url: "/",
     display: "standalone",
-    background_color: "#ffffff",
-    theme_color: "#0a0a0a",
+    background_color: "#0a0c10",
+    theme_color: "#0a0c10",
     icons: [
       { src: "/icon.svg", sizes: "any", type: "image/svg+xml" },
       { src: "/icon-192.png", sizes: "192x192", type: "image/png" },

@@ -1,8 +1,9 @@
-const CACHE_NAME = "gymlog-v1";
-// Only cache unauthenticated routes. Authed routes (e.g. /dashboard) redirect
-// when signed out, and cache.addAll rejects the whole batch on any non-2xx,
-// which would abort service-worker installation.
-const STATIC_ASSETS = ["/", "/sign-in", "/sign-up"];
+const CACHE_NAME = "gymlog-v2";
+// Only precache the public landing page. Never cache the auth pages
+// (/sign-in, /sign-up) — they embed Clerk CSRF tickets/nonces that go stale;
+// serving a cached copy makes Clerk reject the flow and bounce the user back,
+// which read as an endless sign-in loop in the PWA.
+const STATIC_ASSETS = ["/"];
 
 // Install: precache key pages
 self.addEventListener("install", (event) => {
@@ -36,6 +37,11 @@ self.addEventListener("fetch", (event) => {
 
   // API requests — network only (data changes too often)
   if (url.pathname.startsWith("/api/")) return;
+
+  // Auth pages — always network, never cache (stale Clerk tickets loop sign-in)
+  if (url.pathname.startsWith("/sign-in") || url.pathname.startsWith("/sign-up")) {
+    return;
+  }
 
   // Static assets — cache first (hashed filenames, never change)
   if (url.pathname.match(/\.(js|css|woff2?|png|jpg|svg)$/)) {
