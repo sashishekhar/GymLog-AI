@@ -253,24 +253,34 @@ text, never as HTML.
 
 All routes are JSON, authenticated (except as noted), and ownership-scoped.
 
-| Area             | Route(s)                                                                                                | Notes                                                           |
-| ---------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Workouts         | `GET/POST /api/workouts/sessions`                                                                       | List (user-scoped, `take:100`) / start from template            |
-|                  | `GET/PATCH/DELETE /api/workouts/sessions/[id]`                                                          | Per-session ownership via `findFirst({where:{id,userId}})`      |
-|                  | `GET /api/workouts/sessions/active`                                                                     | Current in-progress session                                     |
-|                  | `GET/POST /api/workouts/sessions/[id]/exercises`                                                        | Exercises within a session                                      |
-|                  | `GET /api/workouts/exercises/[id]/previous`                                                             | Prior-performance recall                                        |
-|                  | `GET/POST /api/workouts/exercises/[id]/sets`                                                            | Set logging (server-assigned order)                             |
-|                  | `GET/PATCH/DELETE /api/workouts/sets/[id]`                                                              | Ownership walked via session; renumbers siblings on delete      |
-| Exercises        | `GET/POST /api/exercises`                                                                               | `scope` filter: own / public / all; POST scoped to `user.id`    |
-| Templates        | `GET/POST /api/templates`, `GET/PATCH/DELETE /api/templates/[id]`                                       | `assertExercisesUsable()` on write                              |
-| Routines         | `GET/POST /api/routines`, `GET/PATCH/DELETE /api/routines/[id]`                                         | Weekly routine manager                                          |
-| Nutrition        | `GET/POST /api/nutrition/meals`                                                                         | POST rate-limited → Gemini parse → transactional food reconcile |
-| Weight           | `GET/POST /api/weight`                                                                                  |                                                                 |
-| Body measurement | `GET/POST /api/body-measurement`                                                                        |                                                                 |
-| Progress         | `GET /api/progress/prs/[exerciseId]`                                                                    | Personal records for an exercise                                |
-| Analytics        | `GET /api/analytics/overview`                                                                           | Date-bounded aggregates (`take:500` cap)                        |
-| AI Coach         | `GET /api/ai/coach/{next-workout,progressive-overload,plateaus,weekly-analysis,monthly-summary,deload}` | Rate-limited, cache-aware, Zod-validated, fallback responses    |
+| Area             | Route(s)                                                                                                | Notes                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Workouts         | `GET/POST /api/workouts/sessions`                                                                       | List (user-scoped, `take:100`) / start from template              |
+|                  | `GET/PATCH/DELETE /api/workouts/sessions/[id]`                                                          | Per-session ownership via `findFirst({where:{id,userId}})`        |
+|                  | `GET /api/workouts/sessions/active`                                                                     | Current in-progress session                                       |
+|                  | `GET/POST /api/workouts/sessions/[id]/exercises`                                                        | Exercises within a session                                        |
+|                  | `GET /api/workouts/exercises/[id]/previous`                                                             | Prior-performance recall                                          |
+|                  | `GET/POST /api/workouts/exercises/[id]/sets`                                                            | Set logging (server-assigned order)                               |
+|                  | `GET/PATCH/DELETE /api/workouts/sets/[id]`                                                              | Ownership walked via session; renumbers siblings on delete        |
+| Exercises        | `GET/POST /api/exercises`                                                                               | `scope` filter: own / public / all; POST scoped to `user.id`      |
+| Templates        | `GET/POST /api/templates`, `GET/PATCH/DELETE /api/templates/[id]`                                       | `assertExercisesUsable()` on write                                |
+| Routines         | `GET/POST /api/routines`, `GET/PATCH/DELETE /api/routines/[id]`                                         | Weekly routine manager                                            |
+|                  | `GET/POST /api/routines/active`                                                                         | Activate / deactivate a routine (transactional un-flag + flag)    |
+|                  | `GET /api/routines/today`                                                                               | Today's scheduled workout from the active routine                 |
+| Nutrition        | `GET/POST /api/nutrition/meals`                                                                         | POST rate-limited → Gemini parse → transactional food reconcile   |
+|                  | `GET/POST /api/nutrition/foods`                                                                         | Custom food library; dedupe by normalized name (`P2002` safe)     |
+| Weight           | `GET/POST /api/weight`                                                                                  |                                                                   |
+| Body measurement | `GET/POST /api/body-measurement`                                                                        |                                                                   |
+| Progress         | `GET /api/progress/prs/[exerciseId]`                                                                    | Personal records for an exercise (max weight per rep count)       |
+| Analytics        | `GET /api/analytics/overview`                                                                           | Date-bounded aggregates (`take:500` cap)                          |
+|                  | `GET /api/analytics/volume`                                                                             | Weekly / monthly volume trends (`range` param: 7d/30d/90d/1y/all) |
+|                  | `GET /api/analytics/muscle-groups`                                                                      | Muscle-group volume distribution with chart palette               |
+|                  | `GET /api/analytics/prs`                                                                                | PR timeline with estimated 1RM (Epley formula)                    |
+|                  | `GET /api/analytics/nutrition`                                                                          | Daily / weekly macro trends                                       |
+|                  | `GET /api/analytics/body-composition`                                                                   | Weight + measurement history                                      |
+|                  | `GET /api/analytics/consistency`                                                                        | Sessions/week, streaks, planned-vs-actual adherence               |
+| Suggestions      | `POST /api/suggestions`                                                                                 | One-way customer feedback (rate-limited, no read endpoint)        |
+| AI Coach         | `GET /api/ai/coach/{next-workout,progressive-overload,plateaus,weekly-analysis,monthly-summary,deload}` | Rate-limited, cache-aware, Zod-validated, fallback responses      |
 
 All errors are normalized through `withApi()` → `apiError()` (JSON with a `code`
 field, Prisma error codes mapped, optional Sentry capture).

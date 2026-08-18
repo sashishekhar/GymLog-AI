@@ -9,6 +9,7 @@ import { MobileNav } from "@/components/navigation/mobile-nav";
 import { LandingGuard } from "@/components/navigation/landing-guard";
 import { SuggestionBox } from "@/components/suggestion/suggestion-box";
 import { ToastProvider } from "@/components/ui/toast";
+import { Analytics } from "@vercel/analytics/next";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -58,6 +59,7 @@ export default function RootLayout({
           <SwRegister />
         </body>
       </html>
+      <Analytics />
     </ClerkProvider>
   );
 }

@@ -7,6 +7,9 @@ const isPublicRoute = createRouteMatcher([
   "/sign-up(.*)",
   "/_next/static(.*)",
   "/favicon.ico",
+  // Health check must be reachable without auth so uptime monitors and the
+  // backup/restore runbook can verify the app + DB are alive.
+  "/api/health",
 ]);
 
 export default clerkMiddleware(async (auth, request) => {
