@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs";
 
 const securityHeaders = [
   {
@@ -60,4 +61,17 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// withSentryConfig wires up the instrumentation hooks (client/server/edge
+// config auto-loading, source-map upload, and route-request error capture).
+// Without it, only manual Sentry.* calls worked and client errors never arrived.
+// org/project/authToken are read from SENTRY_ORG / SENTRY_PROJECT /
+// SENTRY_AUTH_TOKEN (source-map upload needs the token; events still send
+// without it, so leave authToken unset unless you want symbolication).
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  // Source maps upload requires an auth token; skip if not configured so the
+  // build never fails on a missing token.
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: true,
+});
