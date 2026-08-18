@@ -12,6 +12,7 @@ import {
   Weight,
   Play,
   Trophy,
+  Check,
   BarChart3,
   Sparkles,
   CalendarDays,
@@ -58,6 +59,7 @@ interface WeightLog {
 }
 interface AgendaData {
   hasRoutine: boolean;
+  isCompleted?: boolean;
   isRestDay?: boolean;
   isSummaryDay?: boolean;
   routine?: { id: string; name: string };
@@ -65,7 +67,9 @@ interface AgendaData {
     id: string;
     name: string;
     exercises: Array<{
-      exercise: { name: string };
+      exerciseId: string;
+      exerciseName: string;
+      primaryMuscleGroup?: string | null;
       targetSets?: number | null;
       targetRepsMin?: number | null;
       targetRepsMax?: number | null;
@@ -248,16 +252,25 @@ export function DashboardOverview() {
                   {agenda.template.name}
                 </h2>
                 <p className="mt-2 text-sm text-[#94a3b8]">
-                  {agenda.template.exercises.length} exercises
+                  {agenda.isCompleted
+                    ? "Completed — nice work today."
+                    : `${agenda.template.exercises.length} exercises`}
                 </p>
               </div>
-              <Link
-                href={`/workouts?start=${agenda.template.id}`}
-                className="glass-button-lime inline-flex items-center gap-2 px-6 py-3.5 text-sm"
-              >
-                <Play className="h-4 w-4 fill-current" />
-                Start workout
-              </Link>
+              {agenda.isCompleted ? (
+                <span className="glass-button-lime inline-flex cursor-default items-center gap-2 px-6 py-3.5 text-sm opacity-90">
+                  <Check className="h-4 w-4" />
+                  Done
+                </span>
+              ) : (
+                <Link
+                  href={`/workouts/active?start=${agenda.template.id}`}
+                  className="glass-button-lime inline-flex items-center gap-2 px-6 py-3.5 text-sm"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  Start workout
+                </Link>
+              )}
             </div>
             <div className="border-t border-white/10 px-6 py-4">
               <div className="flex flex-wrap gap-2">
@@ -266,7 +279,7 @@ export function DashboardOverview() {
                     key={i}
                     className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-[#94a3b8]"
                   >
-                    {ex.exercise.name}
+                    {ex.exerciseName}
                   </span>
                 ))}
                 {agenda.template.exercises.length > 6 && (

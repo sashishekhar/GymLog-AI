@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { ActiveWorkoutSession } from "@/components/workouts/active-workout-session";
@@ -95,14 +95,57 @@ export default function ActiveWorkoutPage() {
       toast.error(getApiErrorMessage(error, "Could not discard the workout.")),
   });
 
+  // The dashboard deep-links straight here as `/workouts/active?start=<id>`,
+  // so this page owns starting (or resuming) the session — no more bouncing
+  // through the /workouts templates page and a second "Resume" tap.
+  const startSession = useMutation({
+    mutationFn: (payload: { templateId?: string; name?: string }) =>
+      api.post<ActiveSession>("/api/workouts/sessions", payload),
+    onSuccess: (session) => {
+      // Seed + refetch so the query below renders the just-created session.
+      queryClient.setQueryData<ActiveSession | null>(
+        queryKeys.activeSession,
+        session,
+      );
+      queryClient.invalidateQueries({ queryKey: queryKeys.activeSession });
+      queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+      toast.success(`Started ${session.name}.`);
+    },
+    onError: (error) =>
+      toast.error(getApiErrorMessage(error, "Could not start the workout.")),
+  });
+
   // Finish invalidates the coarse aggregates the history timeline + dashboard
   // streak read, plus this page's own active-session key so the cache doesn't
-  // keep a COMPLETED session under ["sessions","active"].
+  // keep a COMPLETED session under ["sessions","active"]. routineToday is
+  // invalidated too so the dashboard's "Today's Workout" card flips to "Done"
+  // once the session is completed.
   const refreshAll = async () => {
     queryClient.invalidateQueries({ queryKey: queryKeys.activeSession });
     queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
     queryClient.invalidateQueries({ queryKey: queryKeys.analytics.overview });
+    queryClient.invalidateQueries({ queryKey: queryKeys.routineToday });
   };
+
+  // Consume the dashboard's `/workouts/active?start=<templateId>` deep link:
+  // start that template's session once the active-session query has resolved.
+  // If a session is ALREADY live, we must not create a second one (only one
+  // can be active) — just resume it. Drop the query param once handled so a
+  // refresh can't silently start a duplicate.
+  const searchParams = useSearchParams();
+  const startTemplateId = searchParams.get("start");
+  const startedFromLink = useRef(false);
+
+  useEffect(() => {
+    if (startedFromLink.current) return;
+    if (startTemplateId && !isLoading) {
+      startedFromLink.current = true;
+      if (!activeSession) {
+        startSession.mutate({ templateId: startTemplateId });
+      }
+      router.replace("/workouts/active", { scroll: false });
+    }
+  }, [startTemplateId, isLoading, activeSession, startSession, router]);
 
   // Finish lands here (via ActiveWorkoutSession's onClose). Replace, not push:
   // after completion this page has nothing left to show, so Back should not

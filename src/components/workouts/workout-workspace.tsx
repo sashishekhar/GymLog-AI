@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Pencil, Play } from "lucide-react";
 
@@ -81,6 +81,7 @@ type TemplateExerciseInput = {
 
 export function WorkoutWorkspace() {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const [exerciseName, setExerciseName] = useState("");
   const [primaryMuscleGroup, setPrimaryMuscleGroup] = useState("");
   const [exerciseCategory, setExerciseCategory] = useState("STRENGTH");
@@ -274,7 +275,6 @@ export function WorkoutWorkspace() {
   // Only one workout can be live at a time (the resume banner + active page
   // assume that). If the user tries to start another while one exists, tell
   // them how to resolve it instead of silently stranding the older session.
-  // Memoized because the deep-link effect below depends on it.
   const handleStartSession = useCallback(
     (payload: { templateId?: string; name?: string }) => {
       if (resumeActiveSession) {
@@ -288,34 +288,11 @@ export function WorkoutWorkspace() {
     [resumeActiveSession, startSession, toast],
   );
 
-  // Consume the dashboard's `/workouts?start=<templateId>` deep link: start
-  // the requested template once, then drop the query param so a refresh of
-  // the page can't silently start a duplicate session. Landing on /workouts/active
-  // happens inside startSession.onSuccess, after the POST has actually created
-  // the session.
-  const searchParams = useSearchParams();
-  const router = useRouter();
-  const startTemplateId = searchParams.get("start");
-  const startedFromLink = useRef(false);
-
   useEffect(() => {
     return () => {
       isMountedRef.current = false;
     };
   }, []);
-
-  useEffect(() => {
-    if (!startTemplateId || templates.length === 0 || startedFromLink.current) {
-      return;
-    }
-    const template = templates.find((item) => item.id === startTemplateId);
-    if (!template) {
-      return;
-    }
-    startedFromLink.current = true;
-    handleStartSession({ templateId: template.id });
-    router.replace("/workouts", { scroll: false });
-  }, [startTemplateId, templates, startSession, router, handleStartSession]);
 
   const addExerciseRow = () => {
     setTemplateExercises((current) => [

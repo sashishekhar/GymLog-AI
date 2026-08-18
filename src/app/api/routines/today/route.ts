@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { withApi } from "@/lib/api-helpers";
+import { toLocalDateKey } from "@/lib/utils";
 
 const DAY_NAMES = [
   "SUNDAY",
@@ -81,13 +82,40 @@ export const GET = withApi(async () => {
     });
   }
 
+  const templateId = todayDay.workoutTemplate.id;
+  const todayKey = toLocalDateKey(new Date());
+
+  // A session "counts" for today's card if it targets this template and was
+  // either finished today or is still in progress/paused. Surfacing this lets
+  // the dashboard switch the card from "Start workout" to "Done"/"Resume" once
+  // the workout is actually logged — the route must report it because the
+  // client can't reliably tell which session maps to today's template.
+  const todaysSession = await db.workoutSession.findFirst({
+    where: {
+      userId: user.id,
+      templateId,
+      OR: [
+        {
+          status: "COMPLETED",
+          completedAt: { gte: new Date(`${todayKey}T00:00:00`) },
+        },
+        { status: { in: ["IN_PROGRESS", "PAUSED"] } },
+      ],
+    },
+    orderBy: { startedAt: "desc" },
+    select: { id: true, status: true },
+  });
+
+  const isCompleted = todaysSession?.status === "COMPLETED";
+
   return NextResponse.json({
     hasRoutine: true,
     routine: { id: activeRoutine.id, name: activeRoutine.name },
     isRestDay: false,
     isSummaryDay,
+    isCompleted,
     template: {
-      id: todayDay.workoutTemplate.id,
+      id: templateId,
       name: todayDay.workoutTemplate.name,
       description: todayDay.workoutTemplate.description,
       exercises: todayDay.workoutTemplate.templateExercises.map((te) => ({
