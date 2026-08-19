@@ -11,6 +11,8 @@ import { GlassSelect } from "@/components/ui/glass-select";
 import { useToast } from "@/components/ui/toast";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingDots } from "@/components/ui/loading-dots";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError, getApiErrorMessage } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -41,6 +43,34 @@ type Meal = {
   notes: string | null;
   items: MealItem[];
 };
+
+function MealSkeleton() {
+  return (
+    <div className="animate-pulse rounded-xl border border-white/10 bg-white/5 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <Skeleton className="h-5 w-24" />
+          <Skeleton className="mt-1 h-4 w-16" />
+          <Skeleton className="mt-2 h-4 w-48" />
+        </div>
+      </div>
+      <div className="mt-3 space-y-2">
+        {Array.from({ length: 3 }, (_, i) => (
+          <Skeleton key={i} className="h-10 w-full" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function MacroCardSkeleton({ label }: { label: string }) {
+  return (
+    <div className="animate-pulse rounded-xl border border-white/10 bg-[#131921]/60 p-4 backdrop-blur-md">
+      <Skeleton className="mb-2 h-4 w-20" />
+      <Skeleton className="h-8 w-24" />
+    </div>
+  );
+}
 
 export function NutritionDashboard({
   hasGeminiKey,
@@ -142,6 +172,51 @@ export function NutritionDashboard({
     },
   });
 
+  const deleteMealMutation = useMutation({
+    mutationFn: (mealId: string) =>
+      api.del(`/api/nutrition/meals?id=${mealId}`),
+    onSuccess: () => {
+      toast.success("Meal deleted.");
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.meals(selectedDate),
+      });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.meals(toDateInput(new Date())),
+      });
+    },
+    onError: (error) =>
+      toast.error(getApiErrorMessage(error, "Could not delete the meal.")),
+  });
+
+  const updateMealMutation = useMutation({
+    mutationFn: ({
+      mealId,
+      body,
+    }: {
+      mealId: string;
+      body: {
+        notes?: string;
+        type?: string;
+        description?: string;
+        eatenAt?: string;
+      };
+    }) => api.patch(`/api/nutrition/meals?id=${mealId}`, body),
+    onSuccess: () => {
+      toast.success("Meal updated.");
+      setUpdatingMealId(null);
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.meals(selectedDate),
+      });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.meals(toDateInput(new Date())),
+      });
+    },
+    onError: (error) => {
+      setUpdatingMealId(null);
+      toast.error(getApiErrorMessage(error, "Could not update the meal."));
+    },
+  });
+
   const handleLogMeal = (event: React.FormEvent) => {
     event.preventDefault();
 
@@ -155,6 +230,56 @@ export function NutritionDashboard({
       eatenAt: new Date(`${mealDate}T${mealTime}`).toISOString(),
       description,
     });
+  };
+
+  const [editingMealId, setEditingMealId] = useState<string | null>(null);
+  const [editDescription, setEditDescription] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [editType, setEditType] = useState("BREAKFAST");
+  // Meal ID currently being updated (shows skeleton while PATCH runs)
+  const [updatingMealId, setUpdatingMealId] = useState<string | null>(null);
+
+  const editMeal = (meal: Meal) => {
+    setEditingMealId(meal.id);
+    // Extract original description from notes (stored as "Description: <desc>\n\nAnalysis: <analysis>")
+    const originalDesc =
+      meal.notes?.replace("Description: ", "").split("\n\nAnalysis: ")[0] || "";
+    setEditDescription(originalDesc);
+    setEditNotes(meal.notes || "");
+    setEditType(meal.type);
+  };
+
+  const saveEdit = (mealId: string) => {
+    setUpdatingMealId(mealId);
+    updateMealMutation.mutate({
+      mealId,
+      body: { notes: editNotes, type: editType, description: editDescription },
+    });
+    setEditingMealId(null);
+    setEditDescription("");
+    setEditNotes("");
+  };
+
+  const cancelEdit = () => {
+    setEditingMealId(null);
+    setEditDescription("");
+    setEditNotes("");
+  };
+
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [mealToDelete, setMealToDelete] = useState<string | null>(null);
+
+  const requestDelete = (mealId: string) => {
+    setMealToDelete(mealId);
+    setDeleteConfirmOpen(true);
+  };
+
+  const executeDelete = () => {
+    if (mealToDelete) {
+      deleteMealMutation.mutate(mealToDelete);
+    }
+    setDeleteConfirmOpen(false);
+    setMealToDelete(null);
   };
 
   return (
@@ -230,7 +355,7 @@ export function NutritionDashboard({
               value={description}
               onChange={(event) => setDescription(event.target.value)}
               className="mt-1 min-h-40 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#eeff00]"
-              placeholder="Example: Grilled chicken salad with mixed greens, avocado, tomatoes, feta cheese, olive oil dressing, and a side of quinoa."
+              placeholder="Example: 100 gm grilled chicken breast, 150 gm quinoa, 100 gm mixed greens, 50 gm avocado, 30 gm feta cheese, 10 ml olive oil dressing."
             />
           </label>
 
@@ -278,26 +403,37 @@ export function NutritionDashboard({
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <GlassStat
-            label="CALORIES"
-            value={summary.calories.toFixed(0)}
-            hover={false}
-          />
-          <GlassStat
-            label="PROTEIN"
-            value={`${summary.protein.toFixed(0)} g`}
-            hover={false}
-          />
-          <GlassStat
-            label="CARBS"
-            value={`${summary.carbs.toFixed(0)} g`}
-            hover={false}
-          />
-          <GlassStat
-            label="FAT"
-            value={`${summary.fat.toFixed(0)} g`}
-            hover={false}
-          />
+          {updatingMealId ? (
+            <>
+              <MacroCardSkeleton label="CALORIES" />
+              <MacroCardSkeleton label="PROTEIN" />
+              <MacroCardSkeleton label="CARBS" />
+              <MacroCardSkeleton label="FAT" />
+            </>
+          ) : (
+            <>
+              <GlassStat
+                label="CALORIES"
+                value={summary.calories.toFixed(0)}
+                hover={false}
+              />
+              <GlassStat
+                label="PROTEIN"
+                value={`${summary.protein.toFixed(0)} g`}
+                hover={false}
+              />
+              <GlassStat
+                label="CARBS"
+                value={`${summary.carbs.toFixed(0)} g`}
+                hover={false}
+              />
+              <GlassStat
+                label="FAT"
+                value={`${summary.fat.toFixed(0)} g`}
+                hover={false}
+              />
+            </>
+          )}
         </div>
 
         <div className="mt-6 space-y-3">
@@ -315,47 +451,133 @@ export function NutritionDashboard({
               }}
             />
           ) : (
-            meals.map((meal) => (
-              <div
-                key={meal.id}
-                className="rounded-xl border border-white/10 bg-white/5 p-4"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h3 className="font-heading font-semibold text-white">
-                      {meal.type.charAt(0) + meal.type.slice(1).toLowerCase()}
-                    </h3>
-                    <p className="mt-1 text-sm text-[#94a3b8]">
-                      {new Date(meal.eatenAt).toLocaleString(undefined, {
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })}
-                    </p>
-                    {meal.notes ? (
-                      <p className="mt-2 text-sm whitespace-pre-wrap text-[#94a3b8]">
-                        {String(meal.notes)}
-                      </p>
-                    ) : null}
+            meals.map((meal) => {
+              const isEditing = editingMealId === meal.id;
+              const isUpdating = updatingMealId === meal.id;
+
+              // Show skeleton while updating (after Save clicked, before mutation completes)
+              if (isUpdating) {
+                return <MealSkeleton key={meal.id} />;
+              }
+
+              return (
+                <div
+                  key={meal.id}
+                  className="rounded-xl border border-white/10 bg-white/5 p-4"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      {isEditing ? (
+                        <>
+                          <GlassSelect
+                            value={editType}
+                            onChange={setEditType}
+                            options={[
+                              { value: "BREAKFAST", label: "Breakfast" },
+                              { value: "LUNCH", label: "Lunch" },
+                              { value: "DINNER", label: "Dinner" },
+                              { value: "SNACK", label: "Snack" },
+                            ]}
+                            className="inline-block w-auto"
+                          />
+                          <textarea
+                            value={editDescription}
+                            onChange={(e) => setEditDescription(e.target.value)}
+                            className="mt-2 min-h-24 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#eeff00]"
+                            placeholder="Example: 100 gm grilled chicken breast, 150 gm quinoa..."
+                          />
+                        </>
+                      ) : (
+                        <>
+                          <h3 className="font-heading font-semibold text-white">
+                            {meal.type.charAt(0) +
+                              meal.type.slice(1).toLowerCase()}
+                          </h3>
+                          <p className="mt-1 text-sm text-[#94a3b8]">
+                            {new Date(meal.eatenAt).toLocaleString(undefined, {
+                              hour: "numeric",
+                              minute: "2-digit",
+                            })}
+                          </p>
+                          {meal.notes ? (
+                            <p className="mt-2 text-sm whitespace-pre-wrap text-[#94a3b8]">
+                              {String(meal.notes)}
+                            </p>
+                          ) : null}
+                        </>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {isEditing ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => saveEdit(meal.id)}
+                            disabled={updateMealMutation.isPending}
+                            className="text-xs font-medium text-[#eeff00] transition hover:text-[#d4e000]"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={cancelEdit}
+                            className="text-xs font-medium text-[#94a3b8] transition hover:text-white"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => editMeal(meal)}
+                            disabled={updateMealMutation.isPending}
+                            className="text-xs font-medium text-[#eeff00] transition hover:text-[#d4e000]"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => requestDelete(meal.id)}
+                            disabled={deleteMealMutation.isPending}
+                            className="text-xs font-medium text-red-400 transition hover:text-red-300"
+                          >
+                            Delete
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
+                  <ul className="mt-3 space-y-2">
+                    {meal.items.map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex items-center justify-between rounded-lg border border-white/10 bg-[#131921]/60 px-3 py-2 text-sm"
+                      >
+                        <span className="text-white">{item.food.name}</span>
+                        <span className="text-[#94a3b8]">
+                          {String(item.quantity)} serving(s)
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-                <ul className="mt-3 space-y-2">
-                  {meal.items.map((item) => (
-                    <li
-                      key={item.id}
-                      className="flex items-center justify-between rounded-lg border border-white/10 bg-[#131921]/60 px-3 py-2 text-sm"
-                    >
-                      <span className="text-white">{item.food.name}</span>
-                      <span className="text-[#94a3b8]">
-                        {String(item.quantity)} serving(s)
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </section>
+
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        onOpenChange={setDeleteConfirmOpen}
+        title="Delete meal?"
+        description="This will remove the meal and its macros from your daily totals. This cannot be undone."
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        destructive
+        onConfirm={executeDelete}
+      />
     </div>
   );
 }

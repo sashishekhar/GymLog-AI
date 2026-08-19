@@ -210,6 +210,39 @@ function normalizeAnalysisText(
   return trimmed;
 }
 
+// Shared types and helpers (module scope so both POST and PATCH can use them).
+type ParsedMacros = {
+  servingSize: number;
+  servingUnit: string;
+  calories: number;
+  proteinGrams: number;
+  carbGrams: number;
+  fatGrams: number;
+};
+
+function hasRealMacros(macros: {
+  calories: unknown;
+  proteinGrams: unknown;
+  carbGrams: unknown;
+  fatGrams: unknown;
+}) {
+  return (
+    toNumber(macros.calories) > 0 ||
+    toNumber(macros.proteinGrams) > 0 ||
+    toNumber(macros.carbGrams) > 0 ||
+    toNumber(macros.fatGrams) > 0
+  );
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code: string }).code === "P2002"
+  );
+}
+
 const mealParseSystemPrompt = `You are a nutrition analyst. A user gives a meal description with ingredients, quantities, and preparation details. Return only a valid JSON object matching this schema:
 {
   "items": [
@@ -369,38 +402,6 @@ export const POST = withApi(async (request: Request) => {
     }
   }
 
-  type ParsedMacros = {
-    servingSize: number;
-    servingUnit: string;
-    calories: number;
-    proteinGrams: number;
-    carbGrams: number;
-    fatGrams: number;
-  };
-
-  function hasRealMacros(macros: {
-    calories: unknown;
-    proteinGrams: unknown;
-    carbGrams: unknown;
-    fatGrams: unknown;
-  }) {
-    return (
-      toNumber(macros.calories) > 0 ||
-      toNumber(macros.proteinGrams) > 0 ||
-      toNumber(macros.carbGrams) > 0 ||
-      toNumber(macros.fatGrams) > 0
-    );
-  }
-
-  function isUniqueViolation(error: unknown): boolean {
-    return (
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      (error as { code: string }).code === "P2002"
-    );
-  }
-
   // Resolve each unique ingredient to its canonical food row BEFORE the
   // transaction. These are reads, and the interactive transaction below holds
   // a pooled connection for its whole lifetime — doing the bulk of the queries
@@ -543,4 +544,228 @@ export const POST = withApi(async (request: Request) => {
   });
 
   return NextResponse.json(meal, { status: 201 });
+});
+
+/** DELETE /api/nutrition/meals?id=<mealId> */
+export const DELETE = withApi(async (request: Request) => {
+  const user = await getCurrentUser();
+  const url = new URL(request.url);
+  const mealId = url.searchParams.get("id");
+
+  if (!mealId) {
+    return NextResponse.json({ error: "Meal ID is required" }, { status: 400 });
+  }
+
+  // Ownership check: only the meal's owner can delete it.
+  const meal = await db.meal.findFirst({
+    where: { id: mealId, userId: user.id },
+    include: { items: true },
+  });
+
+  if (!meal) {
+    return NextResponse.json({ error: "Meal not found" }, { status: 404 });
+  }
+
+  // Delete the meal (cascades to MealItem via Prisma schema).
+  await db.meal.delete({ where: { id: mealId } });
+
+  return NextResponse.json({ success: true });
+});
+
+/** PATCH /api/nutrition/meals?id=<mealId> — updates notes/description/type.
+ *  If `description` is provided, re-parses the meal via Gemini (like POST) and
+ *  replaces the meal items with the new analysis. Otherwise only notes/type are updated. */
+export const PATCH = withApi(async (request: Request) => {
+  const user = await getCurrentUser();
+  const url = new URL(request.url);
+  const mealId = url.searchParams.get("id");
+
+  if (!mealId) {
+    return NextResponse.json({ error: "Meal ID is required" }, { status: 400 });
+  }
+
+  const body = await request.json().catch(() => ({}));
+  const { notes, type, description, eatenAt } = body;
+
+  const existingMeal = await db.meal.findFirst({
+    where: { id: mealId, userId: user.id },
+    include: { items: { include: { food: true } } },
+  });
+
+  if (!existingMeal) {
+    return NextResponse.json({ error: "Meal not found" }, { status: 404 });
+  }
+
+  // If no description change, just update notes/type (lightweight path).
+  if (!description) {
+    const updated = await db.meal.update({
+      where: { id: mealId },
+      data: {
+        ...(notes !== undefined && { notes }),
+        ...(type !== undefined && { type }),
+      },
+      include: {
+        items: { include: { food: true }, orderBy: { createdAt: "asc" } },
+      },
+    });
+    return NextResponse.json(updated);
+  }
+
+  // Description changed → re-parse the meal via the same pipeline as POST.
+  // Reuse the meal's original time unless a new eatenAt is provided.
+  const mealTime = eatenAt ?? existingMeal.eatenAt.toISOString();
+  const mealType = type ?? existingMeal.type;
+
+  // Parse via Gemini (with fallback) — reuse existing helpers from POST.
+  const parseResult = await parseMealWithGemini(description);
+
+  if (!parseResult.success) {
+    console.error("[MEAL_PATCH_PARSE] parse failed");
+    // Still update notes/type even if parse failed; return current meal.
+    const updated = await db.meal.update({
+      where: { id: mealId },
+      data: {
+        notes: `Description: ${description}\n\nAnalysis: ${parseResult.data.analysis}`,
+        type: mealType,
+      },
+      include: {
+        items: { include: { food: true }, orderBy: { createdAt: "asc" } },
+      },
+    });
+    return NextResponse.json(updated);
+  }
+
+  const mealNutrition = parseResult.data;
+
+  // Re-resolve foods for the new items (same logic as POST).
+  const resolvedByName = new Map<
+    string,
+    | { kind: "existing"; foodId: string; reconcile?: ParsedMacros }
+    | { kind: "new" }
+  >();
+
+  for (const item of mealNutrition.items) {
+    const name = item.name.trim().replace(/\s+/g, " ");
+    const key = name.toLowerCase();
+    if (resolvedByName.has(key)) continue;
+
+    const existing = await db.food.findFirst({
+      where: {
+        userId: user.id,
+        name: { equals: name, mode: "insensitive" },
+      },
+      select: {
+        id: true,
+        calories: true,
+        proteinGrams: true,
+        carbGrams: true,
+        fatGrams: true,
+      },
+    });
+
+    resolvedByName.set(
+      key,
+      existing
+        ? {
+            kind: "existing",
+            foodId: existing.id,
+            reconcile:
+              !hasRealMacros(existing) && hasRealMacros(item)
+                ? {
+                    servingSize: item.servingSize,
+                    servingUnit: item.servingUnit,
+                    calories: item.calories,
+                    proteinGrams: item.proteinGrams,
+                    carbGrams: item.carbGrams,
+                    fatGrams: item.fatGrams,
+                  }
+                : undefined,
+          }
+        : { kind: "new" },
+    );
+  }
+
+  // Replace meal items in a transaction.
+  const meal = await db.$transaction(async (tx) => {
+    // Delete old meal items.
+    await tx.mealItem.deleteMany({ where: { mealId } });
+
+    const foodIdByName = new Map<string, string>();
+    const itemCreates: Array<{ foodId: string; quantity: number }> = [];
+
+    for (const item of mealNutrition.items) {
+      const name = item.name.trim().replace(/\s+/g, " ");
+      const key = name.toLowerCase();
+      let foodId = foodIdByName.get(key);
+
+      if (!foodId) {
+        const resolved = resolvedByName.get(key)!;
+
+        if (resolved.kind === "existing") {
+          foodId = resolved.foodId;
+          if (resolved.reconcile) {
+            await tx.food.update({
+              where: { id: resolved.foodId },
+              data: resolved.reconcile,
+            });
+          }
+        } else {
+          try {
+            const created = await tx.food.create({
+              data: {
+                userId: user.id,
+                name,
+                brand: null,
+                servingSize: item.servingSize,
+                servingUnit: item.servingUnit,
+                calories: item.calories,
+                proteinGrams: item.proteinGrams,
+                carbGrams: item.carbGrams,
+                fatGrams: item.fatGrams,
+              },
+            });
+            foodId = created.id;
+          } catch (error) {
+            if (!isUniqueViolation(error)) throw error;
+            const winner = await tx.food.findFirst({
+              where: {
+                userId: user.id,
+                name: { equals: name, mode: "insensitive" },
+              },
+              select: { id: true },
+            });
+            if (!winner) throw error;
+            foodId = winner.id;
+          }
+        }
+        foodIdByName.set(key, foodId);
+      }
+
+      itemCreates.push({ foodId, quantity: item.quantity });
+    }
+
+    return tx.meal.update({
+      where: { id: mealId },
+      data: {
+        type: mealType,
+        eatenAt: new Date(mealTime),
+        notes: `Description: ${description}\n\nAnalysis: ${normalizeAnalysisText(
+          mealNutrition.analysis,
+          description,
+          mealNutrition.items,
+        )}`,
+        items: {
+          create: itemCreates,
+        },
+      },
+      include: {
+        items: {
+          include: { food: true },
+          orderBy: { createdAt: "asc" },
+        },
+      },
+    });
+  });
+
+  return NextResponse.json(meal);
 });
