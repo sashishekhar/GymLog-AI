@@ -22,6 +22,7 @@ type WorkoutExercise = {
   id: string;
   order: number;
   notes: string | null;
+  targetSets: number | null;
   exercise: {
     id: string;
     name: string;
@@ -519,20 +520,29 @@ export function ActiveWorkoutSession({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {session.workoutExercises.map((exercise) => (
-            <button
-              key={exercise.id}
-              type="button"
-              onClick={() => setSelectedExerciseId(exercise.id)}
-              className={`cursor-pointer rounded-full border px-3 py-1.5 text-sm transition ${
-                selectedExerciseId === exercise.id
-                  ? "border-[#eeff00]/20 bg-[#eeff00]/10 font-medium text-[#eeff00]"
-                  : "border-white/10 bg-white/5 text-[#94a3b8] hover:text-white"
-              }`}
-            >
-              {exercise.exercise.name}
-            </button>
-          ))}
+          {session.workoutExercises.map((exercise) => {
+            const isComplete = exercise.targetSets
+              ? exercise.sets.length >= exercise.targetSets
+              : false;
+            const isSelected = selectedExerciseId === exercise.id;
+            return (
+              <button
+                key={exercise.id}
+                type="button"
+                onClick={() => setSelectedExerciseId(exercise.id)}
+                className={`cursor-pointer rounded-full border px-3 py-1.5 text-sm transition ${
+                  isComplete
+                    ? "border-[#eeff00]/20 bg-[#eeff00]/10 font-medium text-[#eeff00]"
+                    : isSelected
+                      ? "border-[#eeff00]/20 bg-[#eeff00]/10 font-medium text-[#eeff00]"
+                      : "border-white/10 bg-white/5 text-[#94a3b8] hover:text-white"
+                }`}
+              >
+                {exercise.exercise.name}
+                {isComplete && <span className="ml-1.5 text-[#eeff00]">✓</span>}
+              </button>
+            );
+          })}
         </div>
       </div>
 

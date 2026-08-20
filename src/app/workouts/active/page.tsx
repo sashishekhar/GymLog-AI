@@ -25,6 +25,7 @@ type WorkoutExercise = {
   id: string;
   order: number;
   notes: string | null;
+  targetSets: number | null;
   exercise: {
     id: string;
     name: string;

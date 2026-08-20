@@ -82,6 +82,7 @@ export const POST = withApi(async (request) => {
             exerciseId: templateExercise.exerciseId,
             order: templateExercise.order ?? index + 1,
             notes: templateExercise.notes ?? null,
+            targetSets: templateExercise.targetSets ?? null,
           },
         }),
       ),

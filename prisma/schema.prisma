@@ -187,6 +187,7 @@ model WorkoutExercise {
   exerciseId     String
   order          Int
   notes          String?
+  targetSets     Int?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
   exercise       Exercise       @relation(fields: [exerciseId], references: [id], onDelete: Restrict)

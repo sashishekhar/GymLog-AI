@@ -98,11 +98,6 @@ export function WorkoutWorkspace() {
     null,
   );
   const toast = useToast();
-  // startSession.onSuccess navigates away; guard it so the push only fires
-  // while THIS page is still mounted (RQ mutations are fire-and-forget and are
-  // NOT cancelled on unmount, so without this a user who navigates away during
-  // the POST would be yanked back). Declared here, above the mutation.
-  const isMountedRef = useRef(true);
 
   // The exercises/templates/sessions queries back every read on the page.
   // Sessions feeds the history timeline AND the resume banner (which finds the
@@ -262,11 +257,7 @@ export function WorkoutWorkspace() {
       // The active session now lives on its own page (it identifies itself via
       // GET /api/workouts/sessions/active), so land there to log sets. Finish
       // and discard redirect back here.
-      // RQ mutations are fire-and-forget and are NOT cancelled when this page
-      // unmounts — guard against yanking a user who navigated away mid-POST.
-      if (isMountedRef.current) {
-        router.push("/workouts/active");
-      }
+      router.push("/workouts/active");
     },
     onError: (error) =>
       toast.error(getApiErrorMessage(error, "Could not start the workout.")),
@@ -287,12 +278,6 @@ export function WorkoutWorkspace() {
     },
     [resumeActiveSession, startSession, toast],
   );
-
-  useEffect(() => {
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
 
   const addExerciseRow = () => {
     setTemplateExercises((current) => [
