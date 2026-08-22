@@ -53,4 +53,6 @@ export const queryKeys = {
   /** Phase 5: previous-performance lookup for the active workout UI. */
   previousPerformance: (exerciseId: string) =>
     ["previousPerformance", exerciseId] as const,
+  /** Daily AI analysis for completed workouts. */
+  dailyAnalysis: (date: string) => ["dailyAnalysis", date] as const,
 } as const;

@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/toast";
 import { api, getApiErrorMessage } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 import { buildSetUpdatePayload } from "@/lib/training";
+import { toLocalDateKey } from "@/lib/utils";
 
 type WorkoutSet = {
   id: string;
@@ -310,6 +311,10 @@ export function ActiveWorkoutSession({
           queryKey: queryKeys.previousPerformance(exercise.exercise.id),
         });
       }
+      // Invalidate daily analysis so the AI re-analyzes with today's completed workout
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.dailyAnalysis(toLocalDateKey(new Date())),
+      });
       void onRefresh();
       onClose();
     },

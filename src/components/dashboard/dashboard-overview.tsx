@@ -24,6 +24,7 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { GlassStat } from "@/components/ui/glass-stat";
 import { PillBadge } from "@/components/ui/pill-badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DailyAnalysisCard } from "@/components/dashboard/daily-analysis";
 import { computeStreak } from "@/lib/streak";
 import { api } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
@@ -258,10 +259,52 @@ export function DashboardOverview() {
                 </p>
               </div>
               {agenda.isCompleted ? (
-                <span className="glass-button-lime inline-flex cursor-default items-center gap-2 px-6 py-3.5 text-sm opacity-90">
-                  <Check className="h-4 w-4" />
-                  Done
-                </span>
+                <>
+                  <div className="flex items-center gap-3 sm:hidden">
+                    <span className="glass-button-lime inline-flex cursor-default items-center gap-2 px-6 py-3.5 text-sm opacity-90">
+                      <Check className="h-4 w-4" />
+                      Done
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const el = document.getElementById(
+                          "daily-analysis-card",
+                        );
+                        el?.scrollIntoView({
+                          behavior: "smooth",
+                          block: "start",
+                        });
+                      }}
+                      className="glass-button-lime inline-flex items-center gap-2 px-4 py-3.5 text-sm"
+                    >
+                      <BarChart3 className="h-4 w-4" />
+                      View Analysis
+                    </button>
+                  </div>
+                  <div className="hidden items-center gap-3 sm:flex">
+                    <span className="glass-button-lime inline-flex cursor-default items-center gap-2 px-6 py-3.5 text-sm opacity-90">
+                      <Check className="h-4 w-4" />
+                      Done
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const el = document.getElementById(
+                          "daily-analysis-card",
+                        );
+                        el?.scrollIntoView({
+                          behavior: "smooth",
+                          block: "start",
+                        });
+                      }}
+                      className="glass-button-lime inline-flex items-center gap-2 px-4 py-3.5 text-sm sm:hidden"
+                    >
+                      <BarChart3 className="h-4 w-4" />
+                      View Analysis
+                    </button>
+                  </div>
+                </>
               ) : (
                 <Link
                   href={`/workouts/active?start=${agenda.template.id}`}
@@ -434,6 +477,9 @@ export function DashboardOverview() {
             })}
           </div>
         </div>
+
+        {/* ── AI Daily Analysis ── */}
+        <DailyAnalysisCard />
 
         {/* ── Recent Activity ── */}
         <GlassCard hover={false} className="p-5">
