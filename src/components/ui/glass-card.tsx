@@ -16,11 +16,9 @@ export function GlassCard({
   hover = true,
   as: Tag = "div",
 }: GlassCardProps) {
-  const classes = cn(
-    "bg-[#131921]/65 backdrop-blur-xl border border-white/12 rounded-3xl shadow-2xl",
-    hover && "transition-all duration-200 hover:bg-[#1a1f2b]/70 hover:shadow-[0_12px_40px_0_rgba(0,0,0,0.5)] hover:-translate-y-0.5",
-    className,
-  );
+  const baseClasses = "glass-card";
+  const hoverClasses = "glass-card-hover";
+  const classes = cn(baseClasses, hover && hoverClasses, className);
 
   if (hover) {
     return (
@@ -46,7 +44,9 @@ export function GlassCardHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("mb-4 flex items-start justify-between gap-3", className)}>
+    <div
+      className={cn("mb-4 flex items-start justify-between gap-3", className)}
+    >
       {children}
     </div>
   );
@@ -62,7 +62,7 @@ export function GlassCardTitle({
   return (
     <h3
       className={cn(
-        "text-xl font-bold text-white font-heading tracking-tight",
+        "font-heading text-xl font-bold tracking-tight text-white",
         className,
       )}
     >
