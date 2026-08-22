@@ -285,7 +285,7 @@ export function DailyAnalysisCard() {
       </div>
 
       {/* Summary */}
-      <div className="mb-6 rounded-xl border border-white/10 bg-white/5 p-4">
+      <div className="glass-card mb-6 p-4">
         <p className="text-sm leading-relaxed text-[#e2e8f0]">
           {analysis?.summary}
         </p>
