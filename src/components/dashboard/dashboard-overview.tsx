@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { useClerk } from "@clerk/nextjs";
@@ -90,7 +90,22 @@ export function DashboardOverview() {
   // non-UTC timezone.
   const today = toLocalDateKey(new Date());
   const [dismissNoRoutine, setDismissNoRoutine] = useState(false);
+  const [timeOfDay, setTimeOfDay] = useState<
+    "morning" | "afternoon" | "evening"
+  >("morning");
   const { signOut } = useClerk();
+
+  useEffect(() => {
+    const updateTimeOfDay = () => {
+      const hour = new Date().getHours();
+      if (hour < 12) setTimeOfDay("morning");
+      else if (hour < 17) setTimeOfDay("afternoon");
+      else setTimeOfDay("evening");
+    };
+    updateTimeOfDay();
+    const interval = setInterval(updateTimeOfDay, 60000);
+    return () => clearInterval(interval);
+  }, []);
 
   // The dashboard shares query keys with the pages that mutate the same data:
   // sessions with the workouts history, meals(date) with the nutrition page,
@@ -120,6 +135,16 @@ export function DashboardOverview() {
     queryKey: queryKeys.routineToday,
     queryFn: () => api.get<AgendaData>("/api/routines/today"),
   });
+  // Fetch active routine to get all rest days for streak calculation
+  const { data: activeRoutine } = useQuery<{
+    days: Array<{ dayOfWeek: string; isRestDay: boolean }>;
+  } | null>({
+    queryKey: queryKeys.routines,
+    queryFn: () =>
+      api.get<{ days: Array<{ dayOfWeek: string; isRestDay: boolean }> }>(
+        "/api/routines/active",
+      ),
+  });
 
   // The agenda region is the one block we DON'T skeleton: it carries the
   // routine notification the user wants to keep visible. Instead we reserve a
@@ -146,16 +171,28 @@ export function DashboardOverview() {
     const completedDates = completed
       .map((s) => new Date(s.completedAt ?? s.startedAt))
       .filter((d) => !Number.isNaN(d.getTime()));
+
+    // Build set of rest day names from active routine
+    const restDayNames = new Set<string>();
+    if (activeRoutine?.days) {
+      activeRoutine.days.forEach((day) => {
+        if (day.isRestDay) {
+          restDayNames.add(day.dayOfWeek);
+        }
+      });
+    }
+
     // Real consecutive-day streak (a missed day breaks it), bucketed on the
     // user's local calendar day — not a count of unique days.
-    const streak = computeStreak(completedDates);
+    // Rest days (from active routine) do NOT break the streak.
+    const streak = computeStreak(completedDates, new Date(), restDayNames);
     // "Sessions this week": completed in the last 7 days including today.
     const weekAgo = new Date();
     weekAgo.setDate(weekAgo.getDate() - 6);
     weekAgo.setHours(0, 0, 0, 0);
     const workoutsThisWeek = completedDates.filter((d) => d >= weekAgo).length;
     return { totals, streak, workoutsThisWeek, latestWeight: weightLogs[0] };
-  }, [meals, sessions, weightLogs]);
+  }, [meals, sessions, weightLogs, activeRoutine]);
 
   const quickLinks = [
     { href: "/workouts", label: "Workouts", icon: Dumbbell },
@@ -170,6 +207,13 @@ export function DashboardOverview() {
     void signOut({ redirectUrl: "/" });
   };
 
+  const greeting =
+    timeOfDay === "morning"
+      ? "Good morning"
+      : timeOfDay === "afternoon"
+        ? "Good afternoon"
+        : "Good evening";
+
   return (
     <main className="min-h-dvh bg-[#0a0c10] pb-28">
       <div className="mx-auto max-w-6xl px-4 pt-8 sm:px-6 lg:px-8">
@@ -179,11 +223,11 @@ export function DashboardOverview() {
           animate={{ opacity: 1, y: 0 }}
           className="mb-8 flex items-start justify-between gap-4"
         >
-          <div>
+          <div className="flex flex-col gap-1.5">
             <h1 className="font-heading text-3xl font-bold tracking-tight text-white sm:text-4xl">
-              Good morning
+              {greeting}
             </h1>
-            <p className="mt-1 text-sm text-[#94a3b8]">
+            <p className="text-sm text-[#94a3b8]">
               {new Date().toLocaleDateString("en-US", {
                 weekday: "long",
                 month: "long",
@@ -213,6 +257,29 @@ export function DashboardOverview() {
             shove the content below it down as data streams in. */}
         {agendaLoading ? (
           <Skeleton className="mb-8 h-32 w-full rounded-3xl" />
+        ) : agenda?.isRestDay ? (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+            className="glass-card mb-8 flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div>
+              <p className="text-xs font-semibold tracking-wider text-blue-400 uppercase">
+                REST DAY
+              </p>
+              <p className="mt-2 text-lg text-[#94a3b8]">
+                Recovery is part of the progress. Take it easy today.
+              </p>
+            </div>
+            <Link
+              href="/coaching"
+              className="glass-button-lime inline-flex shrink-0 items-center gap-2 px-6 py-3.5 text-sm"
+            >
+              <Sparkles className="h-4 w-4" />
+              View Weekly Analysis
+            </Link>
+          </motion.div>
         ) : agenda && !agenda.hasRoutine && !dismissNoRoutine ? (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -479,7 +546,7 @@ export function DashboardOverview() {
         </div>
 
         {/* ── AI Daily Analysis ── */}
-        <DailyAnalysisCard />
+        <DailyAnalysisCard isRestDay={agenda?.isRestDay ?? false} />
 
         {/* ── Recent Activity ── */}
         <GlassCard hover={false} className="p-5">

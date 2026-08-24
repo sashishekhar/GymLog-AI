@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Pencil, Trash2, Play, Pause, Flag, Check } from "lucide-react";
-import { GlassSelect } from "@/components/ui/glass-select";
+import { GlassSelectSearchable } from "@/components/ui/glass-select-searchable";
 import { LoadingDots } from "@/components/ui/loading-dots";
 import { useToast } from "@/components/ui/toast";
 import { api, getApiErrorMessage } from "@/lib/api";
@@ -489,7 +489,7 @@ export function ActiveWorkoutSession({
         <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
           {availableExercises.length > 0 ? (
             <>
-              <GlassSelect
+              <GlassSelectSearchable
                 value={selectedExerciseToAddId}
                 onChange={setSelectedExerciseToAddId}
                 placeholder="Select exercise"

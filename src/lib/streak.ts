@@ -12,28 +12,66 @@ function toDayKey(date: Date): string {
 }
 
 /**
+ * Day names for routine lookup (matches Prisma DAY_NAMES).
+ */
+const DAY_NAMES = [
+  "SUNDAY",
+  "MONDAY",
+  "TUESDAY",
+  "WEDNESDAY",
+  "THURSDAY",
+  "FRIDAY",
+  "SATURDAY",
+] as const;
+
+/**
  * Computes the current consecutive-day streak that is still "live".
  * A streak that ended today, or is still active from yesterday (the user
  * just hasn't trained yet today), counts. Gaps of a full day break it.
+ *
+ * Rest days (scheduled in the user's routine) do NOT break the streak.
+ * They do NOT increase the streak either - only completed workouts do.
+ * Rest days simply act as "bridges" that allow the streak to continue
+ * across days where no workout was expected.
+ *
+ * @param sessionDates - Array of workout completion dates
+ * @param today - Reference date (defaults to now)
+ * @param restDayNames - Set of day names that are rest days (e.g., "MONDAY", "WEDNESDAY")
  */
 export function computeStreak(
   sessionDates: Date[],
-  today = new Date(),
+  today: Date = new Date(),
+  restDayNames: Set<string> = new Set(),
 ): number {
   if (sessionDates.length === 0) return 0;
 
-  const daySet = new Set(sessionDates.map(toDayKey));
+  const workoutDaySet = new Set(sessionDates.map(toDayKey));
 
   // Count backwards from the trailing edge: today if trained today,
   // otherwise yesterday (streak still live). A gap breaks the chain.
   const todayKey = toDayKey(today);
-  const cursor = daySet.has(todayKey) ? today : yester(today);
+  const cursor = workoutDaySet.has(todayKey) ? today : yester(today);
   let streak = 0;
 
   let day = cursor;
-  while (daySet.has(toDayKey(day))) {
-    streak += 1;
-    day = yester(day);
+  while (true) {
+    const dayKey = toDayKey(day);
+    const hasWorkout = workoutDaySet.has(dayKey);
+    const dayName = DAY_NAMES[day.getDay()];
+    const isRestDay = restDayNames.has(dayName);
+
+    if (hasWorkout) {
+      // Only actual workouts increase the streak
+      streak += 1;
+      day = yester(day);
+    } else if (isRestDay) {
+      // Rest days don't break the streak, but don't increase it either.
+      // Just continue checking backwards.
+      day = yester(day);
+    } else {
+      // Missed workout day (not a rest day) - streak broken
+      break;
+    }
   }
 
   return streak;

@@ -10,7 +10,12 @@ export const GET = withApi(async () => {
 
   const active = await db.weeklyRoutine.findFirst({
     where: { userId: user.id, isActive: true },
-    select: { id: true, name: true },
+    include: {
+      days: {
+        select: { dayOfWeek: true, isRestDay: true },
+        orderBy: { order: "asc" },
+      },
+    },
   });
 
   return NextResponse.json({ activeRoutine: active ?? null });

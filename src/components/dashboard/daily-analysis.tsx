@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
@@ -12,6 +12,8 @@ import {
   RefreshCw,
   CheckCircle,
   Target,
+  Moon,
+  Sparkles,
 } from "lucide-react";
 
 import { PillBadge } from "@/components/ui/pill-badge";
@@ -131,8 +133,15 @@ function AnalysisSkeleton() {
   );
 }
 
-export function DailyAnalysisCard() {
+interface DailyAnalysisCardProps {
+  isRestDay?: boolean;
+}
+
+export function DailyAnalysisCard({
+  isRestDay = false,
+}: DailyAnalysisCardProps) {
   const today = toLocalDateKey(new Date());
+  const [rotate, setRotate] = useState(0);
 
   const { data, isLoading, isError, refetch } = useQuery<{
     data: DailyAnalysis;
@@ -155,6 +164,11 @@ export function DailyAnalysisCard() {
       analysis.recommendations.length > 0
     );
   }, [analysis]);
+
+  const handleRefresh = () => {
+    setRotate((prev) => prev + 360);
+    refetch();
+  };
 
   if (isLoading) {
     return (
@@ -220,6 +234,45 @@ export function DailyAnalysisCard() {
   }
 
   if (!hasAnalysis) {
+    if (isRestDay) {
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="glass-card mb-8 p-6"
+        >
+          <div className="mb-4 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="flex size-10 items-center justify-center rounded-xl bg-blue-500/10">
+                <Moon className="h-5 w-5 text-blue-400" />
+              </div>
+              <div>
+                <p className="text-xs font-semibold tracking-wider text-blue-400 uppercase">
+                  AI Daily Analysis
+                </p>
+                <p className="text-xs text-[#94a3b8]">
+                  Your workout intelligence
+                </p>
+              </div>
+            </div>
+            <PillBadge variant="blue">
+              <Sparkles className="mr-1 -ml-0.5 inline h-3 w-3" />
+              Rest Day
+            </PillBadge>
+          </div>
+          <div className="rounded-xl border border-dashed border-blue-500/20 bg-blue-500/5 py-8 text-center">
+            <Moon className="mx-auto h-12 w-12 text-blue-400" />
+            <p className="mt-4 text-sm text-[#94a3b8]">
+              Today is a rest day. Recovery is part of the progress.
+            </p>
+            <p className="mt-2 text-xs text-[#64748b]">
+              Your analysis will be ready after your next workout.
+            </p>
+          </div>
+        </motion.div>
+      );
+    }
+
     return (
       <motion.div
         initial={{ opacity: 0, y: 20 }}
@@ -276,11 +329,17 @@ export function DailyAnalysisCard() {
           </div>
         </div>
         <button
-          onClick={() => refetch()}
+          onClick={handleRefresh}
           aria-label="Refresh analysis"
           className="flex size-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#94a3b8] transition hover:border-white/20 hover:text-white"
         >
-          <RefreshCw className="h-4 w-4" />
+          <RefreshCw
+            className="h-4 w-4"
+            style={{
+              transform: `rotate(${rotate}deg)`,
+              transition: "transform 0.5s cubic-bezier(0.16, 1, 0.3, 1)",
+            }}
+          />
         </button>
       </div>
 
