@@ -3,124 +3,124 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { withApi } from "@/lib/api-helpers";
+import { estimate1RM, toNumber } from "@/lib/training";
+import { parseAnalyticsParams } from "@/lib/analytics-time";
+import {
+  ANALYTICS_ROW_LIMIT,
+  completedSessionsWhere,
+  sessionDate,
+} from "@/lib/analytics-server";
+import type {
+  ExerciseProgress,
+  PrEvent,
+  PrsPayload,
+} from "@/lib/analytics-types";
 
-function getStartDate(range: string): Date {
-  const now = new Date();
-  switch (range) {
-    case "7d":
-      now.setDate(now.getDate() - 7);
-      break;
-    case "30d":
-      now.setDate(now.getDate() - 30);
-      break;
-    case "90d":
-      now.setDate(now.getDate() - 90);
-      break;
-    case "1y":
-      now.setFullYear(now.getFullYear() - 1);
-      break;
-    case "all":
-    default:
-      return new Date(0);
-  }
-  return now;
-}
+const RECENT_PR_LIMIT = 8;
+/** Ignore e1RM "improvements" smaller than this — rounding noise, not a PR. */
+const PR_EPSILON_KG = 0.25;
 
-function estimate1RM(weightKg: number, reps: number): number {
-  if (reps <= 1) return weightKg;
-  return weightKg * (1 + reps / 30);
-}
+const round1 = (n: number) => Math.round(n * 10) / 10;
 
 export const GET = withApi(async (request) => {
   const user = await getCurrentUser();
-  const { searchParams } = new URL(request.url);
-  const range = searchParams.get("range") ?? "30d";
-  const exerciseId = searchParams.get("exerciseId");
+  const { start } = parseAnalyticsParams(request);
 
-  const startDate = getStartDate(range);
-
+  // A PR is "better than every session BEFORE it", so the history query is
+  // deliberately NOT limited to the range — only the reporting is. The old
+  // route called the best set of each exercise *within the range* a PR, so
+  // every exercise you trained counted as one.
   const sessions = await db.workoutSession.findMany({
-    where: {
-      userId: user.id,
-      OR: [
-        { startedAt: { gte: startDate } },
-        { completedAt: { gte: startDate } },
-      ],
-    },
-    include: {
+    where: completedSessionsWhere(user.id, null),
+    select: {
+      completedAt: true,
+      startedAt: true,
       workoutExercises: {
-        include: {
-          exercise: true,
-          sets: true,
+        select: {
+          exercise: { select: { id: true, name: true } },
+          sets: { select: { weightKg: true, reps: true, isWarmup: true } },
         },
       },
     },
-    orderBy: { startedAt: "asc" },
-    take: 500,
+    orderBy: { startedAt: "desc" },
+    take: ANALYTICS_ROW_LIMIT,
   });
 
-  interface PREntry {
-    date: string;
-    exercise: string;
-    exerciseId: string;
-    weight: number;
-    reps: number;
-    volume: number;
-    estimated1RM: number;
-  }
+  sessions.sort((a, b) => sessionDate(a).getTime() - sessionDate(b).getTime());
 
-  const prMap = new Map<
-    string,
-    { volume: number; estimated1RM: number; entry: PREntry }
-  >();
+  const bestSoFar = new Map<string, number>();
+  const progress = new Map<string, ExerciseProgress>();
+  const prEvents: PrEvent[] = [];
 
-  sessions.forEach((session) => {
-    const completedAt = session.completedAt ?? session.startedAt;
-    session.workoutExercises.forEach((workoutExercise) => {
-      const exercise = workoutExercise.exercise;
-      if (!exercise) return;
-      if (exerciseId && exercise.id !== exerciseId) return;
+  for (const session of sessions) {
+    const date = sessionDate(session);
+    const inRange = !start || date >= start;
 
-      workoutExercise.sets.forEach((set) => {
-        if (set.weightKg == null || set.reps == null) return;
-        if (set.isWarmup) return;
+    for (const we of session.workoutExercises) {
+      // This session's best set for the exercise, by estimated 1RM.
+      let top: { weightKg: number; reps: number; e1rm: number } | null = null;
+      for (const set of we.sets) {
+        if (set.isWarmup) continue;
+        const weightKg = toNumber(set.weightKg);
+        const reps = toNumber(set.reps);
+        if (weightKg <= 0 || reps <= 0) continue;
+        const e1rm = estimate1RM(weightKg, reps);
+        if (!top || e1rm > top.e1rm) top = { weightKg, reps, e1rm };
+      }
+      if (!top) continue;
 
-        const weight = Number(set.weightKg);
-        const reps = set.reps;
-        const volume = weight * reps;
-        const est1RM = estimate1RM(weight, reps);
+      const { id, name } = we.exercise;
+      const previousBest = bestSoFar.get(id);
 
-        const key = exercise.id;
-        const existing = prMap.get(key);
-
-        if (!existing || volume > existing.volume) {
-          prMap.set(key, {
-            volume,
-            estimated1RM: est1RM,
-            entry: {
-              date: completedAt.toISOString(),
-              exercise: exercise.name,
-              exerciseId: exercise.id,
-              weight,
-              reps,
-              volume,
-              estimated1RM: est1RM,
-            },
+      // The first time an exercise is logged sets the baseline — it isn't a
+      // record because there was nothing to beat.
+      if (
+        previousBest !== undefined &&
+        top.e1rm > previousBest + PR_EPSILON_KG
+      ) {
+        if (inRange) {
+          prEvents.push({
+            date: date.toISOString(),
+            exerciseId: id,
+            exercise: name,
+            weightKg: top.weightKg,
+            reps: top.reps,
+            estimated1RM: round1(top.e1rm),
+            previousBest: round1(previousBest),
           });
         }
-      });
-    });
-  });
+      }
+      if (previousBest === undefined || top.e1rm > previousBest) {
+        bestSoFar.set(id, top.e1rm);
+      }
 
-  const timeline = Array.from(prMap.values())
-    .map((v) => v.entry)
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+      if (inRange) {
+        const entry = progress.get(id) ?? {
+          exerciseId: id,
+          exercise: name,
+          sessions: [],
+        };
+        entry.sessions.push({
+          date: date.toISOString(),
+          estimated1RM: round1(top.e1rm),
+          weightKg: top.weightKg,
+          reps: top.reps,
+        });
+        progress.set(id, entry);
+      }
+    }
+  }
 
-  const exercisesWithPRs = new Set(timeline.map((t) => t.exerciseId)).size;
+  const exercises = Array.from(progress.values()).sort(
+    (a, b) =>
+      b.sessions.length - a.sessions.length ||
+      a.exercise.localeCompare(b.exercise),
+  );
 
   return NextResponse.json({
-    timeline,
-    totalPRs: timeline.length,
-    exercisesWithPRs,
-  });
+    totalPRs: prEvents.length,
+    exercisesWithPRs: new Set(prEvents.map((e) => e.exerciseId)).size,
+    recentPRs: prEvents.reverse().slice(0, RECENT_PR_LIMIT),
+    exercises,
+  } satisfies PrsPayload);
 });

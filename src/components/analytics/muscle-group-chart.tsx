@@ -1,93 +1,40 @@
-"use client";
+import { fmt } from "@/lib/analytics-format";
+import type { MuscleGroupsPayload } from "@/lib/analytics-types";
 
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Legend,
-  Cell,
-} from "recharts";
-import { GlassChartTooltip } from "@/components/progress/chart-tooltip";
-import {
-  CHART_DEFAULTS,
-  CHART_PALETTE,
-} from "@/components/progress/chart-config";
-
-interface MuscleGroupData {
-  muscleGroups: Array<{
-    name: string;
-    volume: number;
-    percentage: number;
-    color: string;
-  }>;
-}
-
-interface MuscleGroupChartProps {
-  data: MuscleGroupData;
-}
-
-export function MuscleGroupChart({ data }: MuscleGroupChartProps) {
-  const chartHeight = Math.max(300, data.muscleGroups.length * 40 + 60);
-
-  // Pre-compute colors to avoid TypeScript issues with fill function
-  const chartData = data.muscleGroups.map((group, index) => ({
-    ...group,
-    fillColor: group.color || CHART_PALETTE[index % CHART_PALETTE.length],
-  }));
+/**
+ * Sets per muscle group as plain bars. HTML instead of a Recharts axis chart:
+ * the old 36px category axis cut "Shoulders" and "Hamstrings" to a few
+ * letters, and a list reads better on a phone anyway.
+ */
+export function MuscleGroupChart({ data }: { data: MuscleGroupsPayload }) {
+  const max = Math.max(...data.muscleGroups.map((g) => g.sets), 1);
 
   return (
-    <div style={{ width: "100%", height: chartHeight }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart
-          data={chartData}
-          layout="vertical"
-          margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
-        >
-          <CartesianGrid
-            strokeDasharray="3 3"
-            stroke="rgba(255,255,255,0.08)"
-            horizontal={false}
-          />
-          <XAxis
-            tick={{ fill: "#94a3b8", fontSize: 12 }}
-            axisLine={false}
-            tickLine={false}
-            tickFormatter={(value) =>
-              value >= 1000 ? `${(value / 1000).toFixed(1)}k` : value.toString()
-            }
-          />
-          <YAxis
-            dataKey="name"
-            type="category"
-            tick={{ fill: "#94a3b8", fontSize: 12 }}
-            axisLine={false}
-            tickLine={false}
-            width={CHART_DEFAULTS.axisWidth}
-          />
-          <Tooltip
-            content={<GlassChartTooltip />}
-            cursor={{ stroke: "#eeff00", strokeWidth: 1 }}
-          />
-          <Legend
-            wrapperStyle={{ fontSize: 12, color: "#94a3b8" }}
-            iconType="circle"
-          />
-          <Bar
-            dataKey="volume"
-            fill="#eeff00" // Base color, will be overridden by Cell components
-            radius={[0, 4, 4, 0]}
-            name="Volume"
-          >
-            {chartData.map((group, index) => (
-              <Cell key={index} fill={group.fillColor} />
-            ))}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
+    <ul className="space-y-3" aria-label="Working sets per muscle group">
+      {data.muscleGroups.map((group, index) => (
+        <li key={group.name}>
+          <div className="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
+            <span className="truncate font-semibold text-white">
+              {group.name}
+            </span>
+            <span className="shrink-0 text-xs text-[#94a3b8]">
+              <span className="font-semibold text-white">
+                {fmt(group.setsPerWeek)}
+              </span>{" "}
+              sets/wk · {group.percentage}%
+            </span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-white/5">
+            <div
+              className="h-full rounded-full bg-[#eeff00]"
+              style={{
+                width: `${Math.max(2, (group.sets / max) * 100)}%`,
+                opacity: index === 0 ? 1 : 0.85 - Math.min(index, 6) * 0.08,
+              }}
+            />
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }

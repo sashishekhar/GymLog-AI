@@ -86,7 +86,7 @@ export default function ActiveWorkoutPage() {
       toast.success("Workout discarded.");
       queryClient.invalidateQueries({ queryKey: queryKeys.activeSession });
       queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
-      queryClient.invalidateQueries({ queryKey: queryKeys.analytics.overview });
+      queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
       // The session no longer exists — leave the page. REPLACE, not push: this
       // page is now a dead end, so Browser Back should skip it and land on
       // whatever preceded it instead of re-showing an empty active page.
@@ -124,7 +124,7 @@ export default function ActiveWorkoutPage() {
   const refreshAll = async () => {
     queryClient.invalidateQueries({ queryKey: queryKeys.activeSession });
     queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
-    queryClient.invalidateQueries({ queryKey: queryKeys.analytics.overview });
+    queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
     queryClient.invalidateQueries({ queryKey: queryKeys.routineToday });
   };
 

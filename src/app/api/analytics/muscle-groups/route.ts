@@ -2,110 +2,100 @@ import { NextResponse } from "next/server";
 
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
-import { getSessionVolume } from "@/lib/training";
 import { withApi } from "@/lib/api-helpers";
+import { isWorkingSet } from "@/lib/training";
+import { daysInRange, parseAnalyticsParams } from "@/lib/analytics-time";
+import {
+  ANALYTICS_ROW_LIMIT,
+  completedSessionsWhere,
+  sessionDate,
+} from "@/lib/analytics-server";
+import type { MuscleGroupsPayload } from "@/lib/analytics-types";
 
-function getStartDate(range: string): Date {
-  const now = new Date();
-  switch (range) {
-    case "7d":
-      now.setDate(now.getDate() - 7);
-      break;
-    case "30d":
-      now.setDate(now.getDate() - 30);
-      break;
-    case "90d":
-      now.setDate(now.getDate() - 90);
-      break;
-    case "1y":
-      now.setFullYear(now.getFullYear() - 1);
-      break;
-    case "all":
-    default:
-      return new Date(0);
-  }
-  return now;
+/** Credit per working set: full for the primary mover, half for helpers. */
+const PRIMARY_CREDIT = 1;
+const SECONDARY_CREDIT = 0.5;
+
+/** "  upper back " / "Upper Back" / "UPPER BACK" → "Upper Back". */
+function normalizeMuscle(name: string): string {
+  return name
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
 }
-
-const CHART_PALETTE = [
-  "#eeff00",
-  "#38bdf8",
-  "#f472b6",
-  "#a78bfa",
-  "#fb923c",
-  "#22d3ee",
-  "#f87171",
-  "#4ade80",
-];
 
 export const GET = withApi(async (request) => {
   const user = await getCurrentUser();
-  const { searchParams } = new URL(request.url);
-  const range = searchParams.get("range") ?? "30d";
-
-  const startDate = getStartDate(range);
+  const { tz, now, start } = parseAnalyticsParams(request);
 
   const sessions = await db.workoutSession.findMany({
-    where: {
-      userId: user.id,
-      OR: [
-        { startedAt: { gte: startDate } },
-        { completedAt: { gte: startDate } },
-      ],
-    },
-    include: {
+    where: completedSessionsWhere(user.id, start),
+    select: {
+      completedAt: true,
+      startedAt: true,
       workoutExercises: {
-        include: {
-          exercise: true,
-          sets: true,
+        select: {
+          exercise: {
+            select: { primaryMuscleGroup: true, secondaryMuscles: true },
+          },
+          sets: {
+            select: {
+              weightKg: true,
+              reps: true,
+              durationSeconds: true,
+              isWarmup: true,
+            },
+          },
         },
       },
     },
     orderBy: { startedAt: "desc" },
-    take: 500,
+    take: ANALYTICS_ROW_LIMIT,
   });
 
-  const muscleGroupVolume = new Map<string, number>();
+  // Working SETS, not kg×reps: volume-load ignores bodyweight work entirely
+  // (pull-ups log no weight) and over-weights heavy lower-body lifts, which
+  // made the old chart call every back day "under-trained".
+  const setsByMuscle = new Map<string, number>();
+  const credit = (muscle: string, amount: number) => {
+    const name = normalizeMuscle(muscle);
+    if (!name) return;
+    setsByMuscle.set(name, (setsByMuscle.get(name) ?? 0) + amount);
+  };
 
-  sessions.forEach((session) => {
-    session.workoutExercises.forEach((workoutExercise) => {
-      const exercise = workoutExercise.exercise;
-      if (!exercise) return;
+  for (const session of sessions) {
+    for (const we of session.workoutExercises) {
+      const workingSets = we.sets.filter(isWorkingSet).length;
+      if (workingSets === 0) continue;
+      credit(we.exercise.primaryMuscleGroup, workingSets * PRIMARY_CREDIT);
+      for (const secondary of we.exercise.secondaryMuscles ?? []) {
+        credit(secondary, workingSets * SECONDARY_CREDIT);
+      }
+    }
+  }
 
-      const primary = exercise.primaryMuscleGroup;
-      const secondary = exercise.secondaryMuscles ?? [];
-      const allMuscles = [primary, ...secondary];
-      const setVolume =
-        getSessionVolume(session) /
-        Math.max(1, session.workoutExercises.length);
-
-      allMuscles.forEach((muscle, index) => {
-        const weight = index === 0 ? 0.6 : 0.4 / Math.max(1, secondary.length);
-        muscleGroupVolume.set(
-          muscle,
-          (muscleGroupVolume.get(muscle) ?? 0) + setVolume * weight,
-        );
-      });
-    });
-  });
-
-  const totalVolume = Array.from(muscleGroupVolume.values()).reduce(
+  const totalSets = Array.from(setsByMuscle.values()).reduce(
     (a, b) => a + b,
     0,
   );
+  const earliest = sessions.length
+    ? sessionDate(sessions[sessions.length - 1])
+    : now;
+  const weeks = Math.max(1, daysInRange(start ?? earliest, now, tz) / 7);
 
-  const muscleGroups = Array.from(muscleGroupVolume.entries())
+  const muscleGroups = Array.from(setsByMuscle.entries())
     .sort(([, a], [, b]) => b - a)
-    .map(([name, volume], index) => ({
+    .map(([name, sets]) => ({
       name,
-      volume: Math.round(volume),
-      percentage:
-        totalVolume > 0 ? Math.round((volume / totalVolume) * 100) : 0,
-      color: CHART_PALETTE[index % CHART_PALETTE.length],
+      sets: Math.round(sets * 10) / 10,
+      percentage: totalSets > 0 ? Math.round((sets / totalSets) * 100) : 0,
+      setsPerWeek: Math.round((sets / weeks) * 10) / 10,
     }));
 
   return NextResponse.json({
     muscleGroups,
-    totalVolume: Math.round(totalVolume),
-  });
+    totalSets: Math.round(totalSets * 10) / 10,
+    weeks: Math.round(weeks * 10) / 10,
+  } satisfies MuscleGroupsPayload);
 });

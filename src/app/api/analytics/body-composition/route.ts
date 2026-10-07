@@ -3,71 +3,55 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { withApi } from "@/lib/api-helpers";
+import { dayKey, parseAnalyticsParams } from "@/lib/analytics-time";
+import { ANALYTICS_ROW_LIMIT } from "@/lib/analytics-server";
+import type { BodyCompositionPayload } from "@/lib/analytics-types";
 
-function getStartDate(range: string): Date {
-  const now = new Date();
-  switch (range) {
-    case "7d":
-      now.setDate(now.getDate() - 7);
-      break;
-    case "30d":
-      now.setDate(now.getDate() - 30);
-      break;
-    case "90d":
-      now.setDate(now.getDate() - 90);
-      break;
-    case "1y":
-      now.setFullYear(now.getFullYear() - 1);
-      break;
-    case "all":
-    default:
-      return new Date(0);
-  }
-  return now;
+/** Decimal | null → number | null. `null` stays null; a real 0 stays 0. */
+function cm(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
 }
 
 export const GET = withApi(async (request) => {
   const user = await getCurrentUser();
-  const { searchParams } = new URL(request.url);
-  const range = searchParams.get("range") ?? "30d";
+  const { tz, start } = parseAnalyticsParams(request);
+  const loggedAt = start ? { gte: start } : undefined;
 
-  const startDate = getStartDate(range);
-
+  // Newest first + take, then reversed: if the cap is ever hit, it's the
+  // oldest rows that drop off, not the latest weigh-in.
   const [weightLogs, measurements] = await Promise.all([
     db.weightLog.findMany({
-      where: {
-        userId: user.id,
-        loggedAt: { gte: startDate },
-      },
-      orderBy: { loggedAt: "asc" },
-      take: 200,
+      where: { userId: user.id, loggedAt },
+      select: { loggedAt: true, weightKg: true },
+      orderBy: { loggedAt: "desc" },
+      take: ANALYTICS_ROW_LIMIT,
     }),
     db.bodyMeasurement.findMany({
-      where: {
-        userId: user.id,
-        loggedAt: { gte: startDate },
-      },
-      orderBy: { loggedAt: "asc" },
-      take: 200,
+      where: { userId: user.id, loggedAt },
+      orderBy: { loggedAt: "desc" },
+      take: ANALYTICS_ROW_LIMIT,
     }),
   ]);
 
-  const weight = weightLogs.map((log) => ({
+  const weight = weightLogs.reverse().map((log) => ({
     loggedAt: log.loggedAt.toISOString(),
+    day: dayKey(log.loggedAt, tz),
     weightKg: Number(log.weightKg),
   }));
 
-  const measurementsData = measurements.map((m) => ({
+  const measurementsData = measurements.reverse().map((m) => ({
     loggedAt: m.loggedAt.toISOString(),
-    chestCm: m.chestCm ? Number(m.chestCm) : null,
-    waistCm: m.waistCm ? Number(m.waistCm) : null,
-    armsCm: m.armsCm ? Number(m.armsCm) : null,
-    thighsCm: m.thighsCm ? Number(m.thighsCm) : null,
-    shouldersCm: m.shouldersCm ? Number(m.shouldersCm) : null,
+    chestCm: cm(m.chestCm),
+    waistCm: cm(m.waistCm),
+    armsCm: cm(m.armsCm),
+    thighsCm: cm(m.thighsCm),
+    shouldersCm: cm(m.shouldersCm),
   }));
 
   return NextResponse.json({
     weight,
     measurements: measurementsData,
-  });
+  } satisfies BodyCompositionPayload);
 });

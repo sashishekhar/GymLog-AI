@@ -1,163 +1,149 @@
 "use client";
 
 import {
-  LineChart,
+  CartesianGrid,
   Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Legend,
 } from "recharts";
-import { GlassChartTooltip } from "@/components/progress/chart-tooltip";
+
 import {
   CHART_DEFAULTS,
-  getSeriesColor,
+  CHART_PALETTE,
 } from "@/components/progress/chart-config";
+import { fmt } from "@/lib/analytics-format";
+import type {
+  ExerciseProgress,
+  ExerciseSessionBest,
+} from "@/lib/analytics-types";
 
-interface PRData {
-  timeline: Array<{
-    date: string;
-    exercise: string;
-    exerciseId: string;
-    weight: number;
-    reps: number;
-    volume: number;
-    estimated1RM: number;
-  }>;
+interface Point extends ExerciseSessionBest {
+  t: number;
 }
 
-interface PRProgressionChartProps {
-  data: PRData;
-  metric?: "volume" | "estimated1RM" | "weight";
-}
-
-export function PRProgressionChart({
-  data,
-  metric = "estimated1RM",
-}: PRProgressionChartProps) {
-  const exercises = Array.from(new Set(data.timeline.map((t) => t.exercise)));
-  const exerciseData = exercises.map((exercise) => ({
-    exercise,
-    points: data.timeline
-      .filter((t) => t.exercise === exercise)
-      .map((t) => ({
-        date: new Date(t.date).toLocaleDateString(undefined, {
+function SetTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload: Point }>;
+}) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0].payload;
+  return (
+    <div className="rounded-xl border border-white/12 bg-[#131921]/95 px-3 py-2 shadow-2xl backdrop-blur-md">
+      <p className="text-xs font-semibold text-white">
+        {new Date(p.t).toLocaleDateString("en-US", {
+          weekday: "short",
           month: "short",
           day: "numeric",
-        }),
-        value: t[metric],
-        rawDate: t.date,
-        weight: t.weight,
-        reps: t.reps,
-        volume: t.volume,
-        estimated1RM: t.estimated1RM,
-      })),
+        })}
+      </p>
+      <p className="mt-1 text-xs text-[#94a3b8]">
+        Best set{" "}
+        <span className="font-semibold text-white">
+          {fmt(p.weightKg)} kg × {p.reps}
+        </span>
+      </p>
+      <p className="text-xs text-[#94a3b8]">
+        Est. 1RM{" "}
+        <span className="font-semibold text-[#eeff00]">
+          {fmt(p.estimated1RM)} kg
+        </span>
+      </p>
+    </div>
+  );
+}
+
+/**
+ * One lift at a time: the best set of each session as an estimated 1RM.
+ * The old chart drew every exercise at once on a date axis built from a
+ * single PR per exercise, so most points had no x position at all.
+ * Time is a real numeric axis here, so uneven gaps between sessions show
+ * as gaps.
+ */
+export function PRProgressionChart({
+  exercise,
+}: {
+  exercise: ExerciseProgress;
+}) {
+  const points: Point[] = exercise.sessions.map((s) => ({
+    ...s,
+    t: new Date(s.date).getTime(),
   }));
 
-  if (
-    exerciseData.length === 0 ||
-    exerciseData.every((e) => e.points.length === 0)
-  ) {
-    return (
-      <div
-        style={{
-          width: "100%",
-          height: 350,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <div className="text-center text-[#94a3b8]">
-          <p>No PR data yet</p>
-          <p className="mt-1 text-sm">
-            Complete workouts with sets to see your progression
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  const allDates = Array.from(
-    new Set(
-      data.timeline.map((t) =>
-        new Date(t.date).toLocaleDateString(undefined, {
-          month: "short",
-          day: "numeric",
-        }),
-      ),
-    ),
-  ).sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
-
   return (
-    <div style={{ width: "100%", height: 350 }}>
+    <div className="h-64 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart
-          data={allDates.map((date) => {
-            const entry: Record<string, number | string | null> = { date };
-            exerciseData.forEach((ex) => {
-              const point = ex.points.find((p) => p.date === date);
-              entry[ex.exercise] = point ? point.value : null;
-              entry[`${ex.exercise}_weight`] = point ? point.weight : null;
-              entry[`${ex.exercise}_reps`] = point ? point.reps : null;
-              entry[`${ex.exercise}_volume`] = point ? point.volume : null;
-              entry[`${ex.exercise}_est1RM`] = point
-                ? point.estimated1RM
-                : null;
-            });
-            return entry;
-          })}
-          margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
+          data={points}
+          margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
         >
           <CartesianGrid
             strokeDasharray="3 3"
-            stroke="rgba(255,255,255,0.08)"
+            stroke={CHART_DEFAULTS.gridStroke}
             vertical={false}
           />
           <XAxis
-            dataKey="date"
-            tick={{ fill: "#94a3b8", fontSize: 12 }}
+            dataKey="t"
+            type="number"
+            scale="time"
+            domain={["dataMin", "dataMax"]}
+            tickFormatter={(t: number) =>
+              new Date(t).toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+              })
+            }
+            tick={{ fill: CHART_DEFAULTS.tickColor, fontSize: 11 }}
             axisLine={false}
             tickLine={false}
-            width={CHART_DEFAULTS.axisWidth}
+            minTickGap={24}
+            padding={{ left: 12, right: 12 }}
           />
           <YAxis
-            tick={{ fill: "#94a3b8", fontSize: 12 }}
+            dataKey="estimated1RM"
+            domain={[
+              (min: number) => Math.max(0, Math.floor(min * 0.95)),
+              (max: number) => Math.ceil(max * 1.03),
+            ]}
+            tickFormatter={(v: number) => `${Math.round(v)}`}
+            tick={{ fill: CHART_DEFAULTS.tickColor, fontSize: 11 }}
             axisLine={false}
             tickLine={false}
             width={CHART_DEFAULTS.axisWidth}
-            tickFormatter={(value) =>
-              value >= 1000 ? `${(value / 1000).toFixed(1)}k` : value.toString()
-            }
+            allowDecimals={false}
           />
           <Tooltip
-            content={<GlassChartTooltip />}
-            cursor={{ stroke: "#eeff00", strokeWidth: 1 }}
+            content={<SetTooltip />}
+            cursor={{
+              stroke: CHART_PALETTE[0],
+              strokeWidth: 1,
+              strokeOpacity: 0.4,
+            }}
           />
-          <Legend
-            wrapperStyle={{ fontSize: 12, color: "#94a3b8" }}
-            iconType="circle"
+          <Line
+            type="monotone"
+            dataKey="estimated1RM"
+            name="Est. 1RM"
+            stroke={CHART_PALETTE[0]}
+            strokeWidth={CHART_DEFAULTS.lineWidth}
+            dot={{
+              r: CHART_DEFAULTS.dotRadius,
+              fill: CHART_PALETTE[0],
+              strokeWidth: 0,
+            }}
+            activeDot={{
+              r: CHART_DEFAULTS.activeDotRadius,
+              fill: CHART_PALETTE[0],
+              stroke: "#0a0c10",
+              strokeWidth: 2,
+            }}
+            isAnimationActive={false}
           />
-          {exerciseData.map((ex, i) => (
-            <Line
-              key={ex.exercise}
-              type="monotone"
-              dataKey={ex.exercise}
-              stroke={getSeriesColor(i)}
-              strokeWidth={CHART_DEFAULTS.lineWidth}
-              dot={{ r: CHART_DEFAULTS.dotRadius, fill: getSeriesColor(i) }}
-              activeDot={{
-                r: CHART_DEFAULTS.activeDotRadius,
-                fill: getSeriesColor(i),
-                stroke: "#0a0c10",
-                strokeWidth: 2,
-              }}
-              connectNulls={true}
-              name={ex.exercise}
-            />
-          ))}
         </LineChart>
       </ResponsiveContainer>
     </div>

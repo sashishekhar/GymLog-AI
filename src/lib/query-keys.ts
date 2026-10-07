@@ -38,10 +38,12 @@ export const queryKeys = {
   meals: (date: string) => ["meals", date] as const,
   foods: ["foods"] as const,
   weight: ["weight"] as const,
-  /** Analytics overview aggregates sessions/weight/measurements; mutations
-   *  that change those (finish workout, log weight, log measurement) must
-   *  invalidate this so the stats stay in step with the dashboard. */
+  /** Analytics aggregates sessions, meals, weight and measurements. Any
+   *  mutation that changes those must invalidate `analytics.all` — the prefix
+   *  matches every analytics query (each range/timezone variant included).
+   *  Invalidating only `overview` used to leave the Analytics page stale. */
   analytics: {
+    all: ["analytics"] as const,
     overview: ["analytics", "overview"] as const,
     volume: ["analytics", "volume"] as const,
     muscleGroups: ["analytics", "muscle-groups"] as const,

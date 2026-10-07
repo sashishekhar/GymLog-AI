@@ -1,401 +1,185 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import dynamic from "next/dynamic";
-import {
-  QueryClient,
-  QueryClientProvider,
-  useQuery,
-} from "@tanstack/react-query";
-import {
-  GlassCard,
-  GlassCardHeader,
-  GlassCardTitle,
-  GlassCardDescription,
-} from "@/components/ui/glass-card";
+import { CalendarCheck, Dumbbell, Flame, Sparkles, Trophy } from "lucide-react";
+
 import { GlassStat } from "@/components/ui/glass-stat";
-import {
-  TimeRangeSelector,
-  type TimeRangeValue,
-} from "@/components/analytics/time-range-selector";
-import { EmptyState } from "@/components/ui/empty-state";
-import { SkeletonChart } from "@/components/ui/skeleton";
-import {
-  Dumbbell,
-  TrendingUp,
-  Trophy,
-  Flame,
-  Weight,
-  CheckCircle,
-} from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { InsightList } from "@/components/analytics/insight-list";
+import { RangeTabs, rangeLabel } from "@/components/analytics/range-tabs";
+import { useAnalytics } from "@/components/analytics/use-analytics";
+import { StrengthSection } from "@/components/analytics/sections/strength-section";
+import { VolumeSection } from "@/components/analytics/sections/volume-section";
+import { ConsistencySection } from "@/components/analytics/sections/consistency-section";
+import { MuscleBalanceSection } from "@/components/analytics/sections/muscle-balance-section";
+import { BodySection } from "@/components/analytics/sections/body-section";
+import { NutritionSection } from "@/components/analytics/sections/nutrition-section";
+import { compact, fmt, plural } from "@/lib/analytics-format";
+import { buildHighlights } from "@/lib/analytics-insights";
+import type { TimeRangeValue } from "@/lib/analytics-types";
 
-const VolumeTrendChart = dynamic(
-  () => import("./volume-trend-chart").then((m) => m.VolumeTrendChart),
-  {
-    ssr: false,
-    loading: () => <SkeletonChart className="h-[300px]" />,
-  },
-);
-
-const MuscleGroupChart = dynamic(
-  () => import("./muscle-group-chart").then((m) => m.MuscleGroupChart),
-  {
-    ssr: false,
-    loading: () => <SkeletonChart className="h-[300px]" />,
-  },
-);
-
-const PRProgressionChart = dynamic(
-  () => import("./pr-progression-chart").then((m) => m.PRProgressionChart),
-  {
-    ssr: false,
-    loading: () => <SkeletonChart className="h-[350px]" />,
-  },
-);
-
-const NutritionChart = dynamic(
-  () => import("./nutrition-chart").then((m) => m.NutritionChart),
-  {
-    ssr: false,
-    loading: () => <SkeletonChart className="h-[300px]" />,
-  },
-);
-
-const BodyCompositionChart = dynamic(
-  () => import("./body-composition-chart").then((m) => m.BodyCompositionChart),
-  {
-    ssr: false,
-    loading: () => <SkeletonChart className="h-[350px]" />,
-  },
-);
-
-const ConsistencyChart = dynamic(
-  () => import("./consistency-chart").then((m) => m.ConsistencyChart),
-  {
-    ssr: false,
-    loading: () => <SkeletonChart className="h-[400px]" />,
-  },
-);
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 5 * 60 * 1000,
-      refetchOnWindowFocus: false,
-      retry: 1,
-    },
-  },
-});
-
-function fetchAnalytics(endpoint: string, range: TimeRangeValue) {
-  return fetch(`/api/analytics/${endpoint}?range=${range}`).then((res) => {
-    if (!res.ok) throw new Error(`Failed to fetch ${endpoint}`);
-    return res.json();
-  });
-}
-
-function useAnalytics(range: TimeRangeValue) {
-  const volumeQuery = useQuery({
-    queryKey: ["analytics", "volume", range],
-    queryFn: () => fetchAnalytics("volume", range),
-  });
-
-  const muscleGroupsQuery = useQuery({
-    queryKey: ["analytics", "muscle-groups", range],
-    queryFn: () => fetchAnalytics("muscle-groups", range),
-  });
-
-  const prsQuery = useQuery({
-    queryKey: ["analytics", "prs", range],
-    queryFn: () => fetchAnalytics("prs", range),
-  });
-
-  const nutritionQuery = useQuery({
-    queryKey: ["analytics", "nutrition", range],
-    queryFn: () => fetchAnalytics("nutrition", range),
-  });
-
-  const bodyCompositionQuery = useQuery({
-    queryKey: ["analytics", "body-composition", range],
-    queryFn: () => fetchAnalytics("body-composition", range),
-  });
-
-  const consistencyQuery = useQuery({
-    queryKey: ["analytics", "consistency", range],
-    queryFn: () => fetchAnalytics("consistency", range),
-  });
-
-  return {
-    volume: volumeQuery,
-    muscleGroups: muscleGroupsQuery,
-    prs: prsQuery,
-    nutrition: nutritionQuery,
-    bodyComposition: bodyCompositionQuery,
-    consistency: consistencyQuery,
-    isLoading:
-      volumeQuery.isLoading ||
-      muscleGroupsQuery.isLoading ||
-      prsQuery.isLoading ||
-      nutritionQuery.isLoading ||
-      bodyCompositionQuery.isLoading ||
-      consistencyQuery.isLoading,
-  };
-}
-
-function SectionWrapper({
-  title,
-  description,
+function StatValue({
+  ready,
   children,
-  timeRange,
-  onTimeRangeChange,
 }: {
-  title: string;
-  description?: string;
+  ready: boolean;
   children: React.ReactNode;
-  timeRange: TimeRangeValue;
-  onTimeRangeChange: (value: string) => void;
 }) {
-  return (
-    <GlassCard hover={false} className="p-5">
-      <GlassCardHeader>
-        <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <GlassCardTitle>{title}</GlassCardTitle>
-            {description && (
-              <GlassCardDescription>{description}</GlassCardDescription>
-            )}
-          </div>
-          <TimeRangeSelector value={timeRange} onChange={onTimeRangeChange} />
-        </div>
-      </GlassCardHeader>
-      {children}
-    </GlassCard>
-  );
+  // Same pattern as the dashboard: only the number shimmers while loading.
+  return ready ? <>{children}</> : <Skeleton className="mt-1 h-7 w-16" />;
 }
 
-function AnalyticsDashboardInner() {
-  const [timeRange, setTimeRange] = useState<TimeRangeValue>("30d");
+export function AnalyticsDashboard() {
+  const [range, setRange] = useState<TimeRangeValue>("30d");
+  const q = useAnalytics(range);
 
-  const { volume, muscleGroups, prs, nutrition, bodyComposition, consistency } =
-    useAnalytics(timeRange);
+  const latestWeight = q.body.data?.weight.at(-1)?.weightKg ?? null;
 
-  const handleTimeRangeChange = useCallback((value: string) => {
-    setTimeRange(value as TimeRangeValue);
-  }, []);
+  // Highlights wait for the core sections so they don't reshuffle as each
+  // endpoint lands; a failed endpoint simply contributes nothing.
+  const coreSettled = [q.prs, q.volume, q.consistency].every(
+    (x) => !x.isPending,
+  );
+  const highlights = coreSettled
+    ? buildHighlights({
+        prs: q.prs.data,
+        volume: q.volume.data,
+        consistency: q.consistency.data,
+        muscleGroups: q.muscleGroups.data,
+        nutrition: q.nutrition.data,
+        bodyweightKg: latestWeight,
+      })
+    : null;
 
   return (
     <main className="min-h-dvh bg-[#0a0c10] pb-28">
       <div className="mx-auto max-w-6xl px-4 pt-8 sm:px-6 lg:px-8">
+        {/* ── Header ── */}
         <motion.div
-          initial={{ opacity: 0, y: -10 }}
+          initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-          className="mb-8"
+          className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
         >
-          <Link
-            href="/dashboard"
-            className="text-sm font-semibold text-[#EEFF00] transition hover:opacity-80"
-          >
-            ← Back to dashboard
-          </Link>
-          <h1 className="font-heading text-3xl font-bold tracking-tight text-white">
-            Analytics
-          </h1>
-          <p className="mt-2 text-[#94a3b8]">
-            Deep insights into your training, nutrition, and body composition
-            trends.
-          </p>
+          <div className="flex flex-col gap-1.5">
+            <h1 className="font-heading text-3xl font-bold tracking-tight text-white sm:text-4xl">
+              Analytics
+            </h1>
+            <p className="text-sm text-[#94a3b8]">
+              Strength, consistency, body and nutrition trends ·{" "}
+              {rangeLabel(range)}
+            </p>
+          </div>
+          <RangeTabs
+            value={range}
+            onChange={setRange}
+            className="w-full sm:w-auto"
+          />
         </motion.div>
 
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.1 }}
-          className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
-        >
+        {/* ── KPI row ── */}
+        <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
           <GlassStat
-            label="COMPLETED SESSIONS"
-            value={volume.data?.completedSessions ?? 0}
+            label="Workouts"
+            icon={CalendarCheck}
+            value={
+              <StatValue ready={q.consistency.data !== undefined}>
+                {q.consistency.data?.completedSessions}
+              </StatValue>
+            }
+            hint={
+              q.consistency.data &&
+              `${fmt(q.consistency.data.sessionsPerWeek)} per week`
+            }
+          />
+          <GlassStat
+            label="Volume"
             icon={Dumbbell}
-          />
-          <GlassStat
-            label="TOTAL VOLUME"
             value={
-              volume.data?.totalVolume
-                ? volume.data.totalVolume.toLocaleString()
-                : "0"
+              <StatValue ready={q.volume.data !== undefined}>
+                {q.volume.data && `${compact(q.volume.data.totalVolume)} kg`}
+              </StatValue>
             }
-            icon={TrendingUp}
+            hint={q.volume.data && `${q.volume.data.totalSets} working sets`}
           />
           <GlassStat
-            label="TOTAL PRS"
-            value={prs.data?.totalPRs ?? 0}
+            label="New PRs"
             icon={Trophy}
+            value={
+              <StatValue ready={q.prs.data !== undefined}>
+                {q.prs.data?.totalPRs}
+              </StatValue>
+            }
+            hint={q.prs.data && plural(q.prs.data.exercisesWithPRs, "lift")}
           />
           <GlassStat
-            label="AVG DAILY CALORIES"
-            value={
-              nutrition.data?.averages?.calories
-                ? nutrition.data.averages.calories.toLocaleString()
-                : "0"
-            }
+            label="Streak"
             icon={Flame}
-          />
-          <GlassStat
-            label="CURRENT WEIGHT"
             value={
-              bodyComposition.data?.weight?.[
-                bodyComposition.data.weight.length - 1
-              ]?.weightKg
-                ? `${bodyComposition.data.weight[bodyComposition.data.weight.length - 1].weightKg.toFixed(1)} kg`
-                : "—"
+              <StatValue ready={q.consistency.data !== undefined}>
+                {q.consistency.data &&
+                  plural(q.consistency.data.currentStreak, "wk", "wks")}
+              </StatValue>
             }
-            icon={Weight}
-          />
-          <GlassStat
-            label="ADHERENCE RATE"
-            value={
-              consistency.data?.adherenceRate != null
-                ? `${consistency.data.adherenceRate}%`
-                : "—"
+            hint={
+              q.consistency.data &&
+              `Best ${plural(q.consistency.data.longestStreak, "week")}`
             }
-            icon={CheckCircle}
           />
-        </motion.div>
+        </div>
 
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.2 }}
-          className="space-y-6"
+        {/* ── Highlights ── */}
+        <section
+          aria-labelledby="highlights-title"
+          className="glass-card mb-8 p-5 sm:p-6"
         >
-          <SectionWrapper
-            title="Volume Trends"
-            description="Weekly and monthly training volume over time"
-            timeRange={timeRange}
-            onTimeRangeChange={handleTimeRangeChange}
-          >
-            {volume.isLoading ? (
-              <SkeletonChart className="h-[300px]" />
-            ) : (volume.data?.weeklyTrend?.some(
-                (p: { volume: number }) => p.volume > 0,
-              ) ??
-                false) ||
-              (volume.data?.monthlyTrend?.some(
-                (p: { volume: number }) => p.volume > 0,
-              ) ??
-                false) ? (
-              <VolumeTrendChart data={volume.data} timeRange={timeRange} />
-            ) : (
-              <EmptyState
-                title="No volume data yet"
-                message="Complete a workout session with sets to populate this view."
-              />
-            )}
-          </SectionWrapper>
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <p className="text-xs font-semibold tracking-wider text-[#eeff00] uppercase">
+                Highlights
+              </p>
+              <h2
+                id="highlights-title"
+                className="font-heading mt-2 text-xl font-bold tracking-tight text-white"
+              >
+                What stands out
+              </h2>
+            </div>
+            {/* The AI coach costs a model call per request, so it stays opt-in on
+                the Coaching page instead of running on every analytics visit. */}
+            <Link
+              href="/coaching"
+              className="inline-flex shrink-0 items-center gap-2 self-start rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white transition hover:border-[#eeff00]/40 hover:text-[#eeff00]"
+            >
+              <Sparkles className="h-4 w-4" aria-hidden />
+              Ask the AI coach
+            </Link>
+          </div>
+          {highlights ? (
+            <InsightList insights={highlights} />
+          ) : (
+            <div
+              className="space-y-2"
+              aria-busy="true"
+              aria-label="Loading highlights"
+            >
+              <Skeleton className="h-11 rounded-xl" />
+              <Skeleton className="h-11 rounded-xl" />
+            </div>
+          )}
+        </section>
 
-          <SectionWrapper
-            title="Muscle Group Distribution"
-            description="Volume breakdown by primary muscle group"
-            timeRange={timeRange}
-            onTimeRangeChange={handleTimeRangeChange}
-          >
-            {muscleGroups.isLoading ? (
-              <SkeletonChart className="h-[300px]" />
-            ) : muscleGroups.data?.muscleGroups?.length ? (
-              <MuscleGroupChart data={muscleGroups.data} />
-            ) : (
-              <EmptyState
-                title="No muscle group data yet"
-                message="Log exercises in your workouts to see volume distribution."
-              />
-            )}
-          </SectionWrapper>
-
-          <SectionWrapper
-            title="PR Progression"
-            description="Personal record progression across exercises"
-            timeRange={timeRange}
-            onTimeRangeChange={handleTimeRangeChange}
-          >
-            {prs.isLoading ? (
-              <SkeletonChart className="h-[350px]" />
-            ) : prs.data?.timeline?.length ? (
-              <PRProgressionChart data={prs.data} />
-            ) : (
-              <EmptyState
-                title="No PR data yet"
-                message="Complete workouts with heavy sets to track personal records."
-              />
-            )}
-          </SectionWrapper>
-
-          <SectionWrapper
-            title="Nutrition Trends"
-            description="Daily and weekly calorie and macro intake"
-            timeRange={timeRange}
-            onTimeRangeChange={handleTimeRangeChange}
-          >
-            {nutrition.isLoading ? (
-              <SkeletonChart className="h-[300px]" />
-            ) : nutrition.data?.daily?.length ? (
-              <NutritionChart data={nutrition.data} timeRange={timeRange} />
-            ) : (
-              <EmptyState
-                title="No nutrition data yet"
-                message="Log meals to see your calorie and macro trends."
-              />
-            )}
-          </SectionWrapper>
-
-          <SectionWrapper
-            title="Body Composition"
-            description="Weight and measurements over time"
-            timeRange={timeRange}
-            onTimeRangeChange={handleTimeRangeChange}
-          >
-            {bodyComposition.isLoading ? (
-              <SkeletonChart className="h-[350px]" />
-            ) : bodyComposition.data?.weight?.length ||
-              bodyComposition.data?.measurements?.length ? (
-              <BodyCompositionChart data={bodyComposition.data} />
-            ) : (
-              <EmptyState
-                title="No body composition data yet"
-                message="Log your weight and measurements to track changes."
-              />
-            )}
-          </SectionWrapper>
-
-          <SectionWrapper
-            title="Consistency & Adherence"
-            description="Workout frequency, streaks, and routine adherence"
-            timeRange={timeRange}
-            onTimeRangeChange={handleTimeRangeChange}
-          >
-            {consistency.isLoading ? (
-              <SkeletonChart className="h-[400px]" />
-            ) : consistency.data?.weeklyActivity?.length ? (
-              <ConsistencyChart data={consistency.data} />
-            ) : (
-              <EmptyState
-                title="No consistency data yet"
-                message="Complete workout sessions to track your consistency."
-              />
-            )}
-          </SectionWrapper>
-        </motion.div>
+        {/* ── Sections ── */}
+        <div className="space-y-6">
+          <StrengthSection query={q.prs} />
+          <VolumeSection query={q.volume} />
+          <ConsistencySection query={q.consistency} />
+          <MuscleBalanceSection query={q.muscleGroups} />
+          <BodySection query={q.body} />
+          <NutritionSection query={q.nutrition} bodyweightKg={latestWeight} />
+        </div>
       </div>
     </main>
-  );
-}
-
-export function AnalyticsDashboard() {
-  return (
-    <QueryClientProvider client={queryClient}>
-      <AnalyticsDashboardInner />
-    </QueryClientProvider>
   );
 }

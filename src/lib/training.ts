@@ -70,3 +70,37 @@ export function computeConsistencyScore(
     Math.round((Math.max(0, sessionCount) / daysInPeriod) * 100),
   );
 }
+
+/**
+ * Estimated one-rep max (Epley). A single is its own 1RM. Reps are capped at
+ * 12 because Epley overshoots badly on high-rep sets — a 25-rep set of curls
+ * should not out-rank a heavy triple.
+ */
+export function estimate1RM(weightKg: number, reps: number): number {
+  if (reps <= 1) return weightKg;
+  return weightKg * (1 + Math.min(reps, 12) / 30);
+}
+
+interface WorkingSetLike {
+  weightKg: unknown;
+  reps: unknown;
+  durationSeconds?: unknown;
+  isWarmup: boolean;
+}
+
+/** A set that counts as training work: not a warm-up, and something logged. */
+export function isWorkingSet(set: WorkingSetLike): boolean {
+  if (set.isWarmup) return false;
+  return toNumber(set.reps) > 0 || toNumber(set.durationSeconds) > 0;
+}
+
+/** Volume (kg × reps) of the working sets only — warm-ups are excluded. */
+export function workingSetVolume(sets: WorkingSetLike[]): number {
+  return sets.reduce(
+    (acc, set) =>
+      isWorkingSet(set)
+        ? acc + toNumber(set.weightKg) * toNumber(set.reps)
+        : acc,
+    0,
+  );
+}

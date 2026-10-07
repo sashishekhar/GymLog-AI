@@ -1,190 +1,120 @@
 "use client";
 
 import {
+  Bar,
+  CartesianGrid,
   ComposedChart,
-  Area,
+  Legend,
   Line,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Legend,
 } from "recharts";
+
 import { GlassChartTooltip } from "@/components/progress/chart-tooltip";
 import {
   CHART_DEFAULTS,
   CHART_PALETTE,
 } from "@/components/progress/chart-config";
+import { bucketLabel, bucketTitle, fmt, grouped } from "@/lib/analytics-format";
+import type { NutritionPayload } from "@/lib/analytics-types";
 
-interface NutritionData {
-  daily: Array<{
-    date: string;
-    calories: number;
-    protein: number;
-    carbs: number;
-    fat: number;
-  }>;
-  weekly: Array<{
-    week: string;
-    calories: number;
-    protein: number;
-    carbs: number;
-    fat: number;
-  }>;
-}
-
-interface NutritionChartProps {
-  data: NutritionData;
-  timeRange: string;
-}
-
-export function NutritionChart({ data, timeRange }: NutritionChartProps) {
-  const useWeekly = timeRange !== "7d" && timeRange !== "30d";
-  const rawChartData = useWeekly ? data.weekly : data.daily;
-
-  // Normalize data to consistent format with 'date' key
-  const chartData: Array<{
-    date: string;
-    calories: number;
-    protein: number;
-    carbs: number;
-    fat: number;
-  }> = rawChartData.map((d) => ({
-    date: useWeekly
-      ? (d as { week: string }).week
-      : (d as { date: string }).date,
-    calories: d.calories,
-    protein: d.protein,
-    carbs: d.carbs,
-    fat: d.fat,
-  }));
-
-  const xKey = "date";
-
-  if (chartData.length === 0) {
-    return (
-      <div
-        style={{
-          width: "100%",
-          height: 300,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <div className="text-center text-[#94a3b8]">
-          <p>No nutrition data yet</p>
-          <p className="mt-1 text-sm">Log meals to see your macro trends</p>
-        </div>
-      </div>
-    );
-  }
-
+/**
+ * Calories (bars, left axis) and protein (line, right axis) per logged day —
+ * or per week as the average of the logged days. Unlogged days are gaps,
+ * not zero-calorie bars, and weekly points are daily averages rather than
+ * the 7× weekly totals the old chart plotted on the same "Calories" axis.
+ */
+export function NutritionChart({ data }: { data: NutritionPayload }) {
   return (
-    <div style={{ width: "100%", height: 300 }}>
+    <div className="h-64 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart
-          data={chartData}
-          margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
+          data={data.series}
+          margin={{ top: 8, right: 0, left: 0, bottom: 0 }}
         >
           <CartesianGrid
             strokeDasharray="3 3"
-            stroke="rgba(255,255,255,0.08)"
+            stroke={CHART_DEFAULTS.gridStroke}
             vertical={false}
           />
           <XAxis
-            dataKey={xKey}
-            tick={{ fill: "#94a3b8", fontSize: 12 }}
+            dataKey="key"
+            tickFormatter={(key: string) => bucketLabel(key, data.bucket)}
+            tick={{ fill: CHART_DEFAULTS.tickColor, fontSize: 11 }}
             axisLine={false}
             tickLine={false}
-            width={CHART_DEFAULTS.axisWidth}
+            minTickGap={12}
           />
           <YAxis
-            yAxisId="left"
-            tick={{ fill: "#94a3b8", fontSize: 12 }}
+            yAxisId="kcal"
+            tickFormatter={(v: number) => grouped(v)}
+            tick={{ fill: CHART_DEFAULTS.tickColor, fontSize: 11 }}
             axisLine={false}
             tickLine={false}
-            width={CHART_DEFAULTS.axisWidth}
-            tickFormatter={(value) =>
-              value >= 1000 ? `${(value / 1000).toFixed(1)}k` : value.toString()
-            }
+            width={CHART_DEFAULTS.axisWidth + 8}
+            allowDecimals={false}
           />
           <YAxis
-            yAxisId="right"
+            yAxisId="g"
             orientation="right"
-            tick={{ fill: "#94a3b8", fontSize: 12 }}
+            tickFormatter={(v: number) => `${Math.round(v)}g`}
+            tick={{ fill: CHART_DEFAULTS.tickColor, fontSize: 11 }}
             axisLine={false}
             tickLine={false}
             width={CHART_DEFAULTS.axisWidth}
-            domain={["dataMin", "dataMax"]}
+            allowDecimals={false}
           />
           <Tooltip
-            content={<GlassChartTooltip />}
-            cursor={{ stroke: "#eeff00", strokeWidth: 1 }}
+            cursor={{ fill: "rgba(255,255,255,0.04)" }}
+            content={
+              <GlassChartTooltip
+                formatLabel={(key) =>
+                  bucketTitle(String(key), data.bucket) +
+                  (data.bucket === "week" ? " · daily avg" : "")
+                }
+                formatValue={(v, name) =>
+                  name === "Calories"
+                    ? `${grouped(Number(v))} kcal`
+                    : `${fmt(Number(v))} g`
+                }
+              />
+            }
           />
           <Legend
-            wrapperStyle={{ fontSize: 12, color: "#94a3b8" }}
+            verticalAlign="top"
+            align="right"
+            height={28}
             iconType="circle"
+            iconSize={8}
+            wrapperStyle={{ fontSize: 12, color: CHART_DEFAULTS.tickColor }}
           />
-          <Area
-            yAxisId="left"
-            type="monotone"
+          <Bar
+            yAxisId="kcal"
             dataKey="calories"
-            stroke={CHART_PALETTE[0]}
-            fill={CHART_PALETTE[0]}
-            fillOpacity={0.15}
-            strokeWidth={CHART_DEFAULTS.lineWidth}
-            connectNulls={true}
             name="Calories"
+            fill={CHART_PALETTE[0]}
+            fillOpacity={0.85}
+            radius={[6, 6, 0, 0]}
+            maxBarSize={28}
           />
           <Line
-            yAxisId="right"
+            yAxisId="g"
             type="monotone"
             dataKey="protein"
+            name="Protein"
             stroke={CHART_PALETTE[1]}
             strokeWidth={CHART_DEFAULTS.lineWidth}
-            dot={false}
+            dot={{ r: 2.5, fill: CHART_PALETTE[1], strokeWidth: 0 }}
             activeDot={{
               r: CHART_DEFAULTS.activeDotRadius,
               fill: CHART_PALETTE[1],
               stroke: "#0a0c10",
               strokeWidth: 2,
             }}
-            connectNulls={true}
-            name="Protein (g)"
-          />
-          <Line
-            yAxisId="right"
-            type="monotone"
-            dataKey="carbs"
-            stroke={CHART_PALETTE[2]}
-            strokeWidth={CHART_DEFAULTS.lineWidth}
-            dot={false}
-            activeDot={{
-              r: CHART_DEFAULTS.activeDotRadius,
-              fill: CHART_PALETTE[2],
-              stroke: "#0a0c10",
-              strokeWidth: 2,
-            }}
-            connectNulls={true}
-            name="Carbs (g)"
-          />
-          <Line
-            yAxisId="right"
-            type="monotone"
-            dataKey="fat"
-            stroke={CHART_PALETTE[3]}
-            strokeWidth={CHART_DEFAULTS.lineWidth}
-            dot={false}
-            activeDot={{
-              r: CHART_DEFAULTS.activeDotRadius,
-              fill: CHART_PALETTE[3],
-              stroke: "#0a0c10",
-              strokeWidth: 2,
-            }}
-            connectNulls={true}
-            name="Fat (g)"
+            connectNulls
+            isAnimationActive={false}
           />
         </ComposedChart>
       </ResponsiveContainer>

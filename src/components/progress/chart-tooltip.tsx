@@ -12,6 +12,9 @@ export interface GlassChartTooltipProps {
   active?: boolean;
   payload?: TooltipEntry[];
   label?: string | number;
+  /** Optional display formatting; raw values are shown when omitted. */
+  formatLabel?: (label: string | number) => string;
+  formatValue?: (value: number | string, name?: string | number) => string;
 }
 
 // Recharts custom tooltip styled to match the glass design system.
@@ -19,6 +22,8 @@ export function GlassChartTooltip({
   active,
   payload,
   label,
+  formatLabel,
+  formatValue,
 }: GlassChartTooltipProps) {
   if (!active || !payload || payload.length === 0) {
     return null;
@@ -26,7 +31,9 @@ export function GlassChartTooltip({
 
   return (
     <div className="rounded-xl border border-white/12 bg-[#131921]/95 px-3 py-2 shadow-2xl backdrop-blur-md">
-      <p className="mb-1 text-xs font-semibold text-white">{label}</p>
+      <p className="mb-1 text-xs font-semibold text-white">
+        {formatLabel && label !== undefined ? formatLabel(label) : label}
+      </p>
       <div className="space-y-1">
         {payload.map((entry, i) => (
           <div key={i} className="flex items-center gap-2 text-xs">
@@ -36,7 +43,9 @@ export function GlassChartTooltip({
             />
             <span className="text-[#94a3b8]">{entry.name}</span>
             <span className="ml-auto pl-4 font-semibold text-white">
-              {entry.value}
+              {formatValue && entry.value !== undefined
+                ? formatValue(entry.value, entry.name)
+                : entry.value}
             </span>
           </div>
         ))}

@@ -3,130 +3,109 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { withApi } from "@/lib/api-helpers";
-
-function getStartDate(range: string): Date {
-  const now = new Date();
-  switch (range) {
-    case "7d":
-      now.setDate(now.getDate() - 7);
-      break;
-    case "30d":
-      now.setDate(now.getDate() - 30);
-      break;
-    case "90d":
-      now.setDate(now.getDate() - 90);
-      break;
-    case "1y":
-      now.setFullYear(now.getFullYear() - 1);
-      break;
-    case "all":
-    default:
-      return new Date(0);
-  }
-  return now;
-}
-
-function formatWeek(date: Date) {
-  const year = date.getFullYear();
-  const week = Math.ceil(
-    ((date.getTime() - new Date(year, 0, 1).getTime()) / 86400000 +
-      new Date(year, 0, 1).getDay() +
-      1) /
-      7,
-  );
-  return `${year}-W${week.toString().padStart(2, "0")}`;
-}
-
-function getWeeksInRange(startDate: Date, endDate: Date): string[] {
-  const weeks: string[] = [];
-  const current = new Date(startDate);
-  current.setHours(0, 0, 0, 0);
-  while (current <= endDate) {
-    weeks.push(formatWeek(current));
-    current.setDate(current.getDate() + 7);
-  }
-  return weeks;
-}
+import {
+  daysInRange,
+  parseAnalyticsParams,
+  startOfWeek,
+  weekKey,
+  weekKeysBetween,
+} from "@/lib/analytics-time";
+import {
+  ANALYTICS_ROW_LIMIT,
+  completedSessionsWhere,
+  sessionDate,
+} from "@/lib/analytics-server";
+import type { ConsistencyPayload, WeekActivity } from "@/lib/analytics-types";
 
 export const GET = withApi(async (request) => {
   const user = await getCurrentUser();
-  const { searchParams } = new URL(request.url);
-  const range = searchParams.get("range") ?? "30d";
+  const { tz, now, start } = parseAnalyticsParams(request);
 
-  const startDate = getStartDate(range);
-  const now = new Date();
+  // Weeks are whole Monday–Sunday weeks, so fetch from the Monday of the
+  // range's first week — otherwise that week looks emptier than it was.
+  const fetchFrom = start ? startOfWeek(start, tz) : null;
 
   const [sessions, routine] = await Promise.all([
     db.workoutSession.findMany({
-      where: {
-        userId: user.id,
-        OR: [
-          { startedAt: { gte: startDate } },
-          { completedAt: { gte: startDate } },
-        ],
-        status: "COMPLETED",
-      },
-      orderBy: { startedAt: "asc" },
-      take: 500,
+      where: completedSessionsWhere(user.id, fetchFrom),
+      select: { completedAt: true, startedAt: true },
+      orderBy: { startedAt: "desc" },
+      take: ANALYTICS_ROW_LIMIT,
     }),
     db.weeklyRoutine.findFirst({
       where: { userId: user.id, isActive: true },
-      include: { days: true },
+      select: { days: { select: { isRestDay: true, templateId: true } } },
     }),
   ]);
 
-  const sessionsByWeek = new Map<string, number>();
-  sessions.forEach((session) => {
-    const completedAt = session.completedAt ?? session.startedAt;
-    const weekKey = formatWeek(completedAt);
-    sessionsByWeek.set(weekKey, (sessionsByWeek.get(weekKey) ?? 0) + 1);
-  });
+  const dates = sessions.map(sessionDate);
+  // "All time" starts at the first workout — not 1970, which used to produce
+  // ~2,900 empty weeks and a sessions-per-week of 0.0.
+  const rangeFrom = start ?? (dates.length ? dates[dates.length - 1] : now);
 
-  const allWeeks = getWeeksInRange(startDate, now);
-  const weeklyActivity = allWeeks.map((week) => ({
+  const sessionsByWeek = new Map<string, number>();
+  for (const date of dates) {
+    const key = weekKey(date, tz);
+    sessionsByWeek.set(key, (sessionsByWeek.get(key) ?? 0) + 1);
+  }
+
+  const currentWeek = weekKey(now, tz);
+  const weeklyActivity: WeekActivity[] = weekKeysBetween(
+    rangeFrom,
+    now,
+    tz,
+  ).map((week) => ({
     week,
     sessions: sessionsByWeek.get(week) ?? 0,
-    planned: 0,
+    isCurrent: week === currentWeek,
   }));
 
-  let plannedTotal = 0;
-  if (routine) {
-    const activeDays = routine.days.filter((d) => !d.isRestDay).length;
-    weeklyActivity.forEach((w) => {
-      w.planned = activeDays;
-      plannedTotal += activeDays;
-    });
-  }
-
-  const totalSessions = sessions.length;
-  const weeksWithData = allWeeks.length || 1;
-  const sessionsPerWeek = totalSessions / weeksWithData;
-
-  let currentStreak = 0;
+  // Streaks, in weeks. The current week only counts once it has a workout;
+  // an empty current week is "not yet", not a broken streak — otherwise
+  // every streak resets to 0 on Monday morning.
   let longestStreak = 0;
-  let tempStreak = 0;
-
-  for (let i = allWeeks.length - 1; i >= 0; i--) {
-    const week = allWeeks[i];
-    const sessionsInWeek = sessionsByWeek.get(week) ?? 0;
-    if (sessionsInWeek > 0) {
-      tempStreak++;
-      if (i === allWeeks.length - 1) currentStreak = tempStreak;
-    } else {
-      longestStreak = Math.max(longestStreak, tempStreak);
-      tempStreak = 0;
-    }
+  let run = 0;
+  for (const w of weeklyActivity) {
+    run = w.sessions > 0 ? run + 1 : w.isCurrent ? run : 0;
+    longestStreak = Math.max(longestStreak, run);
   }
-  longestStreak = Math.max(longestStreak, tempStreak);
+  let currentStreak = 0;
+  for (let i = weeklyActivity.length - 1; i >= 0; i--) {
+    const w = weeklyActivity[i];
+    if (w.sessions > 0) currentStreak++;
+    else if (!w.isCurrent) break;
+  }
 
+  // Adherence against the active routine, over FULL weeks only (the current
+  // week isn't over). Each week's credit is capped at the plan, so three
+  // sessions one week don't excuse zero the next. The old version divided
+  // raw totals and could report 140%.
+  const plannedPerWeek = routine
+    ? routine.days.filter((d) => !d.isRestDay && d.templateId).length
+    : null;
+  const fullWeeks = weeklyActivity.filter((w) => !w.isCurrent);
   const adherenceRate =
-    plannedTotal > 0 ? Math.round((totalSessions / plannedTotal) * 100) : null;
+    plannedPerWeek && fullWeeks.length > 0
+      ? Math.round(
+          (fullWeeks.reduce(
+            (acc, w) => acc + Math.min(w.sessions, plannedPerWeek),
+            0,
+          ) /
+            (plannedPerWeek * fullWeeks.length)) *
+            100,
+        )
+      : null;
+
+  const inRange = start ? dates.filter((d) => d >= start).length : dates.length;
+  const sessionsPerWeek = inRange / (daysInRange(rangeFrom, now, tz) / 7);
 
   return NextResponse.json({
+    completedSessions: inRange,
     sessionsPerWeek: Math.round(sessionsPerWeek * 10) / 10,
     currentStreak,
     longestStreak,
+    plannedPerWeek: plannedPerWeek || null,
     adherenceRate,
     weeklyActivity,
-  });
+  } satisfies ConsistencyPayload);
 });

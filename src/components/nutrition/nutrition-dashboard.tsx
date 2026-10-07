@@ -140,6 +140,7 @@ export function NutritionDashboard({
       queryClient.invalidateQueries({
         queryKey: queryKeys.meals(toDateInput(new Date())),
       });
+      queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
     },
     onError: (error) => {
       // The meal POST returns a Zod flatten shape when the description fails
@@ -183,6 +184,7 @@ export function NutritionDashboard({
       queryClient.invalidateQueries({
         queryKey: queryKeys.meals(toDateInput(new Date())),
       });
+      queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
     },
     onError: (error) =>
       toast.error(getApiErrorMessage(error, "Could not delete the meal.")),
@@ -210,6 +212,7 @@ export function NutritionDashboard({
       queryClient.invalidateQueries({
         queryKey: queryKeys.meals(toDateInput(new Date())),
       });
+      queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
     },
     onError: (error) => {
       setUpdatingMealId(null);

@@ -10,6 +10,8 @@ interface GlassStatProps {
   icon?: LucideIcon;
   className?: string;
   trend?: "up" | "down";
+  /** Small caption under the value, e.g. "3.2 per week". */
+  hint?: React.ReactNode;
   hover?: boolean;
 }
 
@@ -19,6 +21,7 @@ export function GlassStat({
   icon: Icon,
   className,
   trend,
+  hint,
   hover = true,
 }: GlassStatProps) {
   const classes = cn(
@@ -45,6 +48,7 @@ export function GlassStat({
             {trend === "up" ? "▲ Trending up" : "▼ Trending down"}
           </p>
         )}
+        {hint && <p className="mt-1 text-xs text-[#94a3b8]">{hint}</p>}
       </div>
       {Icon && (
         <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#eeff00]/10">
