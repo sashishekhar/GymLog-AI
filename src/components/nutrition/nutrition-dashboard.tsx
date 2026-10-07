@@ -6,14 +6,22 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { GlassStat } from "@/components/ui/glass-stat";
 import { DatePicker } from "@/components/ui/date-picker";
-import { TimePicker } from "@/components/ui/time-picker";
-import { GlassSelect } from "@/components/ui/glass-select";
 import { useToast } from "@/components/ui/toast";
 import { EmptyState } from "@/components/ui/empty-state";
-import { LoadingDots } from "@/components/ui/loading-dots";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Skeleton } from "@/components/ui/skeleton";
-import { api, ApiError, getApiErrorMessage } from "@/lib/api";
+import { NameDialog } from "@/components/ui/name-dialog";
+import {
+  MealComposer,
+  type MealSubmission,
+  type SavedMeal,
+} from "@/components/nutrition/meal-composer";
+import {
+  MealCard,
+  itemMacros,
+  mealDescription,
+  type Meal,
+} from "@/components/nutrition/meal-card";
+import { api, getApiErrorMessage } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
 function toDateInput(date: Date) {
@@ -24,266 +32,121 @@ function toTimeInput(date: Date) {
   return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
-type MealItem = {
-  id: string;
-  quantity: number | string;
-  food: {
-    name: string;
-    calories: number | string;
-    proteinGrams: number | string;
-    carbGrams: number | string;
-    fatGrams: number | string;
-  };
-};
-
-type Meal = {
-  id: string;
-  type: string;
-  eatenAt: string;
-  notes: string | null;
-  items: MealItem[];
-};
-
-function MealSkeleton() {
-  return (
-    <div className="animate-pulse rounded-xl border border-white/10 bg-white/5 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <Skeleton className="h-5 w-24" />
-          <Skeleton className="mt-1 h-4 w-16" />
-          <Skeleton className="mt-2 h-4 w-48" />
-        </div>
-      </div>
-      <div className="mt-3 space-y-2">
-        {Array.from({ length: 3 }, (_, i) => (
-          <Skeleton key={i} className="h-10 w-full" />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function MacroCardSkeleton({ label }: { label: string }) {
-  return (
-    <div className="animate-pulse rounded-xl border border-white/10 bg-[#131921]/60 p-4 backdrop-blur-md">
-      <Skeleton className="mb-2 h-4 w-20" />
-      <Skeleton className="h-8 w-24" />
-    </div>
-  );
-}
-
 export function NutritionDashboard({
   hasGeminiKey,
 }: {
   hasGeminiKey: boolean;
 }) {
   const queryClient = useQueryClient();
+  const toast = useToast();
   // Day keys use the LOCAL calendar day so they line up with the meal GET
-  // route's local-day grouping. `toISOString().slice(0,10)` would use UTC and
-  // miss meals logged late at night in any non-UTC timezone.
+  // route's local-day grouping.
   const [selectedDate, setSelectedDate] = useState(() =>
     toDateInput(new Date()),
   );
-  const [description, setDescription] = useState("");
-  const [mealType, setMealType] = useState("BREAKFAST");
-  const [mealDate, setMealDate] = useState(() => toDateInput(new Date()));
-  const [mealTime, setMealTime] = useState(() => toTimeInput(new Date()));
-  const toast = useToast();
+  // Remounting the composer (new key) resets it after a successful log.
+  const [composerKey, setComposerKey] = useState(0);
+  const [editingMealId, setEditingMealId] = useState<string | null>(null);
+  const [mealToDelete, setMealToDelete] = useState<string | null>(null);
+  const [savedToDelete, setSavedToDelete] = useState<SavedMeal | null>(null);
+  const [mealToSave, setMealToSave] = useState<Meal | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-  // Switching the date picks a new query key, so the list refetches
-  // automatically — no manual load/effect bookkeeping.
   const { data: meals = [] } = useQuery<Meal[]>({
     queryKey: queryKeys.meals(selectedDate),
     queryFn: () => api.get<Meal[]>(`/api/nutrition/meals?date=${selectedDate}`),
   });
 
-  // The user's saved food library lives in the database and is reconciled by
-  // the meals POST — intentionally not surfaced on this page.
-
-  const summary = useMemo(() => {
-    return meals.reduce(
-      (totals, meal) => {
-        meal.items.forEach((item) => {
-          const quantity = Number(item.quantity || 0);
-          const food = item.food;
-          totals.calories += Number(food.calories || 0) * quantity;
-          totals.protein += Number(food.proteinGrams || 0) * quantity;
-          totals.carbs += Number(food.carbGrams || 0) * quantity;
-          totals.fat += Number(food.fatGrams || 0) * quantity;
-        });
-
-        return totals;
-      },
-      { calories: 0, protein: 0, carbs: 0, fat: 0 },
-    );
-  }, [meals]);
-
-  const logMealMutation = useMutation({
-    mutationFn: (body: {
-      type: string;
-      eatenAt: string;
-      description: string;
-    }) => api.post("/api/nutrition/meals", body),
-    onSuccess: (_data, body) => {
-      setDescription("");
-      setMealType("BREAKFAST");
-      const now = new Date();
-      setMealDate(toDateInput(now));
-      setMealTime(toTimeInput(now));
-      toast.success("Meal logged and analyzed.");
-      // Refresh this page's list for the logged date AND the dashboard's
-      // daily totals (which queries today's date under the same key prefix).
-      // Both keys derive the LOCAL calendar day so they match the GET route's
-      // local-day grouping and the dashboard's own toLocalDateKey.
-      const loggedDate = toDateInput(new Date(body.eatenAt));
-      queryClient.invalidateQueries({ queryKey: queryKeys.meals(loggedDate) });
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.meals(toDateInput(new Date())),
-      });
-      queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
-    },
-    onError: (error) => {
-      // The meal POST returns a Zod flatten shape when the description fails
-      // validation — turn that into one readable toast instead of the raw
-      // shape. Anything else goes through the standard message picker.
-      if (
-        error instanceof ApiError &&
-        error.body &&
-        typeof error.body === "object" &&
-        "error" in error.body
-      ) {
-        const err = (error.body as { error?: unknown }).error;
-        if (err && typeof err === "object") {
-          const messages = Object.entries(err as Record<string, unknown>)
-            .map(
-              ([field, msgs]) =>
-                `${field}: ${Array.isArray(msgs) ? msgs.join(", ") : String(msgs)}`,
-            )
-            .join(" | ");
-          toast.error(messages || "Validation failed.");
-          return;
-        }
-      }
-      toast.error(
-        getApiErrorMessage(
-          error,
-          "Could not analyze and log the meal. Ensure Gemini credentials are configured.",
-        ),
-      );
-    },
+  const { data: savedMeals = [] } = useQuery<SavedMeal[]>({
+    queryKey: queryKeys.savedMeals,
+    queryFn: () => api.get<SavedMeal[]>("/api/nutrition/saved-meals"),
   });
 
-  const deleteMealMutation = useMutation({
-    mutationFn: (mealId: string) =>
-      api.del(`/api/nutrition/meals?id=${mealId}`),
+  const summary = useMemo(
+    () =>
+      meals.reduce(
+        (totals, meal) => {
+          for (const item of meal.items) {
+            const m = itemMacros(item);
+            totals.calories += m.calories;
+            totals.protein += m.protein;
+            totals.carbs += m.carbs;
+            totals.fat += m.fat;
+          }
+          return totals;
+        },
+        { calories: 0, protein: 0, carbs: 0, fat: 0 },
+      ),
+    [meals],
+  );
+
+  /** Everything a meal change can affect: the day lists, today's dashboard
+   *  totals, analytics, and (for logs from a regular meal) its ordering. */
+  const refreshMeals = (dates: string[]) => {
+    for (const date of new Set([...dates, toDateInput(new Date())])) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meals(date) });
+    }
+    void queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.savedMeals });
+  };
+
+  const logMeal = useMutation({
+    mutationFn: (body: MealSubmission) =>
+      api.post<Meal>("/api/nutrition/meals", body),
+    onSuccess: (meal) => {
+      toast.success("Meal logged.");
+      setComposerKey((k) => k + 1);
+      refreshMeals([toDateInput(new Date(meal.eatenAt))]);
+    },
+    onError: (error) =>
+      toast.error(getApiErrorMessage(error, "Could not log the meal.")),
+  });
+
+  const updateMeal = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Partial<MealSubmission> }) =>
+      api.patch<Meal>(`/api/nutrition/meals?id=${id}`, body),
+    onSuccess: (meal) => {
+      toast.success("Meal updated.");
+      setEditingMealId(null);
+      refreshMeals([selectedDate, toDateInput(new Date(meal.eatenAt))]);
+    },
+    onError: (error) =>
+      toast.error(getApiErrorMessage(error, "Could not update the meal.")),
+  });
+
+  const deleteMeal = useMutation({
+    mutationFn: (id: string) => api.del(`/api/nutrition/meals?id=${id}`),
     onSuccess: () => {
       toast.success("Meal deleted.");
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.meals(selectedDate),
-      });
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.meals(toDateInput(new Date())),
-      });
-      queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
+      refreshMeals([selectedDate]);
     },
     onError: (error) =>
       toast.error(getApiErrorMessage(error, "Could not delete the meal.")),
   });
 
-  const updateMealMutation = useMutation({
-    mutationFn: ({
-      mealId,
-      body,
-    }: {
-      mealId: string;
-      body: {
-        notes?: string;
-        type?: string;
-        description?: string;
-        eatenAt?: string;
-      };
-    }) => api.patch(`/api/nutrition/meals?id=${mealId}`, body),
-    onSuccess: () => {
-      toast.success("Meal updated.");
-      setUpdatingMealId(null);
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.meals(selectedDate),
-      });
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.meals(toDateInput(new Date())),
-      });
-      queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
+  const saveRegular = useMutation({
+    mutationFn: ({ name, mealId }: { name: string; mealId: string }) =>
+      api.post<SavedMeal>("/api/nutrition/saved-meals", { name, mealId }),
+    onSuccess: (saved) => {
+      toast.success(
+        `Saved "${saved.name}". Pick it from your regular meals next time.`,
+      );
+      setMealToSave(null);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.savedMeals });
     },
-    onError: (error) => {
-      setUpdatingMealId(null);
-      toast.error(getApiErrorMessage(error, "Could not update the meal."));
-    },
+    onError: (error) =>
+      setSaveError(getApiErrorMessage(error, "Could not save the meal.")),
   });
 
-  const handleLogMeal = (event: React.FormEvent) => {
-    event.preventDefault();
+  const deleteSaved = useMutation({
+    mutationFn: (id: string) => api.del(`/api/nutrition/saved-meals?id=${id}`),
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: queryKeys.savedMeals }),
+    onError: (error) =>
+      toast.error(getApiErrorMessage(error, "Could not remove it.")),
+  });
 
-    if (!description.trim()) {
-      toast.error("Please describe your meal before logging it.");
-      return;
-    }
-
-    logMealMutation.mutate({
-      type: mealType,
-      eatenAt: new Date(`${mealDate}T${mealTime}`).toISOString(),
-      description,
-    });
-  };
-
-  const [editingMealId, setEditingMealId] = useState<string | null>(null);
-  const [editDescription, setEditDescription] = useState("");
-  const [editNotes, setEditNotes] = useState("");
-  const [editType, setEditType] = useState("BREAKFAST");
-  // Meal ID currently being updated (shows skeleton while PATCH runs)
-  const [updatingMealId, setUpdatingMealId] = useState<string | null>(null);
-
-  const editMeal = (meal: Meal) => {
-    setEditingMealId(meal.id);
-    // Extract original description from notes (stored as "Description: <desc>\n\nAnalysis: <analysis>")
-    const originalDesc =
-      meal.notes?.replace("Description: ", "").split("\n\nAnalysis: ")[0] || "";
-    setEditDescription(originalDesc);
-    setEditNotes(meal.notes || "");
-    setEditType(meal.type);
-  };
-
-  const saveEdit = (mealId: string) => {
-    setUpdatingMealId(mealId);
-    updateMealMutation.mutate({
-      mealId,
-      body: { notes: editNotes, type: editType, description: editDescription },
-    });
-    setEditingMealId(null);
-    setEditDescription("");
-    setEditNotes("");
-  };
-
-  const cancelEdit = () => {
-    setEditingMealId(null);
-    setEditDescription("");
-    setEditNotes("");
-  };
-
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const [mealToDelete, setMealToDelete] = useState<string | null>(null);
-
-  const requestDelete = (mealId: string) => {
-    setMealToDelete(mealId);
-    setDeleteConfirmOpen(true);
-  };
-
-  const executeDelete = () => {
-    if (mealToDelete) {
-      deleteMealMutation.mutate(mealToDelete);
-    }
-    setDeleteConfirmOpen(false);
-    setMealToDelete(null);
-  };
+  const now = new Date();
 
   return (
     <div className="flex flex-col gap-8">
@@ -315,72 +178,30 @@ export function NutritionDashboard({
             Log a meal
           </h2>
           <p className="mt-1 text-sm text-[#94a3b8]">
-            Describe your meal in plain language and Gemini will estimate the
-            macros.
+            Describe it in plain words. We work out each food and its grams,
+            look up the numbers in a food database, and let you adjust before
+            saving.
           </p>
-        </div>
-        <form className="space-y-4" onSubmit={handleLogMeal}>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <label className="text-sm font-medium text-white">
-              Meal type
-              <GlassSelect
-                value={mealType}
-                onChange={setMealType}
-                options={[
-                  { value: "BREAKFAST", label: "Breakfast" },
-                  { value: "LUNCH", label: "Lunch" },
-                  { value: "DINNER", label: "Dinner" },
-                  { value: "SNACK", label: "Snack" },
-                ]}
-                className="mt-1"
-              />
-            </label>
-            <label className="text-sm font-medium text-white">
-              Date
-              <span className="mt-1 block">
-                <DatePicker
-                  value={mealDate}
-                  onChange={(value) => setMealDate(value.slice(0, 10))}
-                />
-              </span>
-            </label>
-            <label className="text-sm font-medium text-white">
-              Time
-              <span className="mt-1 block">
-                <TimePicker value={mealTime} onChange={setMealTime} />
-              </span>
-            </label>
-          </div>
-
-          <label className="text-sm font-medium text-white">
-            Meal description
-            <textarea
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              className="mt-1 min-h-40 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#eeff00]"
-              placeholder="Example: 100 gm grilled chicken breast, 150 gm quinoa, 100 gm mixed greens, 50 gm avocado, 30 gm feta cheese, 10 ml olive oil dressing."
-            />
-          </label>
-
-          <button
-            type="submit"
-            disabled={!hasGeminiKey || logMealMutation.isPending}
-            aria-busy={logMealMutation.isPending}
-            aria-label="Analyze and log meal"
-            className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-6 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {logMealMutation.isPending ? (
-              <LoadingDots />
-            ) : (
-              "Analyze and log meal"
-            )}
-          </button>
           {!hasGeminiKey && (
-            <p className="text-xs text-[#94a3b8]">
-              Gemini API key is not configured — meal logging is disabled.
+            <p className="mt-2 text-xs text-amber-300">
+              AI reading is not configured, so descriptions are split at commas.
             </p>
           )}
-        </form>
+        </div>
+        <MealComposer
+          key={composerKey}
+          mode="create"
+          initial={{
+            type: "BREAKFAST",
+            date: toDateInput(now),
+            time: toTimeInput(now),
+            description: "",
+          }}
+          savedMeals={savedMeals}
+          onSubmit={(body) => logMeal.mutate(body)}
+          onDeleteSaved={setSavedToDelete}
+          submitting={logMeal.isPending}
+        />
       </section>
 
       {/* Daily overview */}
@@ -406,37 +227,26 @@ export function NutritionDashboard({
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {updatingMealId ? (
-            <>
-              <MacroCardSkeleton label="CALORIES" />
-              <MacroCardSkeleton label="PROTEIN" />
-              <MacroCardSkeleton label="CARBS" />
-              <MacroCardSkeleton label="FAT" />
-            </>
-          ) : (
-            <>
-              <GlassStat
-                label="CALORIES"
-                value={summary.calories.toFixed(0)}
-                hover={false}
-              />
-              <GlassStat
-                label="PROTEIN"
-                value={`${summary.protein.toFixed(0)} g`}
-                hover={false}
-              />
-              <GlassStat
-                label="CARBS"
-                value={`${summary.carbs.toFixed(0)} g`}
-                hover={false}
-              />
-              <GlassStat
-                label="FAT"
-                value={`${summary.fat.toFixed(0)} g`}
-                hover={false}
-              />
-            </>
-          )}
+          <GlassStat
+            label="CALORIES"
+            value={summary.calories.toFixed(0)}
+            hover={false}
+          />
+          <GlassStat
+            label="PROTEIN"
+            value={`${summary.protein.toFixed(0)} g`}
+            hover={false}
+          />
+          <GlassStat
+            label="CARBS"
+            value={`${summary.carbs.toFixed(0)} g`}
+            hover={false}
+          />
+          <GlassStat
+            label="FAT"
+            value={`${summary.fat.toFixed(0)} g`}
+            hover={false}
+          />
         </div>
 
         <div className="mt-6 space-y-3">
@@ -446,140 +256,81 @@ export function NutritionDashboard({
               message="No meals recorded for this day."
               action={{
                 label: "Log a meal",
-                onClick: () => {
+                onClick: () =>
                   document
                     .getElementById("log-meal-form")
-                    ?.scrollIntoView({ behavior: "smooth" });
-                },
+                    ?.scrollIntoView({ behavior: "smooth" }),
               }}
             />
           ) : (
-            meals.map((meal) => {
-              const isEditing = editingMealId === meal.id;
-              const isUpdating = updatingMealId === meal.id;
-
-              // Show skeleton while updating (after Save clicked, before mutation completes)
-              if (isUpdating) {
-                return <MealSkeleton key={meal.id} />;
-              }
-
-              return (
-                <div
-                  key={meal.id}
-                  className="rounded-xl border border-white/10 bg-white/5 p-4"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      {isEditing ? (
-                        <>
-                          <GlassSelect
-                            value={editType}
-                            onChange={setEditType}
-                            options={[
-                              { value: "BREAKFAST", label: "Breakfast" },
-                              { value: "LUNCH", label: "Lunch" },
-                              { value: "DINNER", label: "Dinner" },
-                              { value: "SNACK", label: "Snack" },
-                            ]}
-                            className="inline-block w-auto"
-                          />
-                          <textarea
-                            value={editDescription}
-                            onChange={(e) => setEditDescription(e.target.value)}
-                            className="mt-2 min-h-24 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#eeff00]"
-                            placeholder="Example: 100 gm grilled chicken breast, 150 gm quinoa..."
-                          />
-                        </>
-                      ) : (
-                        <>
-                          <h3 className="font-heading font-semibold text-white">
-                            {meal.type.charAt(0) +
-                              meal.type.slice(1).toLowerCase()}
-                          </h3>
-                          <p className="mt-1 text-sm text-[#94a3b8]">
-                            {new Date(meal.eatenAt).toLocaleString(undefined, {
-                              hour: "numeric",
-                              minute: "2-digit",
-                            })}
-                          </p>
-                          {meal.notes ? (
-                            <p className="mt-2 text-sm whitespace-pre-wrap text-[#94a3b8]">
-                              {String(meal.notes)}
-                            </p>
-                          ) : null}
-                        </>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {isEditing ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => saveEdit(meal.id)}
-                            disabled={updateMealMutation.isPending}
-                            className="text-xs font-medium text-[#eeff00] transition hover:text-[#d4e000]"
-                          >
-                            Save
-                          </button>
-                          <button
-                            type="button"
-                            onClick={cancelEdit}
-                            className="text-xs font-medium text-[#94a3b8] transition hover:text-white"
-                          >
-                            Cancel
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => editMeal(meal)}
-                            disabled={updateMealMutation.isPending}
-                            className="text-xs font-medium text-[#eeff00] transition hover:text-[#d4e000]"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => requestDelete(meal.id)}
-                            disabled={deleteMealMutation.isPending}
-                            className="text-xs font-medium text-red-400 transition hover:text-red-300"
-                          >
-                            Delete
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <ul className="mt-3 space-y-2">
-                    {meal.items.map((item) => (
-                      <li
-                        key={item.id}
-                        className="flex items-center justify-between rounded-lg border border-white/10 bg-[#131921]/60 px-3 py-2 text-sm"
-                      >
-                        <span className="text-white">{item.food.name}</span>
-                        <span className="text-[#94a3b8]">
-                          {String(item.quantity)} serving(s)
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })
+            meals.map((meal) => (
+              <MealCard
+                key={meal.id}
+                meal={meal}
+                editing={editingMealId === meal.id}
+                saving={updateMeal.isPending && editingMealId === meal.id}
+                onEdit={() => setEditingMealId(meal.id)}
+                onCancelEdit={() => setEditingMealId(null)}
+                onSave={({ type, description, items }) =>
+                  updateMeal.mutate({
+                    id: meal.id,
+                    body: { type, description, items },
+                  })
+                }
+                onDelete={() => setMealToDelete(meal.id)}
+                onSaveAsRegular={() => {
+                  setSaveError(null);
+                  setMealToSave(meal);
+                }}
+              />
+            ))
           )}
         </div>
       </section>
 
       <ConfirmDialog
-        open={deleteConfirmOpen}
-        onOpenChange={setDeleteConfirmOpen}
+        open={mealToDelete !== null}
+        onOpenChange={(open) => !open && setMealToDelete(null)}
         title="Delete meal?"
         description="This will remove the meal and its macros from your daily totals. This cannot be undone."
         confirmLabel="Delete"
-        cancelLabel="Cancel"
         destructive
-        onConfirm={executeDelete}
+        onConfirm={() => {
+          if (mealToDelete) deleteMeal.mutate(mealToDelete);
+          setMealToDelete(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={savedToDelete !== null}
+        onOpenChange={(open) => !open && setSavedToDelete(null)}
+        title="Remove regular meal?"
+        description={`"${savedToDelete?.name ?? ""}" will no longer be offered as a shortcut. Meals you already logged are not affected.`}
+        confirmLabel="Remove"
+        destructive
+        onConfirm={() => {
+          if (savedToDelete) deleteSaved.mutate(savedToDelete.id);
+          setSavedToDelete(null);
+        }}
+      />
+
+      <NameDialog
+        open={mealToSave !== null}
+        onOpenChange={(open) => !open && setMealToSave(null)}
+        title="Save as a regular meal"
+        description="Next time, pick it from your regular meals or start typing its name. It's logged in one tap, with no AI needed."
+        initialName={
+          mealToSave ? mealDescription(mealToSave.notes).slice(0, 60) : ""
+        }
+        submitLabel="Save"
+        maxLength={60}
+        pending={saveRegular.isPending}
+        error={saveError}
+        onSubmit={(name) => {
+          if (!mealToSave) return;
+          setSaveError(null);
+          saveRegular.mutate({ name, mealId: mealToSave.id });
+        }}
       />
     </div>
   );

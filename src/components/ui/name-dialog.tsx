@@ -5,7 +5,7 @@ import { Dialog } from "radix-ui";
 
 import { LoadingDots } from "@/components/ui/loading-dots";
 
-interface ExerciseNameDialogProps {
+interface NameDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
@@ -16,10 +16,12 @@ interface ExerciseNameDialogProps {
   /** Server-side error to show under the field (e.g. a duplicate name). */
   error?: string | null;
   onSubmit: (name: string) => void;
+  maxLength?: number;
 }
 
-/** Name prompt shared by Clone and Rename, styled like ConfirmDialog. */
-export function ExerciseNameDialog({
+/** A one-field name prompt (clone/rename an exercise, save a regular meal),
+ *  styled like ConfirmDialog. */
+export function NameDialog({
   open,
   onOpenChange,
   title,
@@ -29,7 +31,8 @@ export function ExerciseNameDialog({
   pending,
   error,
   onSubmit,
-}: ExerciseNameDialogProps) {
+  maxLength = 80,
+}: NameDialogProps) {
   const [name, setName] = useState(initialName);
 
   // Re-seed the field each time the dialog opens for a different exercise.
@@ -62,7 +65,7 @@ export function ExerciseNameDialog({
               <input
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                maxLength={80}
+                maxLength={maxLength}
                 autoFocus
                 aria-invalid={Boolean(error)}
                 className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white outline-none focus:border-[#eeff00]"

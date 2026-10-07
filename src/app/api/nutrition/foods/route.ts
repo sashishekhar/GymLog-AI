@@ -59,6 +59,9 @@ export const POST = withApi(async (request) => {
     proteinGrams: parsed.data.proteinGrams,
     carbGrams: parsed.data.carbGrams,
     fatGrams: parsed.data.fatGrams,
+    // Hand-entered numbers are the user's own and trusted by the meal
+    // parser — including when this overwrites an old LEGACY (AI-made) row.
+    source: "USER" as const,
   };
 
   // Dedupe by normalized, case-insensitive name per user. Updating the existing

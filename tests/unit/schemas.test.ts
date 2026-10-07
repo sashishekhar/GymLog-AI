@@ -30,11 +30,20 @@ describe("mealSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("fails a description shorter than 10 characters", () => {
+  it("accepts a short description — '2 roti' is a meal", () => {
     const result = mealSchema.safeParse({
       type: "LUNCH",
       eatenAt: "2026-08-10T12:00:00",
-      description: "Short",
+      description: "2 roti",
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("fails a description under 3 characters", () => {
+    const result = mealSchema.safeParse({
+      type: "LUNCH",
+      eatenAt: "2026-08-10T12:00:00",
+      description: "ok",
     });
     expect(result.success).toBe(false);
   });

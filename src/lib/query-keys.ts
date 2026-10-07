@@ -37,6 +37,8 @@ export const queryKeys = {
   routineToday: ["routineToday"] as const,
   meals: (date: string) => ["meals", date] as const,
   foods: ["foods"] as const,
+  /** The user's saved "regular meals" (composer chips + autocomplete). */
+  savedMeals: ["savedMeals"] as const,
   weight: ["weight"] as const,
   /** Analytics aggregates sessions, meals, weight and measurements. Any
    *  mutation that changes those must invalidate `analytics.all` — the prefix

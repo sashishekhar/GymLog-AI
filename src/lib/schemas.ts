@@ -147,10 +147,69 @@ export const foodSchema = z.object({
   fatGrams: z.coerce.number().nonnegative("Fat must be zero or greater"),
 });
 
+const mealTypeSchema = z.enum(["BREAKFAST", "LUNCH", "DINNER", "SNACK"]);
+
+/** Free-text meal description. Short is fine now ("2 roti, dal" is a meal)
+ *  because the parser no longer needs prose to guess calories from. */
+export const mealDescriptionSchema = z
+  .string()
+  .trim()
+  .min(3, "Describe what you ate")
+  .max(1000, "Keep the description under 1000 characters");
+
+/** POST /api/nutrition/meals/parse — read a description into a draft. */
+export const parseMealSchema = z.object({ description: mealDescriptionSchema });
+
+/**
+ * One reviewed draft line. The server trusts only `grams`, `enabled` and
+ * `name` from the client; numbers for curated / USDA / user foods are
+ * re-derived from `sourceKey` when saving.
+ */
+export const mealDraftItemSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  grams: z.number().min(1).max(3000),
+  source: z.enum(["USER", "CURATED", "USDA", "ESTIMATE"]),
+  sourceKey: z.string().trim().min(1).max(200),
+  per100g: z.object({
+    calories: z.number().min(0).max(900),
+    protein: z.number().min(0).max(100),
+    carbs: z.number().min(0).max(100),
+    fat: z.number().min(0).max(100),
+  }),
+  enabled: z.boolean().optional(),
+  hiddenFat: z.boolean().optional(),
+});
+
+export const mealItemsSchema = z.array(mealDraftItemSchema).min(1).max(30);
+
+/** POST /api/nutrition/meals. Without `items` the server parses and saves in
+ *  one step (quick log); with `items` it saves the reviewed draft. */
 export const mealSchema = z.object({
-  type: z.enum(["BREAKFAST", "LUNCH", "DINNER", "SNACK"]),
+  type: mealTypeSchema,
   eatenAt: z.string().trim().min(1, "Meal time is required"),
-  description: z.string().trim().min(10, "Meal description is required"),
+  description: mealDescriptionSchema,
+  items: mealItemsSchema.optional(),
+  /** Logged from a saved "regular meal" — bumps its usage for ordering. */
+  savedMealId: z.string().trim().min(1).optional(),
+});
+
+/** PATCH /api/nutrition/meals?id= — every field optional. A new description
+ *  without items is re-parsed; items replace the meal's items. */
+export const updateMealSchema = z.object({
+  type: mealTypeSchema.optional(),
+  eatenAt: z.string().trim().min(1).optional(),
+  description: mealDescriptionSchema.optional(),
+  items: mealItemsSchema.optional(),
+});
+
+/** POST /api/nutrition/saved-meals — save a logged meal as a regular one. */
+export const savedMealSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Give it a name")
+    .max(60, "Keep the name under 60 characters"),
+  mealId: z.string().trim().min(1),
 });
 
 // ── Weekly routines ──────────────────────────────────────────────────────────

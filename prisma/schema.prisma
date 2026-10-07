@@ -28,6 +28,17 @@ enum ExerciseMechanic {
   OTHER
 }
 
+/// Where a Food row's numbers come from. Only USER, CURATED and USDA values
+/// are trusted as nutrition sources; LEGACY rows predate Release 2 and hold
+/// Gemini-invented per-serving macros.
+enum FoodSource {
+  USER
+  LEGACY
+  CURATED
+  USDA
+  ESTIMATE
+}
+
 enum MealType {
   BREAKFAST
   LUNCH
@@ -70,6 +81,7 @@ model User {
   weeklyRoutines   WeeklyRoutine[]
   suggestions      Suggestion[]
   exerciseNotes    ExerciseNote[]
+  savedMeals       SavedMeal[]
 }
 
 model Exercise {
@@ -250,6 +262,12 @@ model Food {
   carbGrams    Decimal    @db.Decimal(8, 2)
   fatGrams     Decimal    @db.Decimal(8, 2)
   isPublic     Boolean    @default(false)
+  source       FoodSource @default(USER)
+  /// Stable identity for foods resolved from a reference source, e.g.
+  /// "curated:roti", "usda:171477", "estimate:<userId>:<hash>". These rows are
+  /// ownerless (userId null), stored per 100 g, and never edited after
+  /// creation so historical meals keep their numbers.
+  sourceKey    String?    @unique
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
   user         User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -278,6 +296,12 @@ model MealItem {
   mealId    String
   foodId    String
   quantity  Decimal  @db.Decimal(8, 2)
+  /// Grams eaten. Set for meals logged since Release 2 (quantity is then
+  /// grams / food.servingSize); null on older per-serving meals.
+  grams     Decimal? @db.Decimal(8, 2)
+  /// What the user called it ("Grilled chicken breast"), shown instead of the
+  /// reference food's name (a USDA description is not friendly).
+  label     String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   food      Food     @relation(fields: [foodId], references: [id], onDelete: Restrict)
@@ -285,6 +309,24 @@ model MealItem {
 
   @@index([foodId])
   @@index([mealId])
+}
+
+/// A "regular meal" the user can log again in one tap. `items` is a snapshot of
+/// the reviewed draft (name, grams, source, sourceKey, per-100 g values); it is
+/// re-validated on the server every time it is logged.
+model SavedMeal {
+  id          String    @id @default(cuid())
+  userId      String
+  name        String
+  description String
+  items       Json
+  timesUsed   Int       @default(0)
+  lastUsedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, lastUsedAt])
 }
 
 model WeightLog {

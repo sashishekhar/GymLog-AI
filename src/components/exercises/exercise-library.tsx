@@ -8,7 +8,7 @@ import { GlassSelect } from "@/components/ui/glass-select";
 import { SkeletonChart } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useToast } from "@/components/ui/toast";
-import { ExerciseNameDialog } from "@/components/exercises/exercise-name-dialog";
+import { NameDialog } from "@/components/ui/name-dialog";
 import { api, getApiErrorMessage } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -268,7 +268,7 @@ export function ExerciseLibrary() {
         )}
       </section>
 
-      <ExerciseNameDialog
+      <NameDialog
         open={action !== null}
         onOpenChange={(open) => {
           if (!open) setAction(null);
