@@ -69,6 +69,7 @@ model User {
   workoutTemplates WorkoutTemplate[]
   weeklyRoutines   WeeklyRoutine[]
   suggestions      Suggestion[]
+  exerciseNotes    ExerciseNote[]
 }
 
 model Exercise {
@@ -88,10 +89,29 @@ model Exercise {
   user               User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
   templateExercises  TemplateExercise[]
   workoutExercises   WorkoutExercise[]
+  notes              ExerciseNote[]
 
   @@index([userId])
   @@index([name])
   @@index([primaryMuscleGroup])
+}
+
+/// A user's personal, persistent form cue for an exercise ("drive through the
+/// heels"). Shown pinned whenever that exercise is in a workout. One per user
+/// per exercise; works for public library exercises too, which the user can't
+/// edit directly.
+model ExerciseNote {
+  id         String   @id @default(cuid())
+  userId     String
+  exerciseId String
+  cue        String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercise   Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, exerciseId])
+  @@index([exerciseId])
 }
 
 model WorkoutTemplate {

@@ -1,5 +1,9 @@
 import { db } from "@/lib/db";
-import { ValidationError } from "@/lib/api-helpers";
+import {
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from "@/lib/api-helpers";
 
 /**
  * Rejects any exerciseId that is neither owned by the user nor part of the
@@ -26,5 +30,42 @@ export async function assertExercisesUsable(
     throw new ValidationError(
       `Invalid exercise ID(s): ${unknownIds.join(", ")}`,
     );
+  }
+}
+
+/**
+ * Loads an exercise the user may READ: their own or a public library one.
+ * Anything else — including another user's private exercise — is a 404, so
+ * the response never confirms that a foreign id exists.
+ */
+export async function findUsableExercise(userId: string, exerciseId: string) {
+  const exercise = await db.exercise.findFirst({
+    where: { id: exerciseId, OR: [{ userId }, { isPublic: true }] },
+  });
+  if (!exercise) throw new NotFoundError("Exercise not found");
+  return exercise;
+}
+
+/**
+ * Rejects a name that already exists in the user's visible library (their
+ * own exercises or the public ones), case-insensitively. Two "Bench Press"
+ * entries in one picker are indistinguishable, and their progress would be
+ * split between them without the user noticing.
+ */
+export async function assertExerciseNameFree(
+  userId: string,
+  name: string,
+  excludeId?: string,
+): Promise<void> {
+  const clash = await db.exercise.findFirst({
+    where: {
+      name: { equals: name, mode: "insensitive" },
+      OR: [{ userId }, { isPublic: true }],
+      ...(excludeId ? { id: { not: excludeId } } : {}),
+    },
+    select: { id: true },
+  });
+  if (clash) {
+    throw new ConflictError(`You already have an exercise called "${name}".`);
   }
 }

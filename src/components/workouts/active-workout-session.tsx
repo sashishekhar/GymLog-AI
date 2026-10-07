@@ -10,6 +10,8 @@ import { api, getApiErrorMessage } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 import { buildSetUpdatePayload } from "@/lib/training";
 import { toLocalDateKey } from "@/lib/utils";
+import { FormCue } from "@/components/workouts/form-cue";
+import { RpePicker } from "@/components/workouts/rpe-picker";
 
 type WorkoutSet = {
   id: string;
@@ -17,7 +19,16 @@ type WorkoutSet = {
   weightKg: number | null;
   reps: number | null;
   notes: string | null;
+  /** Prisma Decimal — arrives as a string in JSON. */
+  rpe?: number | string | null;
 };
+
+/** Decimal-or-number RPE from the API → number | null for the picker. */
+function toRpe(value: number | string | null | undefined): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
 
 type WorkoutExercise = {
   id: string;
@@ -67,11 +78,13 @@ export function ActiveWorkoutSession({
   const [pendingWeight, setPendingWeight] = useState("");
   const [pendingReps, setPendingReps] = useState("");
   const [pendingNotes, setPendingNotes] = useState("");
+  const [pendingRpe, setPendingRpe] = useState<number | null>(null);
   const [selectedExerciseToAddId, setSelectedExerciseToAddId] = useState("");
   const [editingSetId, setEditingSetId] = useState<string | null>(null);
   const [editWeight, setEditWeight] = useState("");
   const [editReps, setEditReps] = useState("");
   const [editNotes, setEditNotes] = useState("");
+  const [editRpe, setEditRpe] = useState<number | null>(null);
   // Which set's DELETE is in flight. All set rows share one deleteSetMutation
   // object (so they all disable during a delete to prevent concurrency), but
   // this id scopes the spinner/aria-busy to the actual row being deleted
@@ -214,16 +227,21 @@ export function ActiveWorkoutSession({
       weightKg?: number;
       reps?: number;
       notes?: string;
+      rpe?: number;
     }) =>
       api.post(`/api/workouts/exercises/${payload.exerciseId}/sets`, {
         weightKg: payload.weightKg,
         reps: payload.reps,
         notes: payload.notes,
+        rpe: payload.rpe,
       }),
     onSuccess: () => {
+      // Weight and reps are cleared for the next set; RPE too, because the
+      // next set's effort is a fresh judgement, not a carry-over.
       setPendingWeight("");
       setPendingReps("");
       setPendingNotes("");
+      setPendingRpe(null);
       void refreshSession();
     },
     onError: (error) =>
@@ -239,6 +257,7 @@ export function ActiveWorkoutSession({
         weightKg: number | null;
         reps: number | null;
         notes: string | null;
+        rpe?: number | null;
       };
     }) => api.patch(`/api/workouts/sets/${payload.setId}`, payload.body),
     onSuccess: (_data, payload) => {
@@ -252,6 +271,7 @@ export function ActiveWorkoutSession({
         setEditWeight("");
         setEditReps("");
         setEditNotes("");
+        setEditRpe(null);
       }
       void refreshSession();
     },
@@ -362,6 +382,7 @@ export function ActiveWorkoutSession({
       weightKg: nextWeight,
       reps: nextReps,
       notes: pendingNotes || undefined,
+      rpe: pendingRpe ?? undefined,
     });
   };
 
@@ -378,6 +399,7 @@ export function ActiveWorkoutSession({
     setEditWeight(set.weightKg?.toString() ?? "");
     setEditReps(set.reps?.toString() ?? "");
     setEditNotes(set.notes ?? "");
+    setEditRpe(toRpe(set.rpe));
   };
 
   const saveEditedSet = () => {
@@ -390,7 +412,12 @@ export function ActiveWorkoutSession({
     // number coercion, so a non-finite input must be rejected HERE before it
     // rides through JSON.stringify, which would coerce it to null and CLEAR a
     // stored field the user never meant to erase.
-    const payload = buildSetUpdatePayload(editWeight, editReps, editNotes);
+    const payload = buildSetUpdatePayload(
+      editWeight,
+      editReps,
+      editNotes,
+      editRpe,
+    );
     if (
       (payload.weightKg !== null && !Number.isFinite(payload.weightKg)) ||
       (payload.reps !== null && !Number.isFinite(payload.reps))
@@ -563,6 +590,8 @@ export function ActiveWorkoutSession({
             </span>
           </div>
 
+          <FormCue exerciseId={selectedExercise.exercise.id} />
+
           {/* Previous performance — the most recent completed session's work
               sets for this exercise, so the working weight can be picked off
               last time. Hidden when there is nothing to show. */}
@@ -607,6 +636,8 @@ export function ActiveWorkoutSession({
               />
             </label>
           </div>
+
+          <RpePicker id="rpe-new" value={pendingRpe} onChange={setPendingRpe} />
 
           <button
             type="button"
@@ -656,6 +687,11 @@ export function ActiveWorkoutSession({
                         placeholder="Notes"
                       />
                     </div>
+                    <RpePicker
+                      id={`rpe-edit-${set.id}`}
+                      value={editRpe}
+                      onChange={setEditRpe}
+                    />
                     <div className="flex gap-2">
                       <button
                         type="button"
@@ -684,6 +720,11 @@ export function ActiveWorkoutSession({
                         {set.weightKg ?? "—"}
                       </span>{" "}
                       kg · {set.reps ?? "—"} reps
+                      {toRpe(set.rpe) !== null && (
+                        <span className="ml-2 rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-xs text-[#94a3b8]">
+                          RPE {toRpe(set.rpe)}
+                        </span>
+                      )}
                     </span>
                     <div className="flex gap-2">
                       <button

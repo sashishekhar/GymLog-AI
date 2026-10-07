@@ -49,6 +49,7 @@ export const PATCH = withApi(async (request, { params }) => {
       weightKg: parsed.data.weightKg,
       reps: parsed.data.reps,
       notes: parsed.data.notes,
+      rpe: parsed.data.rpe,
     },
   });
 

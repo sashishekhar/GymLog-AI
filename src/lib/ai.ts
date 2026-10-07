@@ -4,9 +4,14 @@ export type AiResponse<T> =
   { success: true; data: T } | { success: false; error: string; fallback: T };
 
 const GEMINI_DEFAULT_MODEL = "gemini-2.5-flash";
-const GEMINI_TIMEOUT_MS = 15_000;
+/**
+ * Per-attempt budget. A full coach response (~1.5k output tokens) measured
+ * 7–9 s with thinking off and ~14 s with it on, so the old 15 s budget timed
+ * out whenever Gemini was even slightly loaded.
+ */
+const GEMINI_TIMEOUT_MS = 25_000;
 const GEMINI_MAX_ATTEMPTS = 2;
-const GEMINI_RETRY_BACKOFF_MS = 300;
+const GEMINI_RETRY_BACKOFF_MS = 800;
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -81,10 +86,20 @@ type GeminiFetchResult =
   | { kind: "http-error"; status: number; text: string }
   | { kind: "network-error"; error: string };
 
+function isTimeout(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.name === "TimeoutError" || error.name === "AbortError")
+  );
+}
+
 /**
- * POSTs to Gemini with a per-attempt timeout and a single retry on
- * transient failures (5xx or network error). 4xx responses are not
- * retried — they indicate a request problem, not a server hiccup.
+ * POSTs to Gemini with a per-attempt timeout and a single retry on fast
+ * transient failures (5xx such as 503 "high demand", or a dropped
+ * connection). 4xx responses are not retried — they indicate a request
+ * problem, not a server hiccup. A TIMEOUT is not retried either: the model
+ * was slow, and a second slow attempt only doubled the user's wait (the
+ * old 15 s × 2 produced 36 s requests that still failed).
  */
 async function fetchGemini(
   url: string,
@@ -114,8 +129,9 @@ async function fetchGemini(
       lastStatus = res.status;
       lastBody = text;
     } catch (error) {
-      // Network error or timeout — retry once.
       lastError = error;
+      if (isTimeout(error)) break;
+      // Network error — retry once.
     }
   }
 
@@ -127,8 +143,11 @@ async function fetchGemini(
     );
     return { kind: "http-error", status: lastStatus, text: lastBody };
   }
-  const message =
-    lastError instanceof Error ? lastError.message : "Network error";
+  const message = isTimeout(lastError)
+    ? `Gemini did not respond within ${GEMINI_TIMEOUT_MS / 1000}s`
+    : lastError instanceof Error
+      ? lastError.message
+      : "Network error";
   return { kind: "network-error", error: message };
 }
 
@@ -142,6 +161,13 @@ export interface GeminiCallOptions<T> {
    * absent, the static `fallbackValue` is returned instead.
    */
   onFailure?: (rawText: string) => T;
+  /**
+   * Thinking-token budget for Gemini 2.5 models. Defaults to 0 (off) on
+   * Flash: these calls fill a fixed JSON shape from data we already
+   * aggregated, so the hidden reasoning only added ~5 s and extra tokens per
+   * request. Ignored for non-Flash models, which cannot disable thinking.
+   */
+  thinkingBudget?: number;
 }
 
 /**
@@ -202,6 +228,9 @@ export async function callGemini<T>(
         temperature: options?.temperature ?? 0.0,
         maxOutputTokens: options?.maxOutputTokens ?? 8192,
         responseMimeType: "application/json",
+        ...(modelName.includes("flash")
+          ? { thinkingConfig: { thinkingBudget: options?.thinkingBudget ?? 0 } }
+          : {}),
       },
     }),
   );

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { callGemini } from "@/lib/ai";
-import { toNumber } from "@/lib/training";
+import { snapWeight, toNumber } from "@/lib/training";
 import { withRateLimit } from "@/lib/rate-limit";
 import { aiCacheKey, getAiCache, setAiCache } from "@/lib/ai-cache";
 
@@ -64,8 +64,11 @@ export async function GET(request: Request) {
       take: 3,
     });
 
+    // The user's library is their own exercises PLUS the public ones — the
+    // old `userId`-only filter hid the public library, so anyone training
+    // with stock exercises always got the empty fallback.
     const allExercises = await db.exercise.findMany({
-      where: { userId: user.id },
+      where: { OR: [{ userId: user.id }, { isPublic: true }] },
       orderBy: { name: "asc" },
     });
 
@@ -91,6 +94,7 @@ export async function GET(request: Request) {
       name: e.name,
       muscleGroup: e.primaryMuscleGroup,
       category: e.category,
+      equipment: e.equipment,
     }));
 
     const systemPrompt =
@@ -134,10 +138,24 @@ export async function GET(request: Request) {
       return NextResponse.json({ data: result.fallback, error: result.error });
     }
 
-    // Only validated successes are cached — never fallbacks.
-    await setAiCache(cacheKey, result.data);
+    // The model's arithmetic is not trusted: every suggested weight is snapped
+    // to one the user can actually load for that exercise's equipment.
+    const equipmentById = new Map(allExercises.map((e) => [e.id, e.equipment]));
+    const data: NextWorkoutResponse = {
+      ...result.data,
+      exercises: result.data.exercises.map((ex) => ({
+        ...ex,
+        suggestedWeight: snapWeight(
+          ex.suggestedWeight,
+          equipmentById.get(ex.exerciseId),
+        ),
+      })),
+    };
 
-    return NextResponse.json({ data: result.data });
+    // Only validated successes are cached — never fallbacks.
+    await setAiCache(cacheKey, data);
+
+    return NextResponse.json({ data });
   } catch (error) {
     console.error("[NEXT_WORKOUT]", error);
     return NextResponse.json(

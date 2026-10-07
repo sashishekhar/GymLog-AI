@@ -247,6 +247,75 @@ describe("callGemini", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("does NOT retry after a timeout — a second slow attempt only doubles the wait", async () => {
+    const timeout = new Error("The operation was aborted due to timeout");
+    timeout.name = "TimeoutError";
+    const fetchMock = vi.fn().mockRejectedValue(timeout);
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await callGemini(
+      "system prompt",
+      "user data",
+      testSchema,
+      fallbackValue,
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error).toMatch(/did not respond within/);
+      expect(result.fallback).toEqual(fallbackValue);
+    }
+  });
+
+  it("turns thinking off for Flash models unless the caller opts in", async () => {
+    const bodies: Array<{ generationConfig: Record<string, unknown> }> = [];
+    const fetchMock = vi.fn(
+      async (
+        _url: unknown,
+        init: { body: string },
+      ): Promise<MockFetchResponse> => {
+        bodies.push(JSON.parse(init.body));
+        return okResponse(successEnvelope(benchPayload));
+      },
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await callGemini("s", "u", testSchema, fallbackValue);
+    await callGemini("s", "u", testSchema, fallbackValue, {
+      thinkingBudget: 512,
+    });
+
+    expect(bodies[0].generationConfig.thinkingConfig).toEqual({
+      thinkingBudget: 0,
+    });
+    expect(bodies[1].generationConfig.thinkingConfig).toEqual({
+      thinkingBudget: 512,
+    });
+  });
+
+  it("sends no thinkingConfig to non-Flash models (they can't disable thinking)", async () => {
+    process.env.GEMINI_MODEL = "gemini-2.5-pro";
+    const bodies: Array<{ generationConfig: Record<string, unknown> }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async (
+          _url: unknown,
+          init: { body: string },
+        ): Promise<MockFetchResponse> => {
+          bodies.push(JSON.parse(init.body));
+          return okResponse(successEnvelope(benchPayload));
+        },
+      ),
+    );
+
+    await callGemini("s", "u", testSchema, fallbackValue);
+    delete process.env.GEMINI_MODEL;
+
+    expect(bodies[0].generationConfig).not.toHaveProperty("thinkingConfig");
+  });
+
   it("uses options.onFailure result as fallback on validation failure", async () => {
     const rawText = JSON.stringify({ name: "bench" });
     const onFailure = vi.fn(() => ({ name: "salvaged", value: -1 }));

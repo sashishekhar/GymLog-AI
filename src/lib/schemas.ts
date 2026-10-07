@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { RPE_VALUES } from "@/lib/training";
+
 /**
  * Shared request-validation schemas. Everything here is imported by both
  * API routes and (where applicable) client forms, so validation rules can
@@ -27,6 +29,13 @@ export const addExerciseSchema = z.object({
 
 // ── Sets ─────────────────────────────────────────────────────────────────────
 
+/** RPE must be one of the picker's values (6–10 in the listed steps). */
+export const rpeSchema = z
+  .number()
+  .refine((value) => (RPE_VALUES as readonly number[]).includes(value), {
+    message: `RPE must be one of ${RPE_VALUES.join(", ")}`,
+  });
+
 export const setSchema = z.object({
   // `order` is SERVER-ASSIGNED (the POST route derives _max.order + 1), so a
   // client may send it but never needs to — and must not be trusted to, since
@@ -37,7 +46,7 @@ export const setSchema = z.object({
   reps: z.number().int().positive().optional(),
   durationSeconds: z.number().int().positive().optional(),
   distanceMeters: z.number().optional(),
-  rpe: z.number().optional(),
+  rpe: rpeSchema.optional(),
   isWarmup: z.boolean().optional(),
   isFailure: z.boolean().optional(),
   notes: z.string().trim().optional(),
@@ -50,6 +59,7 @@ export const updateSetSchema = z.object({
   weightKg: z.number().nullable().optional(),
   reps: z.number().int().positive().nullable().optional(),
   notes: z.string().trim().nullable().optional(),
+  rpe: rpeSchema.nullable().optional(),
 });
 
 // ── Workout templates ────────────────────────────────────────────────────────
@@ -88,6 +98,36 @@ export const exerciseSchema = z.object({
     .optional(),
   equipment: z.string().trim().optional(),
   instructions: z.string().trim().optional(),
+});
+
+const exerciseNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Exercise name is required")
+  .max(80, "Keep the name under 80 characters");
+
+/** PATCH /api/exercises/[id] — edit a custom exercise. Every field optional,
+ *  but at least one must be present. */
+export const updateExerciseSchema = z
+  .object({
+    name: exerciseNameSchema.optional(),
+    primaryMuscleGroup: z.string().trim().min(1).optional(),
+    category: z
+      .enum(["STRENGTH", "CARDIO", "MOBILITY", "BODYWEIGHT", "OTHER"])
+      .optional(),
+    equipment: z.string().trim().nullable().optional(),
+    instructions: z.string().trim().nullable().optional(),
+  })
+  .refine((data) => Object.values(data).some((v) => v !== undefined), {
+    message: "Nothing to update",
+  });
+
+/** POST /api/exercises/[id]/clone — the copy needs its own name. */
+export const cloneExerciseSchema = z.object({ name: exerciseNameSchema });
+
+/** PUT /api/exercises/[id]/note — a personal form cue. Empty clears it. */
+export const exerciseNoteSchema = z.object({
+  cue: z.string().trim().max(280, "Keep the cue under 280 characters"),
 });
 
 // ── Nutrition ────────────────────────────────────────────────────────────────

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { callGemini } from "@/lib/ai";
-import { toNumber } from "@/lib/training";
+import { snapWeight, toNumber } from "@/lib/training";
 import { withRateLimit } from "@/lib/rate-limit";
 import { aiCacheKey, getAiCache, setAiCache } from "@/lib/ai-cache";
 
@@ -81,6 +81,7 @@ export async function GET(request: Request) {
       {
         name: string;
         category: string;
+        equipment: string | null;
         muscleGroup: string | null;
         recentSets: Array<{
           weightKg: number;
@@ -98,6 +99,7 @@ export async function GET(request: Request) {
           exercisesMap.set(exerciseName, {
             name: exerciseName,
             category: we.exercise?.category ?? "STRENGTH",
+            equipment: we.exercise?.equipment ?? null,
             muscleGroup: we.exercise?.primaryMuscleGroup ?? null,
             recentSets: [],
           });
@@ -164,10 +166,22 @@ export async function GET(request: Request) {
       return NextResponse.json({ data: result.fallback, error: result.error });
     }
 
-    // Only validated successes are cached — never fallbacks.
-    await setAiCache(cacheKey, result.data);
+    // "2-5% heavier" from a model is 63.7 kg; snap it to a loadable weight.
+    const data: OverloadResponse = {
+      ...result.data,
+      exercises: result.data.exercises.map((ex) => ({
+        ...ex,
+        suggestedNextWeight: snapWeight(
+          ex.suggestedNextWeight,
+          exercisesMap.get(ex.exerciseName)?.equipment,
+        ),
+      })),
+    };
 
-    return NextResponse.json({ data: result.data });
+    // Only validated successes are cached — never fallbacks.
+    await setAiCache(cacheKey, data);
+
+    return NextResponse.json({ data });
   } catch (error) {
     console.error("[PROGRESSIVE_OVERLOAD]", error);
     return NextResponse.json(

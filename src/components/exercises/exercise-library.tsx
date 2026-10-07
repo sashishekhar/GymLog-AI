@@ -1,12 +1,15 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { Copy, Pencil } from "lucide-react";
 import { GlassSelect } from "@/components/ui/glass-select";
 import { SkeletonChart } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
-import { api } from "@/lib/api";
+import { useToast } from "@/components/ui/toast";
+import { ExerciseNameDialog } from "@/components/exercises/exercise-name-dialog";
+import { api, getApiErrorMessage } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
 interface Exercise {
@@ -19,6 +22,9 @@ interface Exercise {
   mechanic: string | null;
   isPublic: boolean;
 }
+
+/** Which dialog is open, for which exercise. */
+type NameAction = { kind: "clone" | "rename"; exercise: Exercise } | null;
 
 const categories = [
   "All",
@@ -55,6 +61,54 @@ export function ExerciseLibrary() {
   const { data: exercises = [], isLoading } = useQuery<Exercise[]>({
     queryKey: queryKeys.exercises,
     queryFn: () => api.get<Exercise[]>("/api/exercises"),
+  });
+
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [action, setAction] = useState<NameAction>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const openAction = (kind: "clone" | "rename", exercise: Exercise) => {
+    setActionError(null);
+    setAction({ kind, exercise });
+  };
+
+  const nameMutation = useMutation({
+    mutationFn: ({
+      kind,
+      exercise,
+      name,
+    }: {
+      kind: "clone" | "rename";
+      exercise: Exercise;
+      name: string;
+    }) =>
+      kind === "clone"
+        ? api.post<Exercise>(`/api/exercises/${exercise.id}/clone`, { name })
+        : api.patch<Exercise>(`/api/exercises/${exercise.id}`, { name }),
+    onSuccess: (saved, { kind, exercise }) => {
+      setAction(null);
+      toast.success(
+        kind === "clone"
+          ? `Created "${saved.name}" from ${exercise.name}.`
+          : `Renamed to "${saved.name}".`,
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.exercises });
+      if (kind === "rename") {
+        // The name is shown in templates, history and analytics too.
+        void queryClient.invalidateQueries({ queryKey: queryKeys.templates });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.analytics.all,
+        });
+      }
+    },
+    // Shown inside the dialog (e.g. a duplicate name) so the user can fix it
+    // without retyping.
+    onError: (error) =>
+      setActionError(
+        getApiErrorMessage(error, "Could not save. Please try again."),
+      ),
   });
 
   const [search, setSearch] = useState("");
@@ -163,7 +217,7 @@ export function ExerciseLibrary() {
                     </span>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-2 text-xs">
+                <div className="mb-3 flex flex-wrap gap-2 text-xs">
                   <span className="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[#94a3b8]">
                     {ex.primaryMuscleGroup}
                   </span>
@@ -186,11 +240,65 @@ export function ExerciseLibrary() {
                     </span>
                   )}
                 </div>
+                <div className="flex gap-3 border-t border-white/5 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => openAction("clone", ex)}
+                    aria-label={`Clone ${ex.name}`}
+                    className="inline-flex cursor-pointer items-center gap-1.5 text-sm text-[#94a3b8] transition hover:text-[#eeff00]"
+                  >
+                    <Copy className="h-3.5 w-3.5" aria-hidden />
+                    Clone
+                  </button>
+                  {!ex.isPublic && (
+                    <button
+                      type="button"
+                      onClick={() => openAction("rename", ex)}
+                      aria-label={`Rename ${ex.name}`}
+                      className="inline-flex cursor-pointer items-center gap-1.5 text-sm text-[#94a3b8] transition hover:text-[#eeff00]"
+                    >
+                      <Pencil className="h-3.5 w-3.5" aria-hidden />
+                      Rename
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>
         )}
       </section>
+
+      <ExerciseNameDialog
+        open={action !== null}
+        onOpenChange={(open) => {
+          if (!open) setAction(null);
+        }}
+        title={action?.kind === "rename" ? "Rename exercise" : "Clone exercise"}
+        description={
+          action?.kind === "rename"
+            ? "Your history stays with the exercise under its new name."
+            : `Make your own variation of ${action?.exercise.name ?? "this exercise"} (e.g. a tempo or paused version). It keeps the muscles and equipment, and its progress is tracked separately.`
+        }
+        initialName={
+          action?.kind === "rename"
+            ? action.exercise.name
+            : action
+              ? `${action.exercise.name} (variation)`
+              : ""
+        }
+        submitLabel={action?.kind === "rename" ? "Rename" : "Create copy"}
+        pending={nameMutation.isPending}
+        error={actionError}
+        onSubmit={(name) => {
+          if (!action) return;
+          setActionError(null);
+          nameMutation.mutate({
+            kind: action.kind,
+            exercise: action.exercise,
+            name,
+          });
+        }}
+      />
     </main>
   );
 }
