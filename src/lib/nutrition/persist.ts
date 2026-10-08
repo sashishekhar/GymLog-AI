@@ -1,7 +1,7 @@
 import type { z } from "zod";
 
 import { db } from "@/lib/db";
-import { ValidationError } from "@/lib/api-helpers";
+import { ValidationError, isUniqueViolation } from "@/lib/api-helpers";
 import type { mealDraftItemSchema } from "@/lib/schemas";
 import type { FoodSource } from "@/generated/prisma/client";
 import { curatedByKey, type Per100g } from "./food-table";
@@ -32,8 +32,6 @@ export interface PreparedItem {
   grams: number;
   label: string;
 }
-
-const UNIQUE_VIOLATION = "P2002";
 
 /** Find-or-create an ownerless reference row by its sourceKey. Runs outside
  *  the meal transaction: a unique-violation inside an interactive Postgres
@@ -71,7 +69,7 @@ async function ensureReferenceFood(food: {
     return created.id;
   } catch (error) {
     // A concurrent request created the same row first — use theirs.
-    if ((error as { code?: string })?.code !== UNIQUE_VIOLATION) throw error;
+    if (!isUniqueViolation(error)) throw error;
     const winner = await db.food.findUniqueOrThrow({
       where: { sourceKey: food.sourceKey },
       select: { id: true },

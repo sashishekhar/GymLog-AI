@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { TIME_RANGES } from "@/lib/analytics-time";
+import { TIME_RANGES } from "@/lib/user-time";
 import type { TimeRangeValue } from "@/lib/analytics-types";
 
 const LABELS: Record<TimeRangeValue, { short: string; long: string }> = {

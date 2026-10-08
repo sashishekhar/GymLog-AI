@@ -49,6 +49,11 @@ interface ErrorLike {
   code?: string;
 }
 
+/** Prisma P2002: a unique constraint rejected the write. */
+export function isUniqueViolation(error: unknown): boolean {
+  return (error as ErrorLike | null)?.code === "P2002";
+}
+
 /**
  * Maps a thrown value to a consistent JSON error response.
  * Handles `AppError` subclasses and common Prisma error codes.
@@ -64,7 +69,14 @@ export function apiError(error: unknown): NextResponse {
   const code = (error as ErrorLike)?.code;
 
   switch (code) {
-    case "P2002": // unique constraint violation — a concurrent request won
+    // Unique constraint — the row already exists (often a concurrent request
+    // won). Used to share P2003's "in use and cannot be deleted" text, which
+    // was nonsense for a create.
+    case "P2002":
+      return NextResponse.json(
+        { error: "This already exists. Refresh and try again.", code },
+        { status: 409 },
+      );
     case "P2003": // foreign key constraint — the row is referenced elsewhere
       return NextResponse.json(
         { error: "This item is in use and cannot be deleted", code },

@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { withApi } from "@/lib/api-helpers";
 import { estimate1RM, toNumber } from "@/lib/training";
-import { parseAnalyticsParams } from "@/lib/analytics-time";
+import { parseAnalyticsParams } from "@/lib/user-time";
 import {
   ANALYTICS_ROW_LIMIT,
   completedSessionsWhere,

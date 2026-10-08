@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { callGemini } from "@/lib/ai";
 import { toNumber, getSessionVolume } from "@/lib/training";
 import { withRateLimit } from "@/lib/rate-limit";
+import { dayKey, dayWindow, requestTz } from "@/lib/user-time";
 import { aiCacheKey, getAiCache, setAiCache } from "@/lib/ai-cache";
 
 const weeklyAnalysisSchema = z.object({
@@ -45,9 +46,11 @@ export async function GET(request: Request) {
       90,
     );
 
-    const start = new Date();
-    start.setDate(start.getDate() - days);
-    start.setHours(0, 0, 0, 0);
+    // `days` calendar days back from the start of the USER'S today.
+    const tz = requestTz(request);
+    const start = new Date(
+      dayWindow(dayKey(new Date(), tz), tz).start.getTime() - days * 86_400_000,
+    );
 
     // Cache hit → serve the last analysis for this exact window (keyed on the
     // CLAMPED days + window start date, so `days=7`, `days=07` and a missing

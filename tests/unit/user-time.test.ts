@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
   dayKey,
+  dayWindow,
+  monthWindow,
+  parseDateKey,
+  weekdayName,
   dayKeysBetween,
   daysInRange,
   monthKeysBetween,
@@ -10,7 +14,7 @@ import {
   startOfWeek,
   weekKey,
   weekKeysBetween,
-} from "@/lib/analytics-time";
+} from "@/lib/user-time";
 
 const IST = -330; // getTimezoneOffset() in India: UTC+5:30
 const NEW_YORK_EDT = 240; // UTC-4
@@ -127,5 +131,36 @@ describe("key ranges", () => {
         0,
       ),
     ).toEqual(["2025-11", "2025-12", "2026-01", "2026-02"]);
+  });
+});
+
+describe("single-day and month windows", () => {
+  it("bounds an Indian calendar day, not a UTC one", () => {
+    const { start, end } = dayWindow("2026-10-08", IST);
+    expect(start.toISOString()).toBe("2026-10-07T18:30:00.000Z");
+    expect(end.toISOString()).toBe("2026-10-08T18:30:00.000Z");
+    // A 01:00 IST snack on Oct 8 (19:30Z Oct 7) belongs to Oct 8.
+    const snack = new Date("2026-10-07T19:30:00Z");
+    expect(snack >= start && snack < end).toBe(true);
+  });
+
+  it("bounds a month in the user's zone", () => {
+    const { start, end } = monthWindow(2026, 10, IST);
+    expect(start.toISOString()).toBe("2026-09-30T18:30:00.000Z");
+    expect(end.toISOString()).toBe("2026-10-31T18:30:00.000Z");
+  });
+
+  it("validates date keys", () => {
+    expect(parseDateKey("2026-10-08")).toBe("2026-10-08");
+    expect(parseDateKey("2026-02-30")).toBeNull();
+    expect(parseDateKey("08-10-2026")).toBeNull();
+    expect(parseDateKey(null)).toBeNull();
+  });
+
+  it("knows the user's weekday at a UTC boundary", () => {
+    // Monday 20:00 UTC is already Tuesday 01:30 in India.
+    const mondayNightUtc = new Date("2026-10-05T20:00:00Z");
+    expect(weekdayName(mondayNightUtc, 0)).toBe("MONDAY");
+    expect(weekdayName(mondayNightUtc, IST)).toBe("TUESDAY");
   });
 });

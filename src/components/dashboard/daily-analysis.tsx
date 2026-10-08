@@ -20,7 +20,7 @@ import { PillBadge } from "@/components/ui/pill-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
-import { toLocalDateKey } from "@/lib/utils";
+import { toLocalDateKey, tzOffset } from "@/lib/utils";
 
 interface DailyAnalysis {
   summary: string;
@@ -149,7 +149,7 @@ export function DailyAnalysisCard({
     queryKey: queryKeys.dailyAnalysis(today),
     queryFn: () =>
       api.get<{ data: DailyAnalysis }>(
-        `/api/ai/coach/daily-analysis?date=${today}`,
+        `/api/ai/coach/daily-analysis?date=${today}&tz=${tzOffset()}`,
       ),
     staleTime: 1000 * 60 * 60, // 1 hour - analysis doesn't change during the day
     gcTime: 1000 * 60 * 60 * 24, // 24 hours

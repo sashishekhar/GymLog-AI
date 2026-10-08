@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { callGemini } from "@/lib/ai";
 import { toNumber, getSessionVolume } from "@/lib/training";
 import { withRateLimit } from "@/lib/rate-limit";
+import { dayKey, dayWindow, parseDateKey, requestTz } from "@/lib/user-time";
 import { aiCacheKey, getAiCache, setAiCache } from "@/lib/ai-cache";
 
 const dailyAnalysisSchema = z.object({
@@ -40,24 +41,16 @@ export async function GET(request: Request) {
   try {
     const user = await getCurrentUser();
     const url = new URL(request.url);
-    const dateParam = url.searchParams.get("date");
+    // The USER'S calendar day (from `tz`). The old code parsed "2026-10-08"
+    // as UTC midnight and then took server-local day bounds, so in India the
+    // "day" ran 05:30 → 05:29 and early-morning workouts were missed.
+    const tz = requestTz(request);
+    const date =
+      parseDateKey(url.searchParams.get("date")) ?? dayKey(new Date(), tz);
+    const { start: startOfDay, end: endOfDay } = dayWindow(date, tz);
 
-    // Default to today in user's local timezone
-    const targetDate = dateParam ? new Date(dateParam) : new Date();
-
-    // Normalize to start/end of day in local time
-    const startOfDay = new Date(targetDate);
-    startOfDay.setHours(0, 0, 0, 0);
-
-    const endOfDay = new Date(targetDate);
-    endOfDay.setHours(23, 59, 59, 999);
-
-    // Cache key: user + date (local day)
-    const cacheKey = aiCacheKey(
-      "coach:daily-analysis",
-      user.id,
-      startOfDay.toISOString().slice(0, 10),
-    );
+    // Cache key: user + the user's date
+    const cacheKey = aiCacheKey("coach:daily-analysis", user.id, date);
     const cached = await getAiCache<DailyAnalysis>(cacheKey);
     if (cached) return NextResponse.json({ data: cached });
 
@@ -68,7 +61,7 @@ export async function GET(request: Request) {
         status: "COMPLETED",
         completedAt: {
           gte: startOfDay,
-          lte: endOfDay,
+          lt: endOfDay,
         },
       },
       include: {
@@ -91,7 +84,7 @@ export async function GET(request: Request) {
         userId: user.id,
         loggedAt: {
           gte: startOfDay,
-          lte: endOfDay,
+          lt: endOfDay,
         },
       },
       orderBy: { loggedAt: "desc" },
@@ -151,7 +144,7 @@ Rules:
 - All string values must escape any internal double quotes with backslash`;
 
     const userData = JSON.stringify({
-      analysisDate: startOfDay.toISOString().slice(0, 10),
+      analysisDate: date,
       sessionsCompleted: sessionsSummary.length,
       sessions: sessionsSummary,
       weightData: weightSummary,

@@ -19,6 +19,10 @@ Last reviewed: 2026-08-12. Health signals at review time: `tsc --noEmit` clean, 
 - **#9 Dated default model** — default bumped to `gemini-2.5-flash`.
 - **#10 Duplicated helpers across AI routes** — extracted to `src/lib/training.ts` (`toNumber`, `getSessionVolume`, `computeConsistencyScore`), imported by all six routes.
 - **#11 Not a git repository** — repository initialized; on `main`, in sync with `origin/main`.
+- **#12 Day boundaries used the server's clock** — the meal list, today's routine, daily/weekly/monthly AI summaries now bucket by the user's calendar (client sends `?tz=`; helpers in `src/lib/user-time.ts`). On a UTC host an Indian user's "day" used to run 05:30 → 05:29.
+- **#13 First sign-in race** — parallel first requests each tried to create the user; the losers got a 409. `getCurrentUser` now returns the winning row.
+- **#14 Misleading duplicate-write error** — P2002 now says "This already exists" instead of "in use and cannot be deleted" (kept for P2003).
+- **#15 Scratch scripts committed** — `scripts/_kill.cjs`, `_pg.cjs`, `_pg2.cjs`, `_proc.cjs` removed (still in git history). `scripts/check-upstash.mjs` kept as a documented diagnostic.
 
 ---
 

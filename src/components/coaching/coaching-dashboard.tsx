@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadingDots } from "@/components/ui/loading-dots";
+import { toLocalDateKey, tzOffset } from "@/lib/utils";
 
 /* -------------------------------------------------------------------------- */
 /*  Types                                                                     */
@@ -306,7 +307,7 @@ function cardForQuery<T>(
 export function CoachingDashboard() {
   const weekly = useCoachQuery<WeeklyAnalysis>(
     "weekly-analysis",
-    "/api/ai/coach/weekly-analysis?days=7",
+    `/api/ai/coach/weekly-analysis?days=7&tz=${tzOffset()}`,
   );
   const overload = useCoachQuery<ProgressiveOverloadData>(
     "progressive-overload",
@@ -323,7 +324,9 @@ export function CoachingDashboard() {
   );
   const monthlySummary = useCoachQuery<MonthlySummaryData>(
     "monthly-summary",
-    `/api/ai/coach/monthly-summary?month=${new Date().toISOString().slice(0, 7)}`,
+    // The user's month, not UTC's: toISOString() asked for last month
+    // between midnight and 05:30 on the 1st in India.
+    `/api/ai/coach/monthly-summary?month=${toLocalDateKey(new Date()).slice(0, 7)}&tz=${tzOffset()}`,
   );
 
   return (

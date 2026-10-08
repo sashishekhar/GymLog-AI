@@ -2,7 +2,7 @@
 // Each route ends with `satisfies XPayload`, so a server-side shape change
 // that the charts don't know about fails the type-check instead of the page.
 
-import type { TimeRange } from "./analytics-time";
+import type { TimeRange } from "./user-time";
 
 export type TimeRangeValue = TimeRange;
 

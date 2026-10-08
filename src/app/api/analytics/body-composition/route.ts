@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { withApi } from "@/lib/api-helpers";
-import { dayKey, parseAnalyticsParams } from "@/lib/analytics-time";
+import { dayKey, parseAnalyticsParams } from "@/lib/user-time";
 import { ANALYTICS_ROW_LIMIT } from "@/lib/analytics-server";
 import type { BodyCompositionPayload } from "@/lib/analytics-types";
 

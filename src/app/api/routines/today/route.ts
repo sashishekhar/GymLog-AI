@@ -3,20 +3,17 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { withApi } from "@/lib/api-helpers";
-import { toLocalDateKey } from "@/lib/utils";
+import { dayKey, dayWindow, requestTz, weekdayName } from "@/lib/user-time";
 
-const DAY_NAMES = [
-  "SUNDAY",
-  "MONDAY",
-  "TUESDAY",
-  "WEDNESDAY",
-  "THURSDAY",
-  "FRIDAY",
-  "SATURDAY",
-] as const;
-
-export const GET = withApi(async () => {
+/**
+ * GET /api/routines/today?tz=<offset> — today's planned workout. "Today" is
+ * the USER'S weekday and date (from `tz`), not the server's: on a UTC host
+ * an Indian user used to see yesterday's workout until 05:30.
+ */
+export const GET = withApi(async (request) => {
   const user = await getCurrentUser();
+  const tz = requestTz(request);
+  const now = new Date();
 
   const activeRoutine = await db.weeklyRoutine.findFirst({
     where: { userId: user.id, isActive: true },
@@ -41,8 +38,7 @@ export const GET = withApi(async () => {
     return NextResponse.json({ hasRoutine: false });
   }
 
-  const todayIndex = new Date().getDay(); // 0=Sun, 1=Mon, ...
-  const todayName = DAY_NAMES[todayIndex];
+  const todayName = weekdayName(now, tz);
   const todayDay = activeRoutine.days.find((d) => d.dayOfWeek === todayName);
 
   const isSummaryDay = activeRoutine.summaryDay === todayName;
@@ -83,7 +79,7 @@ export const GET = withApi(async () => {
   }
 
   const templateId = todayDay.workoutTemplate.id;
-  const todayKey = toLocalDateKey(new Date());
+  const { start: todayStart } = dayWindow(dayKey(now, tz), tz);
 
   // A session "counts" for today's card if it targets this template and was
   // either finished today or is still in progress/paused. Surfacing this lets
@@ -97,7 +93,7 @@ export const GET = withApi(async () => {
       OR: [
         {
           status: "COMPLETED",
-          completedAt: { gte: new Date(`${todayKey}T00:00:00`) },
+          completedAt: { gte: todayStart },
         },
         { status: { in: ["IN_PROGRESS", "PAUSED"] } },
       ],

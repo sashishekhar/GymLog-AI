@@ -6,6 +6,7 @@ import { withApi, NotFoundError } from "@/lib/api-helpers";
 import { mealSchema, updateMealSchema } from "@/lib/schemas";
 import { withRateLimit, MEALS_RATE_LIMIT } from "@/lib/rate-limit";
 import { buildMealDraft } from "@/lib/nutrition/resolve";
+import { dayKey, dayWindow, parseDateKey, requestTz } from "@/lib/user-time";
 import {
   mealNotes,
   prepareMealItems,
@@ -27,29 +28,25 @@ const itemCreates = (prepared: PreparedItem[]) =>
     label: p.label,
   }));
 
+/**
+ * GET /api/nutrition/meals?date=YYYY-MM-DD&tz=<offset> — the user's meals for
+ * one of THEIR calendar days. The window is built from the client's timezone,
+ * not the server's clock: on a UTC host the old server-local window for an
+ * Indian user ran 05:30 → 05:29 next day, so a late-night snack showed up
+ * under the wrong date.
+ */
 export const GET = withApi(async (request: Request) => {
   const user = await getCurrentUser();
   const url = new URL(request.url);
-  // Default to the SERVER-LOCAL calendar day — the same local-day semantics as
-  // the window below and the client's toLocalDateKey. Using toISOString() here
-  // (UTC) would make the default date disagree with the start/end window it
-  // feeds (and with the client's keys) in any non-UTC timezone.
-  const dateValue =
-    url.searchParams.get("date") ??
-    (() => {
-      const now = new Date();
-      const month = String(now.getMonth() + 1).padStart(2, "0");
-      const day = String(now.getDate()).padStart(2, "0");
-      return `${now.getFullYear()}-${month}-${day}`;
-    })();
-
-  const start = new Date(`${dateValue}T00:00:00`);
-  const end = new Date(`${dateValue}T23:59:59.999`);
+  const tz = requestTz(request);
+  const date =
+    parseDateKey(url.searchParams.get("date")) ?? dayKey(new Date(), tz);
+  const { start, end } = dayWindow(date, tz);
 
   const meals = await db.meal.findMany({
     where: {
       userId: user.id,
-      eatenAt: { gte: start, lte: end },
+      eatenAt: { gte: start, lt: end },
     },
     orderBy: { eatenAt: "asc" },
     include: mealInclude,

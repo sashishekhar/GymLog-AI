@@ -10,7 +10,7 @@ import {
   daysInRange,
   parseAnalyticsParams,
   weekKey,
-} from "@/lib/analytics-time";
+} from "@/lib/user-time";
 import { ANALYTICS_ROW_LIMIT } from "@/lib/analytics-server";
 import type {
   Bucket,

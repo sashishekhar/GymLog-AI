@@ -1,6 +1,6 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { db } from "@/lib/db";
-import { UnauthorizedError } from "@/lib/api-helpers";
+import { UnauthorizedError, isUniqueViolation } from "@/lib/api-helpers";
 
 /**
  * Gets the currently authenticated user from the local database.
@@ -32,19 +32,33 @@ export async function getCurrentUser() {
   const client = await clerkClient();
   const clerkUser = await client.users.getUser(clerkUserId);
 
-  user = await db.user.create({
-    data: {
-      externalId: clerkUserId,
-      email:
-        clerkUser.emailAddresses[0]?.emailAddress ??
-        `${clerkUserId}@placeholder.gymlog.ai`,
-      name:
-        `${clerkUser.firstName ?? ""} ${clerkUser.lastName ?? ""}`.trim() ||
-        clerkUser.username ||
-        "User",
-      imageUrl: clerkUser.imageUrl,
-    },
-  });
+  try {
+    user = await db.user.create({
+      data: {
+        externalId: clerkUserId,
+        email:
+          clerkUser.emailAddresses[0]?.emailAddress ??
+          `${clerkUserId}@placeholder.gymlog.ai`,
+        name:
+          `${clerkUser.firstName ?? ""} ${clerkUser.lastName ?? ""}`.trim() ||
+          clerkUser.username ||
+          "User",
+        imageUrl: clerkUser.imageUrl,
+      },
+    });
+  } catch (error) {
+    // First sign-in race: the dashboard fires several API calls at once, and
+    // each one finds no user and tries to create it. Exactly one insert wins;
+    // the rest hit the unique externalId and used to fail with a 409. Use the
+    // winner's row instead. (The seed migration below runs only for the
+    // winner, which is what we want.)
+    if (!isUniqueViolation(error)) throw error;
+    const winner = await db.user.findUnique({
+      where: { externalId: clerkUserId },
+    });
+    if (!winner) throw error;
+    return winner;
+  }
 
   // Seed data migration — transfer data from development_user_id to this user.
   // Dev-only: gated behind an env flag and disabled entirely in production so

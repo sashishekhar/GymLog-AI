@@ -1,5 +1,7 @@
 /**
- * Calendar math for the analytics routes, done in the USER'S timezone.
+ * Calendar math in the USER'S timezone — used by every route that has to
+ * decide which day / week / month something belongs to (analytics, the meal
+ * list, today's routine, the daily and monthly AI summaries).
  *
  * The routes run on a server whose clock is usually UTC (Vercel), but "which
  * day / which week did this workout happen in" is a question about the user's
@@ -164,6 +166,69 @@ export function monthKeysBetween(start: Date, end: Date, tz: number): string[] {
     }
   }
   return keys;
+}
+
+const DAY_NAMES = [
+  "SUNDAY",
+  "MONDAY",
+  "TUESDAY",
+  "WEDNESDAY",
+  "THURSDAY",
+  "FRIDAY",
+  "SATURDAY",
+] as const;
+
+/** The user's weekday at `date`, as the DayOfWeek enum value ("MONDAY"). */
+export function weekdayName(
+  date: Date,
+  tz: number,
+): (typeof DAY_NAMES)[number] {
+  return DAY_NAMES[toWall(date, tz).getUTCDay()];
+}
+
+const DATE_KEY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** A valid `YYYY-MM-DD`, or null. */
+export function parseDateKey(value: string | null): string | null {
+  const m = value?.match(DATE_KEY);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(Date.UTC(y, mo - 1, d));
+  return date.getUTCMonth() === mo - 1 && date.getUTCDate() === d
+    ? value
+    : null;
+}
+
+/**
+ * The instants bounding the user's calendar day `dateKey`: [start, end).
+ * "2026-10-08" in India (tz -330) is 2026-10-07T18:30Z → 2026-10-08T18:30Z.
+ * The server's own clock (UTC on Vercel) is never involved.
+ */
+export function dayWindow(
+  dateKey: string,
+  tz: number,
+): { start: Date; end: Date } {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const start = fromWall(new Date(Date.UTC(y, m - 1, d)), tz);
+  return { start, end: new Date(start.getTime() + DAY_MS) };
+}
+
+/** The instants bounding the user's calendar month `YYYY-MM`: [start, end). */
+export function monthWindow(
+  year: number,
+  month: number,
+  tz: number,
+): { start: Date; end: Date } {
+  return {
+    start: fromWall(new Date(Date.UTC(year, month - 1, 1)), tz),
+    end: fromWall(new Date(Date.UTC(year, month, 1)), tz),
+  };
+}
+
+/** `?tz=` from a request (minutes, as Date#getTimezoneOffset). Missing → UTC,
+ *  which matches what older clients got from a UTC server. */
+export function requestTz(request: Request): number {
+  return parseTzOffset(new URL(request.url).searchParams.get("tz"));
 }
 
 export interface AnalyticsParams {

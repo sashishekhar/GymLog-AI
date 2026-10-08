@@ -10,6 +10,7 @@ import {
   computeConsistencyScore,
 } from "@/lib/training";
 import { withRateLimit } from "@/lib/rate-limit";
+import { monthWindow, requestTz } from "@/lib/user-time";
 import { aiCacheKey, getAiCache, setAiCache } from "@/lib/ai-cache";
 
 const monthlySummarySchema = z.object({
@@ -104,12 +105,14 @@ export async function GET(request: Request) {
     const cached = await getAiCache<MonthlySummary>(cacheKey);
     if (cached) return NextResponse.json({ data: cached });
 
-    // Month bounds computed in UTC so the window is exactly the calendar
-    // month regardless of the server's timezone. The previous code mixed a
-    // UTC monthStart with `setMonth` local arithmetic, silently shifting the
-    // window in negative-offset zones (e.g. US servers).
-    const monthStart = new Date(Date.UTC(year, monthNum - 1, 1));
-    const monthEnd = new Date(Date.UTC(year, monthNum, 1));
+    // The USER'S calendar month (from `tz`), independent of the server's
+    // timezone. Plain UTC bounds were 5½ hours off for Indian users at both
+    // ends of the month.
+    const { start: monthStart, end: monthEnd } = monthWindow(
+      year,
+      monthNum,
+      requestTz(request),
+    );
 
     const sessions = await db.workoutSession.findMany({
       where: {

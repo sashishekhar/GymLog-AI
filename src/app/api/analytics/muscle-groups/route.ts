@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { withApi } from "@/lib/api-helpers";
 import { isWorkingSet } from "@/lib/training";
-import { daysInRange, parseAnalyticsParams } from "@/lib/analytics-time";
+import { daysInRange, parseAnalyticsParams } from "@/lib/user-time";
 import {
   ANALYTICS_ROW_LIMIT,
   completedSessionsWhere,

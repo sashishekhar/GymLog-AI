@@ -23,6 +23,7 @@ import {
 } from "@/components/nutrition/meal-card";
 import { api, getApiErrorMessage } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
+import { tzOffset } from "@/lib/utils";
 
 function toDateInput(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -54,7 +55,10 @@ export function NutritionDashboard({
 
   const { data: meals = [] } = useQuery<Meal[]>({
     queryKey: queryKeys.meals(selectedDate),
-    queryFn: () => api.get<Meal[]>(`/api/nutrition/meals?date=${selectedDate}`),
+    queryFn: () =>
+      api.get<Meal[]>(
+        `/api/nutrition/meals?date=${selectedDate}&tz=${tzOffset()}`,
+      ),
   });
 
   const { data: savedMeals = [] } = useQuery<SavedMeal[]>({

@@ -20,3 +20,13 @@ export function toLocalDateKey(date: Date): string {
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 }
+
+/**
+ * The browser's UTC offset in minutes (Date#getTimezoneOffset: India is
+ * -330). Sent as `?tz=` to every route that has to decide which calendar day
+ * something belongs to, because the server's clock (UTC on Vercel) is not
+ * the user's.
+ */
+export function tzOffset(): number {
+  return new Date().getTimezoneOffset();
+}

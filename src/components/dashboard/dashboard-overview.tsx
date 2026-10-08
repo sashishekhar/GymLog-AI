@@ -28,7 +28,7 @@ import { DailyAnalysisCard } from "@/components/dashboard/daily-analysis";
 import { computeStreak } from "@/lib/streak";
 import { api } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
-import { toLocalDateKey } from "@/lib/utils";
+import { toLocalDateKey, tzOffset } from "@/lib/utils";
 
 /* ── Types ── */
 interface WorkoutSession {
@@ -123,7 +123,9 @@ export function DashboardOverview() {
   >({
     queryKey: queryKeys.meals(today),
     queryFn: () =>
-      api.get<NutritionMeal[]>(`/api/nutrition/meals?date=${today}`),
+      api.get<NutritionMeal[]>(
+        `/api/nutrition/meals?date=${today}&tz=${tzOffset()}`,
+      ),
   });
   const { data: weightLogs = [], isPending: weightLoading } = useQuery<
     WeightLog[]
@@ -133,7 +135,7 @@ export function DashboardOverview() {
   });
   const { data: agenda, isPending: agendaLoading } = useQuery<AgendaData>({
     queryKey: queryKeys.routineToday,
-    queryFn: () => api.get<AgendaData>("/api/routines/today"),
+    queryFn: () => api.get<AgendaData>(`/api/routines/today?tz=${tzOffset()}`),
   });
   // Fetch active routine to get all rest days for streak calculation
   const { data: activeRoutine } = useQuery<{

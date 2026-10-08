@@ -9,7 +9,7 @@ import {
   startOfWeek,
   weekKey,
   weekKeysBetween,
-} from "@/lib/analytics-time";
+} from "@/lib/user-time";
 import {
   ANALYTICS_ROW_LIMIT,
   completedSessionsWhere,
