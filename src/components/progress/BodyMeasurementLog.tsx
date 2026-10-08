@@ -10,6 +10,8 @@ import { SkeletonCard } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingDots } from "@/components/ui/loading-dots";
 import { queryKeys } from "@/lib/query-keys";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { api } from "@/lib/api";
 import dynamic from "next/dynamic";
 
 // Recharts is heavy and only used for the chart; lazy-load it so it stays out
@@ -96,6 +98,17 @@ const BodyMeasurementLog = () => {
         throw new Error("Failed to fetch body measurements");
       }
       return response.json();
+    },
+  });
+
+  // A mistyped entry used to be permanent; the latest one can now be
+  // removed (repeat to remove older ones).
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => api.del(`/api/body-measurement?id=${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["bodyMeasurements"] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
     },
   });
 
@@ -399,11 +412,23 @@ const BodyMeasurementLog = () => {
                 <BodyMeasurementChart data={bodyMeasurements} />
               </div>
               <div className="rounded-2xl border border-white/10 bg-[#131921]/60 p-4 backdrop-blur-md">
-                <div className="mb-3">
-                  <h3 className="text-lg font-semibold">Latest snapshot</h3>
-                  <p className="text-sm text-[#94a3b8]">
-                    Most recent measurements saved.
-                  </p>
+                <div className="mb-3 flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-lg font-semibold">Latest snapshot</h3>
+                    <p className="text-sm text-[#94a3b8]">
+                      Most recent measurements saved.
+                    </p>
+                  </div>
+                  {latestMeasurement && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(true)}
+                      disabled={deleteMutation.isPending}
+                      className="shrink-0 cursor-pointer text-xs font-medium text-red-400 transition hover:text-red-300 disabled:opacity-50"
+                    >
+                      Delete entry
+                    </button>
+                  )}
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {measurementFields.map((field) => {
@@ -443,6 +468,17 @@ const BodyMeasurementLog = () => {
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title="Delete the latest measurements?"
+        description="This entry will be removed from your history and charts. The previous entry becomes the latest."
+        confirmLabel="Delete"
+        onConfirm={() => {
+          if (latestMeasurement) deleteMutation.mutate(latestMeasurement.id);
+          setConfirmDelete(false);
+        }}
+      />
     </div>
   );
 };

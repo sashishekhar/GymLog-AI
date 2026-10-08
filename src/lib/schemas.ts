@@ -10,23 +10,57 @@ import { DELOAD_INTENSITY_CUTS, DELOAD_VOLUME_CUTS } from "@/lib/deload";
  * never drift between the two.
  */
 
+// ── Shared limits ────────────────────────────────────────────────────────────
+// Every number is bounded below its Decimal column's capacity, so absurd input
+// is a clear 400 instead of a database overflow (500) or a negative weight
+// silently corrupting volume and analytics. Every string has a length cap.
+
+/** Optional free text, trimmed and length-capped. */
+const text = (max: number) =>
+  z.string().trim().max(max, `Keep it under ${max} characters`);
+/** A required short name. */
+const nameField = (label: string, max = 80) =>
+  z
+    .string()
+    .trim()
+    .min(1, `${label} is required`)
+    .max(max, `Keep it under ${max} characters`);
+
+/** Load on the bar/machine. 0 = bodyweight; negative = assistance (an
+ *  assisted pull-up at -20 kg). World records are ~500 kg. */
+const setWeightKg = z
+  .number()
+  .min(-300, "That assistance weight looks wrong")
+  .max(1000, "That weight looks wrong");
+const setReps = z.number().int().positive().max(1000, "That's a lot of reps");
+const setSeconds = z.number().int().positive().max(86_400);
+const setMeters = z.number().min(0).max(1_000_000);
+
+/** An ISO date-time string that actually parses. */
+export const isoDateTime = z
+  .string()
+  .trim()
+  .min(1, "Date is required")
+  .refine((v) => !Number.isNaN(Date.parse(v)), "That isn't a valid date");
+
 // ── Workout sessions ─────────────────────────────────────────────────────────
 
 export const createSessionSchema = z.object({
   templateId: z.string().trim().min(1).optional(),
-  name: z.string().trim().min(1).optional(),
+  name: nameField("Workout name").optional(),
 });
 
 export const updateSessionSchema = z.object({
   status: z.enum(["IN_PROGRESS", "PAUSED", "COMPLETED", "CANCELED"]).optional(),
-  notes: z.string().trim().optional(),
-  durationSeconds: z.number().int().nonnegative().optional(),
+  notes: text(2000).optional(),
+  durationSeconds: z.number().int().nonnegative().max(86_400).optional(),
 });
 
 export const addExerciseSchema = z.object({
   exerciseId: z.string().trim().min(1),
+  /** Ignored: the server assigns position (max + 1). Kept for old clients. */
   order: z.number().int().positive().optional(),
-  notes: z.string().trim().optional(),
+  notes: text(500).optional(),
 });
 
 // ── Sets ─────────────────────────────────────────────────────────────────────
@@ -44,31 +78,31 @@ export const setSchema = z.object({
   // a "sets.length + 1" guess collides with @@unique([workoutExerciseId, order])
   // after a delete leaves gaps or two rapid logs race.
   order: z.number().int().positive().optional(),
-  weightKg: z.number().optional(),
-  reps: z.number().int().positive().optional(),
-  durationSeconds: z.number().int().positive().optional(),
-  distanceMeters: z.number().optional(),
+  weightKg: setWeightKg.optional(),
+  reps: setReps.optional(),
+  durationSeconds: setSeconds.optional(),
+  distanceMeters: setMeters.optional(),
   rpe: rpeSchema.optional(),
   isWarmup: z.boolean().optional(),
   isFailure: z.boolean().optional(),
-  notes: z.string().trim().optional(),
+  notes: text(500).optional(),
 });
 
 // `.nullable()` on every field so a PATCH can distinguish "absent = leave
 // unchanged" from "explicit null = clear the stored value". `0` still means
 // zero (e.g. a bodyweight set), it is not treated as "clear".
 export const updateSetSchema = z.object({
-  weightKg: z.number().nullable().optional(),
-  reps: z.number().int().positive().nullable().optional(),
-  notes: z.string().trim().nullable().optional(),
+  weightKg: setWeightKg.nullable().optional(),
+  reps: setReps.nullable().optional(),
+  notes: text(500).nullable().optional(),
   rpe: rpeSchema.nullable().optional(),
 });
 
 // ── Workout templates ────────────────────────────────────────────────────────
 
 export const templateSchema = z.object({
-  name: z.string().trim().min(1, "Template name is required"),
-  description: z.string().trim().optional(),
+  name: nameField("Template name"),
+  description: text(500).optional(),
   exercises: z
     .array(
       z.object({
@@ -78,9 +112,9 @@ export const templateSchema = z.object({
         // 0, which the pre-P5 seed stored — is ignored. `.min(0)` (not
         // `.positive()`) deliberately tolerates that legacy 0-based data.
         order: z.number().int().min(0).optional(),
-        targetSets: z.number().int().positive().optional(),
-        targetRepsMin: z.number().int().positive().optional(),
-        targetRepsMax: z.number().int().positive().optional(),
+        targetSets: z.number().int().positive().max(20).optional(),
+        targetRepsMin: z.number().int().positive().max(100).optional(),
+        targetRepsMax: z.number().int().positive().max(100).optional(),
         /** Planned effort per working set; drives next-set suggestions. */
         targetRpe: rpeSchema.optional(),
         /** Load as a % of recent estimated 1RM, resolved at workout start. */
@@ -90,25 +124,23 @@ export const templateSchema = z.object({
           .min(30, "Use 30–100% of 1RM")
           .max(100, "Use 30–100% of 1RM")
           .optional(),
-        notes: z.string().trim().optional(),
+        notes: text(500).optional(),
       }),
     )
+    .max(30, "A template can have at most 30 exercises")
     .default([]),
 });
 
 // ── Exercises ────────────────────────────────────────────────────────────────
 
 export const exerciseSchema = z.object({
-  name: z.string().trim().min(1, "Exercise name is required"),
-  primaryMuscleGroup: z
-    .string()
-    .trim()
-    .min(1, "Primary muscle group is required"),
+  name: nameField("Exercise name"),
+  primaryMuscleGroup: nameField("Primary muscle group", 50),
   category: z
     .enum(["STRENGTH", "CARDIO", "MOBILITY", "BODYWEIGHT", "OTHER"])
     .optional(),
-  equipment: z.string().trim().optional(),
-  instructions: z.string().trim().optional(),
+  equipment: text(50).optional(),
+  instructions: text(2000).optional(),
 });
 
 const exerciseNameSchema = z
@@ -122,12 +154,12 @@ const exerciseNameSchema = z
 export const updateExerciseSchema = z
   .object({
     name: exerciseNameSchema.optional(),
-    primaryMuscleGroup: z.string().trim().min(1).optional(),
+    primaryMuscleGroup: nameField("Primary muscle group", 50).optional(),
     category: z
       .enum(["STRENGTH", "CARDIO", "MOBILITY", "BODYWEIGHT", "OTHER"])
       .optional(),
-    equipment: z.string().trim().nullable().optional(),
-    instructions: z.string().trim().nullable().optional(),
+    equipment: text(50).nullable().optional(),
+    instructions: text(2000).nullable().optional(),
   })
   .refine((data) => Object.values(data).some((v) => v !== undefined), {
     message: "Nothing to update",
@@ -144,18 +176,29 @@ export const exerciseNoteSchema = z.object({
 // ── Nutrition ────────────────────────────────────────────────────────────────
 
 export const foodSchema = z.object({
-  name: z.string().trim().min(1, "Food name is required"),
-  brand: z.string().trim().optional(),
+  name: nameField("Food name", 120),
+  brand: text(80).optional(),
   servingSize: z.coerce
     .number()
-    .positive("Serving size must be greater than zero"),
-  servingUnit: z.string().trim().min(1, "Serving unit is required"),
-  calories: z.coerce.number().nonnegative("Calories must be zero or greater"),
+    .positive("Serving size must be greater than zero")
+    .max(10_000),
+  servingUnit: nameField("Serving unit", 20),
+  calories: z.coerce
+    .number()
+    .nonnegative("Calories must be zero or greater")
+    .max(10_000),
   proteinGrams: z.coerce
     .number()
-    .nonnegative("Protein must be zero or greater"),
-  carbGrams: z.coerce.number().nonnegative("Carbs must be zero or greater"),
-  fatGrams: z.coerce.number().nonnegative("Fat must be zero or greater"),
+    .nonnegative("Protein must be zero or greater")
+    .max(1000),
+  carbGrams: z.coerce
+    .number()
+    .nonnegative("Carbs must be zero or greater")
+    .max(1000),
+  fatGrams: z.coerce
+    .number()
+    .nonnegative("Fat must be zero or greater")
+    .max(1000),
 });
 
 const mealTypeSchema = z.enum(["BREAKFAST", "LUNCH", "DINNER", "SNACK"]);
@@ -197,7 +240,7 @@ export const mealItemsSchema = z.array(mealDraftItemSchema).min(1).max(30);
  *  one step (quick log); with `items` it saves the reviewed draft. */
 export const mealSchema = z.object({
   type: mealTypeSchema,
-  eatenAt: z.string().trim().min(1, "Meal time is required"),
+  eatenAt: isoDateTime,
   description: mealDescriptionSchema,
   items: mealItemsSchema.optional(),
   /** Logged from a saved "regular meal" — bumps its usage for ordering. */
@@ -208,7 +251,7 @@ export const mealSchema = z.object({
  *  without items is re-parsed; items replace the meal's items. */
 export const updateMealSchema = z.object({
   type: mealTypeSchema.optional(),
-  eatenAt: z.string().trim().min(1).optional(),
+  eatenAt: isoDateTime.optional(),
   description: mealDescriptionSchema.optional(),
   items: mealItemsSchema.optional(),
 });
@@ -241,18 +284,29 @@ export const routineDaySchema = z.object({
   isRestDay: z.boolean().optional(),
 });
 
+/** 1-7 days, each weekday at most once (the DB enforces it too, but as a
+ *  vague 409 instead of a clear message). */
+const routineDaysSchema = z
+  .array(routineDaySchema)
+  .min(1)
+  .max(7)
+  .refine(
+    (days) => new Set(days.map((d) => d.dayOfWeek)).size === days.length,
+    "Each day of the week can appear only once",
+  );
+
 export const createRoutineSchema = z.object({
-  name: z.string().trim().min(1, "Routine name is required"),
+  name: nameField("Routine name"),
   startDay: dayOfWeekEnum.optional().default("MONDAY"),
   summaryDay: dayOfWeekEnum.optional().default("SUNDAY"),
-  days: z.array(routineDaySchema).min(1),
+  days: routineDaysSchema,
 });
 
 export const updateRoutineSchema = z.object({
-  name: z.string().trim().min(1).optional(),
+  name: nameField("Routine name").optional(),
   startDay: dayOfWeekEnum.optional(),
   summaryDay: dayOfWeekEnum.optional(),
-  days: z.array(routineDaySchema).optional(),
+  days: routineDaysSchema.optional(),
 });
 
 export const activateRoutineSchema = z.object({
@@ -262,14 +316,17 @@ export const activateRoutineSchema = z.object({
 // ── Progress ─────────────────────────────────────────────────────────────────
 
 export const weightLogSchema = z.object({
-  weightKg: z.coerce.number().positive("Weight must be greater than zero"),
-  loggedAt: z.string().min(1, "Date is required"),
-  notes: z.string().optional(),
+  weightKg: z.coerce
+    .number()
+    .min(20, "Weight must be at least 20 kg")
+    .max(400, "That weight looks wrong"),
+  loggedAt: isoDateTime,
+  notes: text(500).optional(),
 });
 
 const optionalPositiveNumber = z.preprocess(
   (val) => (val === "" || val === null ? undefined : Number(val)),
-  z.number().positive().optional(),
+  z.number().positive().max(300, "That measurement looks wrong").optional(),
 );
 
 export const bodyMeasurementSchema = z
@@ -279,8 +336,8 @@ export const bodyMeasurementSchema = z
     armsCm: optionalPositiveNumber,
     thighsCm: optionalPositiveNumber,
     shouldersCm: optionalPositiveNumber,
-    loggedAt: z.string().min(1, "Date is required"),
-    notes: z.string().optional(),
+    loggedAt: isoDateTime,
+    notes: text(500).optional(),
   })
   .superRefine((data, ctx) => {
     const hasAnyMeasurement =

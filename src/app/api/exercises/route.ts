@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { exerciseSchema } from "@/lib/schemas";
 import { withApi } from "@/lib/api-helpers";
+import { assertExerciseNameFree } from "@/lib/exercise-ownership";
 
 export const GET = withApi(async (request) => {
   const user = await getCurrentUser();
@@ -40,6 +41,10 @@ export const POST = withApi(async (request) => {
   }
 
   const user = await getCurrentUser();
+
+  // Same rule as clone/rename: no two exercises with one name in a library
+  // (they'd be indistinguishable in pickers and split their progress).
+  await assertExerciseNameFree(user.id, parsed.data.name);
 
   // Custom exercises are owned by the creator and stay private to them.
   // `isPublic` defaults to false in the schema, so a user's creation is

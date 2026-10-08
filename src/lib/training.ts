@@ -23,7 +23,11 @@ export function getSessionVolume(session: SessionLike): number {
     return (
       acc +
       we.sets.reduce((setAcc, set) => {
-        return setAcc + toNumber(set.weightKg) * toNumber(set.reps);
+        // Assisted sets log negative weight; they add no load, so 0 — not a
+        // negative that would SUBTRACT from the session's volume.
+        return (
+          setAcc + Math.max(0, toNumber(set.weightKg)) * toNumber(set.reps)
+        );
       }, 0)
     );
   }, 0);
@@ -163,7 +167,7 @@ export function workingSetVolume(sets: WorkingSetLike[]): number {
   return sets.reduce(
     (acc, set) =>
       isWorkingSet(set)
-        ? acc + toNumber(set.weightKg) * toNumber(set.reps)
+        ? acc + Math.max(0, toNumber(set.weightKg)) * toNumber(set.reps)
         : acc,
     0,
   );

@@ -10,16 +10,6 @@
  * the documented hooks. `register` runs once per server process boot.
  */
 export async function register() {
-  // Diagnostic: proves whether the live Vercel function actually has the DSN
-  // at boot. If prod logs "false" here, the env var isn't reaching runtime
-  // (wrong scope / no redeploy) and Sentry silently does nothing.
-  console.log(
-    "[SENTRY-DIAG] dsn:",
-    Boolean(process.env.SENTRY_DSN),
-    "runtime:",
-    process.env.NEXT_RUNTIME,
-  );
-
   if (!process.env.SENTRY_DSN) {
     return;
   }
@@ -28,10 +18,8 @@ export async function register() {
     await import("./sentry.server.config");
   }
 
-  // Client + edge are loaded automatically by withSentryConfig (next.config):
-  // it injects sentry.client.config.ts into the browser bundle and the edge
-  // config into the edge runtime. The server config is imported explicitly
-  // here; the edge config in the branch below.
+  // The browser side lives in src/instrumentation-client.ts (Next loads it
+  // automatically). Server and edge configs are imported here.
   if (process.env.NEXT_RUNTIME === "edge") {
     await import("./sentry.edge.config");
   }

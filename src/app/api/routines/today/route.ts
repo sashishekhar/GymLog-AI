@@ -81,6 +81,12 @@ export const GET = withApi(async (request) => {
     });
   }
 
+  // Defense in depth: never surface a template the user doesn't own (routine
+  // days are validated on write, but older rows predate that check).
+  if (todayDay.workoutTemplate && todayDay.workoutTemplate.userId !== user.id) {
+    todayDay.workoutTemplate = null;
+  }
+
   if (!todayDay.workoutTemplate) {
     return NextResponse.json({
       hasRoutine: true,

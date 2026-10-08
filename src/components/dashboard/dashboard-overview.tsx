@@ -140,14 +140,21 @@ export function DashboardOverview() {
     queryFn: () => api.get<AgendaData>(`/api/routines/today?tz=${tzOffset()}`),
   });
   // Fetch active routine to get all rest days for streak calculation
+  // The route answers { activeRoutine: {...} | null } — reading `.days` off
+  // the envelope (as before) was always undefined, so rest days never
+  // protected the streak.
   const { data: activeRoutine } = useQuery<{
     days: Array<{ dayOfWeek: string; isRestDay: boolean }>;
   } | null>({
-    queryKey: queryKeys.routines,
-    queryFn: () =>
-      api.get<{ days: Array<{ dayOfWeek: string; isRestDay: boolean }> }>(
-        "/api/routines/active",
-      ),
+    queryKey: queryKeys.activeRoutine,
+    queryFn: async () =>
+      (
+        await api.get<{
+          activeRoutine: {
+            days: Array<{ dayOfWeek: string; isRestDay: boolean }>;
+          } | null;
+        }>("/api/routines/active")
+      ).activeRoutine,
   });
 
   // The agenda region is the one block we DON'T skeleton: it carries the

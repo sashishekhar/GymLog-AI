@@ -34,6 +34,11 @@ export const queryKeys = {
    *  live copy stays in step with the detail cache. */
   activeSession: ["sessions", "active"] as const,
   routines: ["routines"] as const,
+  /** The ACTIVE routine's days (dashboard streak). Under the routines prefix
+   *  so routine mutations invalidate it, but its own key: it used to share
+   *  ["routines"] with the routines LIST, and whichever page loaded first
+   *  fed the other the wrong shape (crashing the Routines page). */
+  activeRoutine: ["routines", "active"] as const,
   routineToday: ["routineToday"] as const,
   meals: (date: string) => ["meals", date] as const,
   foods: ["foods"] as const,

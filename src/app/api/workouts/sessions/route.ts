@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { createSessionSchema } from "@/lib/schemas";
-import { withApi, ValidationError } from "@/lib/api-helpers";
+import { withApi, ConflictError, ValidationError } from "@/lib/api-helpers";
 import { recentE1rmByExercise } from "@/lib/strength-history";
 import { weightForPercent } from "@/lib/autoregulation";
 import { toNumber } from "@/lib/training";
@@ -70,6 +70,19 @@ export const POST = withApi(async (request) => {
   }
 
   const sessionName = template?.name ?? parsed.data.name ?? "Workout";
+
+  // One live workout at a time. The UI already routes you to the one in
+  // progress, but a double tap or a second tab used to create another,
+  // leaving an orphan IN_PROGRESS row forever.
+  const live = await db.workoutSession.findFirst({
+    where: { userId: user.id, status: { in: ["IN_PROGRESS", "PAUSED"] } },
+    select: { id: true },
+  });
+  if (live) {
+    throw new ConflictError(
+      "You already have a workout in progress. Finish or discard it first.",
+    );
+  }
 
   // Training adjustments in force TODAY (the user's calendar day): a
   // scheduled deload and the active injury profile.

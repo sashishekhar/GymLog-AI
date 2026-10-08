@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { updateRoutineSchema } from "@/lib/schemas";
 import { withApi, NotFoundError } from "@/lib/api-helpers";
+import { assertTemplatesOwned } from "@/lib/exercise-ownership";
 
 export const GET = withApi(async (_request, { params }) => {
   const { id } = await params;
@@ -48,6 +49,13 @@ export const PUT = withApi(async (request, { params }) => {
   });
   if (!existing) {
     throw new NotFoundError("Routine not found");
+  }
+
+  if (parsed.data.days) {
+    await assertTemplatesOwned(
+      user.id,
+      parsed.data.days.map((d) => (d.isRestDay ? null : d.templateId)),
+    );
   }
 
   const routine = await db.$transaction(async (tx) => {

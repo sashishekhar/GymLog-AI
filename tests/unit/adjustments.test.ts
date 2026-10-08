@@ -132,6 +132,7 @@ vi.mock("@/lib/db", () => ({
   db: {
     workoutTemplate: { findFirst: vi.fn(async () => st.template) },
     workoutSession: {
+      findFirst: vi.fn(async () => null),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
         st.sessionData = data;
         return { id: "s1" };

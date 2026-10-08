@@ -69,3 +69,24 @@ export async function assertExerciseNameFree(
     throw new ConflictError(`You already have an exercise called "${name}".`);
   }
 }
+
+/**
+ * Rejects routine days pointing at templates the user doesn't own. Without
+ * it, a foreign template id could be linked into a routine and "today's
+ * workout" would then return that template's full exercise list.
+ */
+export async function assertTemplatesOwned(
+  userId: string,
+  templateIds: Array<string | null | undefined>,
+): Promise<void> {
+  const ids = [
+    ...new Set(templateIds.filter((id): id is string => Boolean(id))),
+  ];
+  if (ids.length === 0) return;
+  const owned = await db.workoutTemplate.count({
+    where: { id: { in: ids }, userId },
+  });
+  if (owned !== ids.length) {
+    throw new ValidationError("One of the selected templates doesn't exist.");
+  }
+}

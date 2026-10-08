@@ -1,19 +1,19 @@
-const CACHE_NAME = "gymlog-v2";
-// Only precache the public landing page. Never cache the auth pages
+// v3: stop caching signed-in pages. Bumping the name makes `activate` delete
+// the v2 cache, which held per-user HTML (Clerk session state included) that
+// could be served offline to the next person on a shared device.
+const CACHE_NAME = "gymlog-v3";
+// Only the public landing page is cached as a page. Never the auth pages
 // (/sign-in, /sign-up) — they embed Clerk CSRF tickets/nonces that go stale;
-// serving a cached copy makes Clerk reject the flow and bounce the user back,
-// which read as an endless sign-in loop in the PWA.
-const STATIC_ASSETS = ["/"];
+// serving a cached copy made Clerk reject the flow (an endless sign-in loop).
+const OFFLINE_PAGE = "/";
 
-// Install: precache key pages
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)),
+    caches.open(CACHE_NAME).then((cache) => cache.add(OFFLINE_PAGE)),
   );
   self.skipWaiting();
 });
 
-// Activate: clean old caches
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
@@ -27,41 +27,46 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// Fetch: network-first for pages, cache-first for assets
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  const url = new URL(request.url);
+  if (request.method !== "GET") return;
 
-  // Only handle same-origin requests
+  const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // API requests — network only (data changes too often)
+  // API data and auth pages: always the network, never cached.
   if (url.pathname.startsWith("/api/")) return;
-
-  // Auth pages — always network, never cache (stale Clerk tickets loop sign-in)
   if (url.pathname.startsWith("/sign-in") || url.pathname.startsWith("/sign-up")) {
     return;
   }
 
-  // Static assets — cache first (hashed filenames, never change)
-  if (url.pathname.match(/\.(js|css|woff2?|png|jpg|svg)$/)) {
+  // Build assets have content hashes in their names, so a cached copy can
+  // never be stale — cache first.
+  if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(
-      caches.match(request).then((cached) => cached || fetch(request)),
+      caches.match(request).then(
+        (cached) =>
+          cached ||
+          fetch(request).then((response) => {
+            if (response.ok) {
+              const clone = response.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+            }
+            return response;
+          }),
+      ),
     );
     return;
   }
 
-  // Navigation & pages — network first, fallback to cache
-  event.respondWith(
-    fetch(request)
-      .then((response) => {
-        const clone = response.clone();
-        // Only cache successful responses
-        if (response.ok || response.type === "opaqueredirect") {
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-        }
-        return response;
-      })
-      .catch(() => caches.match(request)),
-  );
+  // Page navigations: always the network. Signed-in pages are per-user, so
+  // they are NOT cached; offline, fall back to the public landing page.
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request).catch(() =>
+        caches.match(OFFLINE_PAGE).then((cached) => cached || Response.error()),
+      ),
+    );
+  }
+  // Everything else (icons, manifest, images): browser default (HTTP cache).
 });

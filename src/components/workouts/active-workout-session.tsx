@@ -210,7 +210,7 @@ export function ActiveWorkoutSession({
           if (set.weightKg == null || set.reps == null) {
             return sum;
           }
-          return sum + set.weightKg * set.reps;
+          return sum + Math.max(0, Number(set.weightKg)) * set.reps;
         }, 0)
       );
     }, 0);

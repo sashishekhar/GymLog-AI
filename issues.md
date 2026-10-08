@@ -24,98 +24,24 @@ Last reviewed: 2026-08-12. Health signals at review time: `tsc --noEmit` clean, 
 - **#14 Misleading duplicate-write error** — P2002 now says "This already exists" instead of "in use and cannot be deleted" (kept for P2003).
 - **#15 Scratch scripts committed** — `scripts/_kill.cjs`, `_pg.cjs`, `_pg2.cjs`, `_proc.cjs` removed (still in git history). `scripts/check-upstash.mjs` kept as a documented diagnostic.
 
----
+### Full-app audit — 2026-10-09
 
-## 🔴 Still open — Security / Authorization
+- **#16 IDOR: add any exercise to a workout** — `POST /api/workouts/sessions/[id]/exercises` didn't check the exercise; another user's private exercise could be added and was echoed back. Now own-or-public only; position is server-assigned.
+- **#17 IDOR: foreign templates in routines** — routine days accepted any `templateId`, and "today's workout" then returned that template's exercises. Now validated on create/update, and `routines/today` refuses templates the user doesn't own.
+- **#18 Unlimited AI via meal edits** — `PATCH /api/nutrition/meals` with a new description called Gemini with no rate limit. Now shares the meal-parse limit.
+- **#19 Service worker cached signed-in pages** — per-user HTML (with Clerk session state) was cached and served offline to whoever used the device next. Now only the public landing page and hashed `/_next/static` assets are cached; cache bumped to v3 so old copies are deleted.
+- **#20 Routines page crash / streak ignored rest days** — the dashboard and the Routines page shared the `["routines"]` query key with different payloads (object vs list), and the dashboard read `.days` off the `{ activeRoutine }` envelope. New `activeRoutine` key; correct shape.
+- **#21 Saving notes erased a workout's finish time** — every session PATCH reset `completedAt`/`pausedAt`. Timestamps now change only with the status; finishing records the duration (was always empty); re-finishing doesn't move the date.
+- **#22 Two live workouts possible** — the server now refuses to start one while another is in progress.
+- **#23 Browser errors never reached Sentry** — `sentry.client.config.ts` is ignored by Turbopack and read a server-only variable. Moved to `src/instrumentation-client.ts` using `NEXT_PUBLIC_SENTRY_DSN`; removed the `[SENTRY-DIAG]` boot log.
+- **#24 Missing input limits** — negative/huge weights, unbounded reps/distances, unlimited text lengths, unparseable meal times, duplicate routine weekdays, month `2026-13`. All bounded; assisted (negative) set weights still allowed but count as 0 volume (they used to subtract).
+- **#25 PR breakdown counted warm-ups and canceled workouts** — now working sets of non-canceled workouts only.
+- **#26 Duplicate exercise names on create** — same rule as clone/rename now.
+- **#27 Weigh-ins and measurements couldn't be deleted** — DELETE routes + delete buttons (with confirm).
 
-None currently known. Authorization is enforced via `getCurrentUser()` + `userId` filters across all data routes, and integration tests lock in the IDOR/template fixes.
+### Open — recommendations (not changed)
 
----
-
-## 🟠 Still open — Housekeeping / Project Health
-
-### 1. Docs still partially lag implementation
-
-**Files:** [Roadmap.md](Roadmap.md), [ReadMe.md](ReadMe.md)
-
-**Status:** ReadMe and Roadmap updated 2026-08-12 to reflect shipped AI features, but the Phase 9 sub-checklist and this tracker should be kept in sync as production work proceeds.
-
-**Action:** Keep docs current as Phase 9 items land.
-
-### 2. Dead code & orphaned component
-
-**Files:** [src/components/common/app-header.tsx](src/components/common/app-header.tsx) (removed 2026-08-12), `src/features/*`, `src/hooks/`, `src/types/` (`.gitkeep`-only dirs, removed 2026-08-12).
-
-**Status:** Orphaned component and empty scaffold dirs removed during hygiene pass. No remaining dead code of this kind known.
-
-### 3. Stray build artifacts
-
-**Files:** `tailwindcss-25980.log`, `tsconfig.tsbuildinfo`
-
-**Status:** Removed 2026-08-12; both patterns already covered by `.gitignore` (`tailwindcss-*.log`, `*.tsbuildinfo`).
-
-### 4. Scratch / probe files
-
-**Files:** `cache_probe.ts`, `rl_probe.mjs`, `rl_probe_clerk.mjs`, `scripts/check-upstash.mjs`
-
-**Status:** Ad-hoc dev probes (untracked). Safe to delete or keep out of version control.
-
----
-
-## 🟡 Still open — Pre-production gaps (Phase 9)
-
-### 5. No integration tests in CI by default — ✅ RESOLVED
-
-**Files:** [tests/integration/](tests/integration/), [.github/workflows/ci.yml](.github/workflows/ci.yml)
-
-**Status:** `.github/workflows/ci.yml` provisions a `postgres:16` service and sets `TEST_DATABASE_URL`, so `authz.test.ts`, `unauth.test.ts`, and `workout-flow.test.ts` now run on every push (the `describe.skipIf(!process.env.TEST_DATABASE_URL)` guard passes in CI). Unit tests (126) still run everywhere.
-
-### 6. No monitoring / error tracking — ✅ RESOLVED
-
-**Files:** [instrumentation.ts](instrumentation.ts), [sentry.server.config.ts](sentry.server.config.ts), [sentry.edge.config.ts](sentry.edge.config.ts), [src/lib/api-helpers.ts](src/lib/api-helpers.ts)
-
-**Status:** Sentry (`@sentry/nextjs`) integrated with a **disabled-by-default** pattern — it only initializes when `SENTRY_DSN` is set, so local/dev stays free and reports nothing. `instrumentation.ts` wires server + edge runtimes; `apiError()` in `api-helpers.ts` captures unhandled 500s via `Sentry.captureException`. Free (hobby) tier: one dashboard seat = the operator, not app users; ~5k events/month. Documented `SENTRY_DSN` and sample-rate knobs in `.env.example`.
-
-### 7. No backup strategy — ✅ RESOLVED (docs + script; console setup required)
-
-**Files:** [docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md), [scripts/db-backup.mjs](scripts/db-backup.mjs), [.gitignore](.gitignore)
-
-**Status:** Added a restore runbook and a `pg_dump`-based local backup script. The runbook documents Neon's **authoritative** point-in-time branch backups (must be enabled once in the Neon console — Project settings → Backup & recovery → PITR ON), plus a manual `node scripts/db-backup.mjs` dump (uses `DIRECT_DATABASE_URL`, output to gitignored `backups/`). Restore procedures for both console and local dumps are included, with a pre-deploy checklist. Script verified: fails gracefully (exit 2) with install guidance when `pg_dump` is absent.
-
-**Action for operator (one-time, required before public deploy):** confirm the production branch is a root branch with instant restore available and a sufficient **History window** (open its **Backup & Restore** page). Neon auto-creates a `{branch}_old_{timestamp}` safety branch on every restore.
-
-### 8. PWA partially wired — ✅ RESOLVED
-
-**Files:** [src/app/manifest.ts](src/app/manifest.ts), [public/sw.js](public/sw.js), [src/components/common/sw-register.tsx](src/components/common/sw-register.tsx), [src/middleware.ts](src/middleware.ts)
-
-**Status:** Verified live against a production build. Found and fixed two install-blocking bugs:
-
-- **Middleware intercepted `/sw.js` and `/manifest.webmanifest`** — Clerk's matcher wasn't excluding `.webmanifest`/`.js` extensions, so `auth.protect()` redirected signed-out requests to a Clerk dev-browser route → both returned 404. Fixed the matcher to exclude static assets (incl. `webmanifest`, `js`, `ico`, `txt`, `xml`) while still gating `/api/(.*)`. Now both serve `200` with correct content types and no Clerk headers.
-- **Service worker precache batch aborted** — `STATIC_ASSETS` included `/dashboard`, which is auth-gated (redirects/404 when signed out); `cache.addAll` rejects the whole install on any non-2xx. Removed `/dashboard` from the precache list.
-
-Post-fix verification: manifest valid JSON (3 icons, `start_url:/dashboard`, `display:standalone`), `sw.js` valid JS served as `application/javascript`, all precache targets + icons return `200`. PWA is installable; offline page fallback works via the SW's network-first navigation handler.
-
-### 9. Performance optimization — ✅ RESOLVED (initial pass)
-
-**Files:** [src/components/progress/WeightLog.tsx](src/components/progress/WeightLog.tsx), [src/components/progress/BodyMeasurementLog.tsx](src/components/progress/BodyMeasurementLog.tsx), [src/app/api/workouts/sessions/route.ts](src/app/api/workouts/sessions/route.ts)
-
-**Audit findings (build + code scan):** Prisma is a correct global singleton over the **pooled** `DATABASE_URL` (good for serverless); schema FK/hot-filter columns are indexed; TanStack Query has `staleTime: 60s` + `refetchOnWindowFocus: false`; no `<img>`/raw-font regressions. Real issue found: `recharts` was statically imported into `/progress`, making it **417 kB First Load JS** (vs ~250–290 kB elsewhere on a 246 kB shared floor). The `/api/workouts/sessions` GET was also unbounded.
-
-**Fixes:**
-
-- Lazy-loaded both charts via `next/dynamic` (`ssr: false`, skeleton fallback) → `/progress` First Load JS **417 → 315 kB (−24%)**, recharts now a separate on-demand chunk.
-- Added `take: 100` to the sessions GET as cheap pagination insurance.
-
-Remaining (non-blocking, optional): the 246 kB shared baseline is mostly Clerk/Next/framer-motion fixed cost — could be chipped at via route-level code-splitting or dropping framer-motion, but no user-visible win expected.
-
----
-
-## Recommended priorities
-
-1. ✅ Integration/authz tests run in CI (#5) — keep `TEST_DATABASE_URL` provisioned.
-2. ✅ Error tracking via Sentry (#6) done; set `SENTRY_DSN` in prod env to activate.
-3. ✅ DB backup/restore runbook + script added (#7); confirm prod-branch instant restore + History window in console before deploy.
-4. ✅ PWA verified and fixed (#8); installable with correct manifest/sw/icons.
-5. ✅ Performance pass (#9): lazy-loaded recharts, bounded sessions query.
-6. ✅ Accessibility pass (#10): fixed systemic contrast fail (slate-600 `#475569` visible text → slate-400 `#94a3b8` across ~14 components, ~3.1:1→~6.9:1 on dark surfaces; `placeholder:text` left exempt); added global `:focus-visible` lime ring and `prefers-reduced-motion` support (CSS media query + framer-motion `MotionConfig reducedMotion="user"`). Toast `aria-live`, labeled icon buttons, single `<h1>`/`<main>` per route already verified good.
-7. Keep docs and this tracker synced as Phase 9 lands.
+- **Content-Security-Policy header** — not set. Worth adding, but it must allow Clerk, Vercel Analytics and Sentry origins; add it with a report-only rollout first.
+- **Account deletion / Clerk webhook** — deleting a Clerk user leaves their GymLog data behind, and email changes in Clerk aren't synced. Add a `user.deleted`/`user.updated` webhook (and an in-app "delete my data").
+- **Foods POST rewrites history** — saving a food with an existing name updates that row in place, which changes the numbers of past meals that use it. No screen calls it today; if one is added, version the row instead.
+- **Pause time isn't tracked** — workout duration is wall-clock from start (capped at 6 h).

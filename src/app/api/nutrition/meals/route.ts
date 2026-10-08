@@ -167,6 +167,18 @@ export const PATCH = withApi(async (request: Request) => {
   if (!existing) throw new NotFoundError("Meal not found");
 
   const { type, eatenAt, description } = parsed.data;
+
+  // A description without reviewed items re-parses with Gemini — the same
+  // cost as a POST, so the same limit. (Unlimited before: a loop of PATCHes
+  // could burn AI credits.)
+  if (description && !parsed.data.items) {
+    const limited = await withRateLimit(request, {
+      prefix: "ai:meals",
+      limit: MEALS_RATE_LIMIT,
+    });
+    if (limited) return limited;
+  }
+
   const items =
     parsed.data.items ??
     (description ? (await buildMealDraft(user.id, description)).items : null);

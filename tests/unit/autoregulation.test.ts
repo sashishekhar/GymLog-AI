@@ -181,6 +181,7 @@ vi.mock("@/lib/db", () => ({
   db: {
     workoutTemplate: { findFirst: vi.fn(async () => db.template) },
     workoutSession: {
+      findFirst: vi.fn(async () => null),
       create: vi.fn(async () => ({ id: "s1" })),
       findUniqueOrThrow: vi.fn(async () => ({
         id: "s1",

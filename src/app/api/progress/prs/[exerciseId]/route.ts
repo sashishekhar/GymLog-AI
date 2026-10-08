@@ -15,10 +15,14 @@ export const GET = withApi(async (_request, { params }) => {
   const prs = await db.workoutSet.groupBy({
     by: ["reps"],
     where: {
+      // Real working sets only: warm-ups and abandoned (canceled) workouts
+      // used to count as records.
+      isWarmup: false,
       workoutExercise: {
         exerciseId: exerciseId,
         workoutSession: {
           userId: user.id,
+          status: { not: "CANCELED" },
         },
       },
       reps: {

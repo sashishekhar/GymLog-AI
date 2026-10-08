@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { createRoutineSchema } from "@/lib/schemas";
 import { withApi } from "@/lib/api-helpers";
+import { assertTemplatesOwned } from "@/lib/exercise-ownership";
 
 export const GET = withApi(async () => {
   const user = await getCurrentUser();
@@ -37,6 +38,11 @@ export const POST = withApi(async (request) => {
       { status: 400 },
     );
   }
+
+  await assertTemplatesOwned(
+    user.id,
+    parsed.data.days.map((d) => (d.isRestDay ? null : d.templateId)),
+  );
 
   const routine = await db.weeklyRoutine.create({
     data: {

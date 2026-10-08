@@ -10,6 +10,9 @@ import { SkeletonCard } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingDots } from "@/components/ui/loading-dots";
 import { queryKeys } from "@/lib/query-keys";
+import { Trash2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { api } from "@/lib/api";
 import dynamic from "next/dynamic";
 
 // Recharts is heavy and only used for the chart; lazy-load it so it stays out
@@ -53,6 +56,16 @@ const WeightLog = () => {
         throw new Error("Failed to fetch weight logs");
       }
       return response.json();
+    },
+  });
+
+  // Mistyped entries used to be permanent; now they can be removed.
+  const [toDelete, setToDelete] = React.useState<WeightLogEntry | null>(null);
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => api.del(`/api/weight?id=${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.weight });
+      queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
     },
   });
 
@@ -242,8 +255,19 @@ const WeightLog = () => {
                       className="flex items-center justify-between rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
                     >
                       <span>{new Date(log.loggedAt).toLocaleDateString()}</span>
-                      <span className="font-medium">
-                        {Number(log.weightKg).toFixed(1)} kg
+                      <span className="flex items-center gap-3">
+                        <span className="font-medium">
+                          {Number(log.weightKg).toFixed(1)} kg
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setToDelete(log)}
+                          disabled={deleteMutation.isPending}
+                          aria-label={`Delete weight entry from ${new Date(log.loggedAt).toLocaleDateString()}`}
+                          className="cursor-pointer text-[#94a3b8] transition hover:text-red-400 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </span>
                     </div>
                   ))}
@@ -268,6 +292,21 @@ const WeightLog = () => {
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={toDelete !== null}
+        onOpenChange={(open) => !open && setToDelete(null)}
+        title="Delete this weigh-in?"
+        description={
+          toDelete
+            ? `${Number(toDelete.weightKg).toFixed(1)} kg on ${new Date(toDelete.loggedAt).toLocaleDateString()} will be removed from your history and charts.`
+            : undefined
+        }
+        confirmLabel="Delete"
+        onConfirm={() => {
+          if (toDelete) deleteMutation.mutate(toDelete.id);
+          setToDelete(null);
+        }}
+      />
     </div>
   );
 };

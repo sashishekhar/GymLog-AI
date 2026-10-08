@@ -90,7 +90,8 @@ export async function GET(request: Request) {
     // Reject malformed months ("2026", "2026-13") up front: the old parse
     // silently produced NaN denominators and rolled the end date into the
     // wrong month.
-    if (!/^\d{4}-\d{2}$/.test(month)) {
+    // "2026-13" passed the old pattern and rolled into next January.
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
       return NextResponse.json(
         { error: "Invalid month. Use YYYY-MM." },
         { status: 400 },
