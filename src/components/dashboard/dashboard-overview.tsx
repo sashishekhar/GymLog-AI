@@ -60,6 +60,8 @@ interface WeightLog {
 }
 interface AgendaData {
   hasRoutine: boolean;
+  /** A scheduled deload covering today. */
+  deload?: { volumeCut: number; intensityCut: number; endDate: string } | null;
   isCompleted?: boolean;
   isRestDay?: boolean;
   isSummaryDay?: boolean;
@@ -317,6 +319,9 @@ export function DashboardOverview() {
               <div>
                 <p className="text-xs font-semibold tracking-wider text-[#eeff00] uppercase">
                   TODAY&apos;S WORKOUT
+                  {agenda.deload && (
+                    <span className="ml-2 text-sky-300">· Deload week</span>
+                  )}
                 </p>
                 <h2 className="font-heading mt-2 text-2xl font-bold tracking-tight text-white">
                   {agenda.template.name}

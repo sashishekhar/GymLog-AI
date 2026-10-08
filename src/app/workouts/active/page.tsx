@@ -12,6 +12,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { api, getApiErrorMessage } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
+import { tzOffset } from "@/lib/utils";
 
 type WorkoutSet = {
   id: string;
@@ -101,7 +102,10 @@ export default function ActiveWorkoutPage() {
   // through the /workouts templates page and a second "Resume" tap.
   const startSession = useMutation({
     mutationFn: (payload: { templateId?: string; name?: string }) =>
-      api.post<ActiveSession>("/api/workouts/sessions", payload),
+      api.post<ActiveSession>(
+        `/api/workouts/sessions?tz=${tzOffset()}`,
+        payload,
+      ),
     onSuccess: (session) => {
       // Seed + refetch so the query below renders the just-created session.
       queryClient.setQueryData<ActiveSession | null>(

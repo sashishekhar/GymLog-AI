@@ -669,6 +669,12 @@ function DeloadView({ data }: { data: DeloadData }) {
             Deload protocol
           </p>
           <p className="text-sm text-blue-300">{data.deloadProtocol}</p>
+          <Link
+            href="/routines#adjustments"
+            className="mt-3 inline-flex text-sm font-semibold text-[#eeff00] transition hover:opacity-80"
+          >
+            Schedule a deload week →
+          </Link>
         </div>
       ) : (
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">

@@ -32,6 +32,7 @@ vi.mock("@/lib/db", () => ({
     meal: { findMany: state.mealFindMany },
     weeklyRoutine: { findFirst: vi.fn(async () => state.routine) },
     workoutSession: { findFirst: vi.fn(async () => null) },
+    deload: { findFirst: vi.fn(async () => null) },
   },
 }));
 

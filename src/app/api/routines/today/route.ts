@@ -34,8 +34,20 @@ export const GET = withApi(async (request) => {
     },
   });
 
+  // A deload scheduled for today, shown on the dashboard's agenda card.
+  const todayKey = dayKey(now, tz);
+  const deloadRow = await db.deload.findFirst({
+    where: {
+      userId: user.id,
+      startDate: { lte: todayKey },
+      endDate: { gte: todayKey },
+    },
+    select: { volumeCut: true, intensityCut: true, endDate: true },
+  });
+  const deload = deloadRow ?? null;
+
   if (!activeRoutine) {
-    return NextResponse.json({ hasRoutine: false });
+    return NextResponse.json({ hasRoutine: false, deload });
   }
 
   const todayName = weekdayName(now, tz);
@@ -46,6 +58,7 @@ export const GET = withApi(async (request) => {
   if (!todayDay) {
     return NextResponse.json({
       hasRoutine: true,
+      deload,
       routine: { id: activeRoutine.id, name: activeRoutine.name },
       isRestDay: false,
       isSummaryDay,
@@ -57,6 +70,7 @@ export const GET = withApi(async (request) => {
   if (todayDay.isRestDay) {
     return NextResponse.json({
       hasRoutine: true,
+      deload,
       routine: { id: activeRoutine.id, name: activeRoutine.name },
       isRestDay: true,
       isSummaryDay,
@@ -70,6 +84,7 @@ export const GET = withApi(async (request) => {
   if (!todayDay.workoutTemplate) {
     return NextResponse.json({
       hasRoutine: true,
+      deload,
       routine: { id: activeRoutine.id, name: activeRoutine.name },
       isRestDay: false,
       isSummaryDay,
@@ -79,7 +94,7 @@ export const GET = withApi(async (request) => {
   }
 
   const templateId = todayDay.workoutTemplate.id;
-  const { start: todayStart } = dayWindow(dayKey(now, tz), tz);
+  const { start: todayStart } = dayWindow(todayKey, tz);
 
   // A session "counts" for today's card if it targets this template and was
   // either finished today or is still in progress/paused. Surfacing this lets
@@ -106,6 +121,7 @@ export const GET = withApi(async (request) => {
 
   return NextResponse.json({
     hasRoutine: true,
+    deload,
     routine: { id: activeRoutine.id, name: activeRoutine.name },
     isRestDay: false,
     isSummaryDay,

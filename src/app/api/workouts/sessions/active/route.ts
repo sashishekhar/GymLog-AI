@@ -10,6 +10,7 @@ import { withApi } from "@/lib/api-helpers";
 const ACTIVE_STATUSES = ["IN_PROGRESS", "PAUSED"] as const;
 
 const SESSION_INCLUDE = {
+  deload: true,
   workoutExercises: {
     include: {
       exercise: true,

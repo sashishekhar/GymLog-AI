@@ -39,6 +39,16 @@ enum FoodSource {
   ESTIMATE
 }
 
+/// Body areas the injury profile can protect. Exercise → area mapping lives
+/// in code (src/lib/injuries.ts), not in the database.
+enum InjuryRegion {
+  LOWER_BACK
+  SHOULDER
+  KNEE
+  ELBOW
+  WRIST
+}
+
 enum MealType {
   BREAKFAST
   LUNCH
@@ -82,6 +92,8 @@ model User {
   suggestions      Suggestion[]
   exerciseNotes    ExerciseNote[]
   savedMeals       SavedMeal[]
+  injuries         Injury[]
+  deloads          Deload[]
 }
 
 model Exercise {
@@ -174,19 +186,24 @@ model RoutineDay {
 }
 
 model TemplateExercise {
-  id              String          @id @default(cuid())
-  templateId      String
-  exerciseId      String
-  order           Int
-  targetSets      Int?
-  targetRepsMin   Int?
-  targetRepsMax   Int?
-  targetWeightKg  Decimal?        @db.Decimal(6, 2)
-  notes           String?
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
-  exercise        Exercise        @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
-  workoutTemplate WorkoutTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  id               String          @id @default(cuid())
+  templateId       String
+  exerciseId       String
+  order            Int
+  targetSets       Int?
+  targetRepsMin    Int?
+  targetRepsMax    Int?
+  targetWeightKg   Decimal?        @db.Decimal(6, 2)
+  /// Planned effort per working set (RPE 6–10). Drives next-set suggestions.
+  targetRpe        Decimal?        @db.Decimal(3, 1)
+  /// Plan the load as a % of the lifter's recent estimated 1RM; resolved to
+  /// kg (snapped to loadable plates) when a workout starts.
+  targetPercent1RM Int?
+  notes            String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  exercise         Exercise        @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
+  workoutTemplate  WorkoutTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
 
   @@unique([templateId, order])
   @@index([exerciseId])
@@ -203,6 +220,9 @@ model WorkoutSession {
   completedAt      DateTime?
   durationSeconds  Int?
   notes            String?
+  /// Set when the workout was started during a scheduled deload week.
+  deloadId         String?
+  deload           Deload?              @relation(fields: [deloadId], references: [id], onDelete: SetNull)
   createdAt        DateTime             @default(now())
   updatedAt        DateTime             @updatedAt
   user             User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -214,17 +234,30 @@ model WorkoutSession {
 }
 
 model WorkoutExercise {
-  id             String         @id @default(cuid())
-  sessionId      String
-  exerciseId     String
-  order          Int
-  notes          String?
-  targetSets     Int?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
-  exercise       Exercise       @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
-  workoutSession WorkoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  sets           WorkoutSet[]
+  id              String         @id @default(cuid())
+  sessionId       String
+  exerciseId      String
+  order           Int
+  notes           String?
+  targetSets      Int?
+  /// Copied from the template when the workout starts, so editing the
+  /// template later doesn't rewrite a workout in progress.
+  targetRepsMin   Int?
+  targetRepsMax   Int?
+  targetRpe       Decimal?       @db.Decimal(3, 1)
+  /// Starting weight resolved at workout start (template kg, or % of 1RM).
+  targetWeightKg  Decimal?       @db.Decimal(6, 2)
+  /// The estimated 1RM a % target was computed from (shown as "75% of 110 kg").
+  targetBasisE1rm Decimal?       @db.Decimal(6, 2)
+  /// The injury profile replaced the template's exercise at workout start
+  /// ("Squat" → this exercise, because of a LOWER_BACK injury).
+  swappedFromName String?
+  swapRegion      InjuryRegion?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  exercise        Exercise       @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
+  workoutSession  WorkoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sets            WorkoutSet[]
 
   @@unique([sessionId, order])
   @@index([exerciseId])
@@ -327,6 +360,42 @@ model SavedMeal {
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, lastUsedAt])
+}
+
+/// An active (resolvedAt null) or past injury. While active, workouts started
+/// from a template swap exercises that load this area for safer ones; the
+/// templates themselves are never changed.
+model Injury {
+  id         String       @id @default(cuid())
+  userId     String
+  region     InjuryRegion
+  note       String?
+  resolvedAt DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, resolvedAt])
+}
+
+/// A scheduled deload: workouts started between startDate and endDate (the
+/// user's calendar days, YYYY-MM-DD, inclusive) get fewer sets and lighter
+/// targets automatically.
+model Deload {
+  id           String           @id @default(cuid())
+  userId       String
+  startDate    String
+  endDate      String
+  /// % of planned sets to drop (e.g. 40 → 5 sets become 3).
+  volumeCut    Int              @default(40)
+  /// % to take off planned weights.
+  intensityCut Int              @default(10)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessions     WorkoutSession[]
+
+  @@index([userId, endDate])
 }
 
 model WeightLog {

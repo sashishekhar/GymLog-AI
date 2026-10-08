@@ -14,6 +14,22 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { api, getApiErrorMessage } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
+import { RPE_VALUES } from "@/lib/training";
+import { tzOffset } from "@/lib/utils";
+
+/** Number inputs: blank means "not set", never 0 (which the API rejects). */
+const optionalNumber = (value: string): number | undefined =>
+  value.trim() === "" || !Number.isFinite(Number(value))
+    ? undefined
+    : Number(value);
+
+const RPE_OPTIONS = [
+  { value: "", label: "No target" },
+  ...RPE_VALUES.map((rpe) => ({
+    value: String(rpe),
+    label: `RPE ${rpe} (${10 - rpe === 0 ? "max effort" : `${10 - rpe} left`})`,
+  })),
+];
 
 type Exercise = {
   id: string;
@@ -31,6 +47,9 @@ type TemplateExercise = {
   targetSets: number | null;
   targetRepsMin: number | null;
   targetRepsMax: number | null;
+  /** Decimal — arrives as a string. */
+  targetRpe?: number | string | null;
+  targetPercent1RM?: number | null;
   notes: string | null;
   exercise: Exercise;
 };
@@ -76,6 +95,8 @@ type TemplateExerciseInput = {
   targetSets?: number;
   targetRepsMin?: number;
   targetRepsMax?: number;
+  targetRpe?: number;
+  targetPercent1RM?: number;
   notes?: string;
 };
 
@@ -229,6 +250,9 @@ export function WorkoutWorkspace() {
           targetSets: item.targetSets ?? undefined,
           targetRepsMin: item.targetRepsMin ?? undefined,
           targetRepsMax: item.targetRepsMax ?? undefined,
+          targetRpe:
+            item.targetRpe != null ? Number(item.targetRpe) : undefined,
+          targetPercent1RM: item.targetPercent1RM ?? undefined,
           notes: item.notes ?? undefined,
         })),
       }),
@@ -245,7 +269,10 @@ export function WorkoutWorkspace() {
 
   const startSession = useMutation({
     mutationFn: (payload: { templateId?: string; name?: string }) =>
-      api.post<WorkoutSession>("/api/workouts/sessions", payload),
+      api.post<WorkoutSession>(
+        `/api/workouts/sessions?tz=${tzOffset()}`,
+        payload,
+      ),
     onSuccess: (session) => {
       // Seed the cache immediately, then refetch to confirm server truth.
       queryClient.setQueryData<WorkoutSession[]>(
@@ -289,7 +316,7 @@ export function WorkoutWorkspace() {
   const updateExerciseRow = (
     index: number,
     field: keyof TemplateExerciseInput,
-    value: string | number,
+    value: string | number | undefined,
   ) => {
     setTemplateExercises((current) =>
       current.map((row, rowIndex) =>
@@ -328,6 +355,8 @@ export function WorkoutWorkspace() {
           targetSets: exercise.targetSets,
           targetRepsMin: exercise.targetRepsMin,
           targetRepsMax: exercise.targetRepsMax,
+          targetRpe: exercise.targetRpe,
+          targetPercent1RM: exercise.targetPercent1RM,
           notes: exercise.notes,
         })),
     };
@@ -352,6 +381,8 @@ export function WorkoutWorkspace() {
         targetSets: item.targetSets ?? undefined,
         targetRepsMin: item.targetRepsMin ?? undefined,
         targetRepsMax: item.targetRepsMax ?? undefined,
+        targetRpe: item.targetRpe != null ? Number(item.targetRpe) : undefined,
+        targetPercent1RM: item.targetPercent1RM ?? undefined,
         notes: item.notes ?? undefined,
       })),
     );
@@ -601,7 +632,7 @@ export function WorkoutWorkspace() {
                             updateExerciseRow(
                               index,
                               "targetSets",
-                              Number(event.target.value),
+                              optionalNumber(event.target.value),
                             )
                           }
                           className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
@@ -617,7 +648,7 @@ export function WorkoutWorkspace() {
                             updateExerciseRow(
                               index,
                               "targetRepsMin",
-                              Number(event.target.value),
+                              optionalNumber(event.target.value),
                             )
                           }
                           className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
@@ -633,11 +664,55 @@ export function WorkoutWorkspace() {
                             updateExerciseRow(
                               index,
                               "targetRepsMax",
-                              Number(event.target.value),
+                              optionalNumber(event.target.value),
                             )
                           }
                           className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
                         />
+                      </label>
+                      <label className="text-sm font-medium text-white">
+                        Effort (RPE)
+                        <GlassSelect
+                          value={
+                            exercise.targetRpe !== undefined
+                              ? String(exercise.targetRpe)
+                              : ""
+                          }
+                          onChange={(value) =>
+                            updateExerciseRow(
+                              index,
+                              "targetRpe",
+                              optionalNumber(value),
+                            )
+                          }
+                          options={RPE_OPTIONS}
+                          className="mt-1"
+                        />
+                      </label>
+                      <label className="text-sm font-medium text-white">
+                        Load as % of max{" "}
+                        <span className="font-normal text-[#94a3b8]">
+                          · optional
+                        </span>
+                        <input
+                          type="number"
+                          min="30"
+                          max="100"
+                          placeholder="e.g. 75"
+                          value={exercise.targetPercent1RM ?? ""}
+                          onChange={(event) =>
+                            updateExerciseRow(
+                              index,
+                              "targetPercent1RM",
+                              optionalNumber(event.target.value),
+                            )
+                          }
+                          className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
+                        />
+                        <span className="mt-1 block text-xs font-normal text-[#94a3b8]">
+                          Turned into kg from your best lift of the last 8 weeks
+                          when the workout starts.
+                        </span>
                       </label>
                     </div>
                   </div>
@@ -794,6 +869,10 @@ export function WorkoutWorkspace() {
                           {item.targetSets ?? "—"} sets ·{" "}
                           {item.targetRepsMin ?? "—"}-
                           {item.targetRepsMax ?? "—"} reps
+                          {item.targetRpe != null &&
+                            ` @ RPE ${Number(item.targetRpe)}`}
+                          {item.targetPercent1RM &&
+                            ` · ${item.targetPercent1RM}% of max`}
                         </span>
                       </li>
                     ))}

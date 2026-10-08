@@ -65,6 +65,8 @@ export const POST = withApi(async (request) => {
           targetSets: exercise.targetSets ?? 3,
           targetRepsMin: exercise.targetRepsMin ?? null,
           targetRepsMax: exercise.targetRepsMax ?? null,
+          targetRpe: exercise.targetRpe ?? null,
+          targetPercent1RM: exercise.targetPercent1RM ?? null,
           notes: exercise.notes ?? null,
         })),
       },

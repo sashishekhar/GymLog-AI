@@ -13,6 +13,7 @@ export const GET = withApi(async (_request, { params }) => {
   const session = await db.workoutSession.findFirst({
     where: { id, userId: user.id },
     include: {
+      deload: true,
       workoutExercises: {
         include: {
           exercise: true,
@@ -66,6 +67,7 @@ export const PATCH = withApi(async (request, { params }) => {
       completedAt: nextStatus === "COMPLETED" ? now : null,
     },
     include: {
+      deload: true,
       workoutExercises: {
         include: {
           exercise: true,

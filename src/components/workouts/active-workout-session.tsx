@@ -12,6 +12,12 @@ import { buildSetUpdatePayload } from "@/lib/training";
 import { toLocalDateKey } from "@/lib/utils";
 import { FormCue } from "@/components/workouts/form-cue";
 import { RpePicker } from "@/components/workouts/rpe-picker";
+import { NextSetSuggestion } from "@/components/workouts/next-set-suggestion";
+import {
+  decideForInjuries,
+  REGION_LABELS,
+  type InjuryRegion,
+} from "@/lib/injuries";
 
 type WorkoutSet = {
   id: string;
@@ -35,9 +41,19 @@ type WorkoutExercise = {
   order: number;
   notes: string | null;
   targetSets: number | null;
+  /** Plan copied from the template at workout start (Decimals arrive as strings). */
+  targetRepsMin?: number | null;
+  targetRepsMax?: number | null;
+  targetRpe?: number | string | null;
+  targetWeightKg?: number | string | null;
+  targetBasisE1rm?: number | string | null;
+  /** Set when the injury profile swapped the template's exercise. */
+  swappedFromName?: string | null;
+  swapRegion?: InjuryRegion | null;
   exercise: {
     id: string;
     name: string;
+    equipment?: string | null;
   };
   sets: WorkoutSet[];
 };
@@ -47,6 +63,8 @@ type WorkoutSession = {
   name: string;
   status: string;
   notes: string | null;
+  /** The scheduled deload this workout was started in, if any. */
+  deload?: { volumeCut: number; intensityCut: number; endDate: string } | null;
   workoutExercises: WorkoutExercise[];
 };
 
@@ -164,6 +182,21 @@ export function ActiveWorkoutSession({
       }>(`/api/workouts/exercises/${selectedExercise?.exercise.id}/previous`),
     enabled: Boolean(selectedExercise?.exercise.id),
   });
+
+  // Active injuries, to warn about exercises added by hand (template
+  // exercises were already swapped when the workout started).
+  const { data: injuries = [] } = useQuery<Array<{ region: InjuryRegion }>>({
+    queryKey: queryKeys.injuries,
+    queryFn: () => api.get<Array<{ region: InjuryRegion }>>("/api/injuries"),
+    staleTime: 5 * 60 * 1000,
+  });
+  const injuryWarning =
+    selectedExercise && !selectedExercise.swappedFromName
+      ? decideForInjuries(
+          selectedExercise.exercise.name,
+          injuries.map((i) => i.region),
+        )
+      : null;
 
   const summary = useMemo(() => {
     const totalSets = session.workoutExercises.reduce(
@@ -474,6 +507,17 @@ export function ActiveWorkoutSession({
         </button>
       </div>
 
+      {session.deload && (
+        <div className="rounded-xl border border-sky-400/25 bg-sky-400/5 px-4 py-3 text-sm text-sky-200">
+          <span className="font-semibold text-sky-300">Deload week.</span>{" "}
+          {session.deload.volumeCut}% fewer sets
+          {session.deload.intensityCut > 0
+            ? `, ${session.deload.intensityCut}% lighter`
+            : ""}
+          , effort capped at RPE 7. Recovery is the goal today.
+        </div>
+      )}
+
       {/* Summary stats */}
       <div className="grid gap-3 rounded-xl border border-white/10 bg-white/5 p-4 sm:grid-cols-3">
         <div>
@@ -590,7 +634,36 @@ export function ActiveWorkoutSession({
             </span>
           </div>
 
+          {selectedExercise.swappedFromName && (
+            <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-[#94a3b8]">
+              Swapped from{" "}
+              <span className="text-white">
+                {selectedExercise.swappedFromName}
+              </span>
+              {selectedExercise.swapRegion
+                ? ` to protect your ${REGION_LABELS[selectedExercise.swapRegion].toLowerCase()}.`
+                : "."}
+            </p>
+          )}
+          {injuryWarning && injuryWarning.action !== "ok" && (
+            <p className="rounded-xl border border-amber-400/25 bg-amber-400/5 px-3 py-2 text-sm text-amber-200">
+              This exercise loads your{" "}
+              {REGION_LABELS[injuryWarning.region].toLowerCase()}.
+              {injuryWarning.action === "swap"
+                ? ` ${injuryWarning.swapTo} is a safer option.`
+                : " Go light and stop if it hurts."}
+            </p>
+          )}
+
           <FormCue exerciseId={selectedExercise.exercise.id} />
+
+          <NextSetSuggestion
+            exercise={selectedExercise}
+            onUse={(weightKg, reps) => {
+              setPendingWeight(String(weightKg));
+              if (reps) setPendingReps(String(reps));
+            }}
+          />
 
           {/* Previous performance — the most recent completed session's work
               sets for this exercise, so the working weight can be picked off

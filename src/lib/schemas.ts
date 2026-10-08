@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 import { RPE_VALUES } from "@/lib/training";
+import { INJURY_REGIONS } from "@/lib/injuries";
+import { DELOAD_INTENSITY_CUTS, DELOAD_VOLUME_CUTS } from "@/lib/deload";
 
 /**
  * Shared request-validation schemas. Everything here is imported by both
@@ -79,6 +81,15 @@ export const templateSchema = z.object({
         targetSets: z.number().int().positive().optional(),
         targetRepsMin: z.number().int().positive().optional(),
         targetRepsMax: z.number().int().positive().optional(),
+        /** Planned effort per working set; drives next-set suggestions. */
+        targetRpe: rpeSchema.optional(),
+        /** Load as a % of recent estimated 1RM, resolved at workout start. */
+        targetPercent1RM: z
+          .number()
+          .int()
+          .min(30, "Use 30–100% of 1RM")
+          .max(100, "Use 30–100% of 1RM")
+          .optional(),
         notes: z.string().trim().optional(),
       }),
     )
@@ -307,4 +318,29 @@ export const suggestionSchema = z.object({
     .min(3, "Please write at least a few words.")
     .max(2000, "Message is too long (2000 characters max)."),
   page: z.string().trim().max(255).optional(),
+});
+
+// ── Training adjustments ─────────────────────────────────────────────────────
+
+/** POST /api/injuries — flag a body area to protect. */
+export const injurySchema = z.object({
+  region: z.enum(INJURY_REGIONS),
+  note: z.string().trim().max(200).optional(),
+});
+
+const dateKeySchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a YYYY-MM-DD date");
+
+const oneOf = (values: readonly number[], label: string) =>
+  z.number().refine((v) => values.includes(v), {
+    message: `${label} must be one of ${values.join(", ")}%`,
+  });
+
+/** POST /api/deloads — schedule a deload of 1 or 2 weeks. */
+export const deloadSchema = z.object({
+  startDate: dateKeySchema,
+  weeks: z.union([z.literal(1), z.literal(2)]),
+  volumeCut: oneOf(DELOAD_VOLUME_CUTS, "Volume cut"),
+  intensityCut: oneOf(DELOAD_INTENSITY_CUTS, "Weight cut"),
 });

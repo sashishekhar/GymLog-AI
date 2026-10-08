@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { callGemini } from "@/lib/ai";
 import { snapWeight, toNumber } from "@/lib/training";
+import { decideForInjuries } from "@/lib/injuries";
 import { withRateLimit } from "@/lib/rate-limit";
 import { aiCacheKey, getAiCache, setAiCache } from "@/lib/ai-cache";
 
@@ -48,7 +49,20 @@ export async function GET(request: Request) {
     const user = await getCurrentUser();
 
     // Cache hit → serve the last suggestion, skip the two queries + model call.
-    const cacheKey = aiCacheKey("coach:next-workout", user.id);
+    // Injury profile: lifts that load an injured area never reach the
+    // model. Part of the cache key, so flagging an injury can't serve a
+    // suggestion cached before it.
+    const injuries = await db.injury.findMany({
+      where: { userId: user.id, resolvedAt: null },
+      select: { region: true },
+    });
+    const activeRegions = injuries.map((i) => i.region).sort();
+
+    const cacheKey = aiCacheKey(
+      "coach:next-workout",
+      user.id,
+      activeRegions.join(",") || "none",
+    );
     const cached = await getAiCache<NextWorkoutResponse>(cacheKey);
     if (cached) return NextResponse.json({ data: cached });
 
@@ -89,7 +103,13 @@ export async function GET(request: Request) {
       })),
     }));
 
-    const exerciseCatalog = allExercises.map((e) => ({
+    const safeExercises = activeRegions.length
+      ? allExercises.filter(
+          (e) => decideForInjuries(e.name, activeRegions).action === "ok",
+        )
+      : allExercises;
+
+    const exerciseCatalog = safeExercises.map((e) => ({
       id: e.id,
       name: e.name,
       muscleGroup: e.primaryMuscleGroup,
