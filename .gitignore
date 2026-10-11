@@ -50,3 +50,14 @@ next-env.d.ts
 
 /src/generated/prisma
 .aider*
+
+# internal docs & scratch files — kept locally, not published
+/nextversion.md
+/Roadmap.md
+/SPEC.md
+/UIUXGuide.md
+/issues.md
+/ReadmeForCustomer.md
+/docs/BACKUP_RESTORE.md
+/temp-source.png
+/scripts/check-upstash.mjs

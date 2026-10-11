@@ -4,7 +4,7 @@
  * Produces a timestamped SQL dump using `pg_dump` against the same connection
  * Prisma uses for migrations (DIRECT_DATABASE_URL, falling back to DATABASE_URL).
  * This is a convenience manual backup; the authoritative backups are Neon's
- * automatic, point-in-time branch backups (see docs/BACKUP_RESTORE.md) — that
+ * automatic, point-in-time branch backups — that
  * console setup is required regardless of this script.
  *
  * Usage:

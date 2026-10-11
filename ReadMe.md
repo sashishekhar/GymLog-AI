@@ -1,8 +1,7 @@
 # GymLog AI — Developer README
 
 > A mobile-first, AI-assisted fitness tracker built as a production-grade Next.js application.
-> This document is for engineers, maintainers, and contributors. For the non-technical
-> product overview, see [`ReadmeForCustomer.md`](./ReadmeForCustomer.md).
+> This document is for engineers, maintainers, and contributors.
 
 ---
 
@@ -418,9 +417,4 @@ and edge-compatible pieces deploy without changes).
 
 ## 11. Further reading
 
-- `ReadmeForCustomer.md` — non-technical product overview.
-- `SPEC.md` — product spec.
-- `Roadmap.md` — phased delivery plan.
-- `UIUXGuide.md` — design conventions.
-- `issues.md` — current issue tracker / known items.
 - `prisma/schema.prisma` — authoritative data model.
