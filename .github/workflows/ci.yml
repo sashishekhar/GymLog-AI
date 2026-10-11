@@ -21,7 +21,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U postgres"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -30,9 +30,10 @@ jobs:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/gymlog_test
       DIRECT_DATABASE_URL: postgres://postgres:postgres@localhost:5432/gymlog_test
       TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/gymlog_test
-      # Placeholders: Clerk only touches the network at request time; the
-      # build/runtime paths that import it just need the keys present.
-      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_ci_placeholder
+      # Placeholders: Clerk only touches the network at request time, but
+      # prerendering validates the publishable key's format
+      # (pk_test_ + base64("<frontend-api-host>$")), so it must look real.
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_ZXhhbXBsZS5jbGVyay5hY2NvdW50cy5kZXYk
       CLERK_SECRET_KEY: sk_test_ci_placeholder
 
     steps:
@@ -48,6 +49,10 @@ jobs:
 
       - name: Apply schema
         run: npx prisma migrate deploy
+
+      # Fails when schema.prisma changed without a migration (e.g. `db push`).
+      - name: Check migrations match schema
+        run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
 
       - name: Lint
         run: npm run lint
