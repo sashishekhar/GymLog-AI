@@ -2,8 +2,6 @@
 
 import { Minus, Plus } from "lucide-react";
 
-import { cn } from "@/lib/utils";
-
 /**
  * Big −/+ buttons around a number, for one-handed use between sets. The
  * middle is still a real input (decimal keypad) for jumping to a new value.
@@ -36,6 +34,11 @@ export function NumberStepper({
         className="mb-1 block text-xs font-semibold tracking-wider text-[#94a3b8] uppercase"
       >
         {label}
+        {unit && (
+          <span className="ml-1 font-normal tracking-normal normal-case">
+            ({unit})
+          </span>
+        )}
       </label>
       <div className="flex items-center gap-2">
         <button
@@ -58,16 +61,8 @@ export function NumberStepper({
             disabled={disabled}
             onChange={(event) => onChange(event.target.value)}
             onFocus={(event) => event.target.select()}
-            className={cn(
-              "h-12 w-full rounded-xl border border-white/10 bg-[#0a0c10]/60 text-center text-xl font-bold text-white outline-none focus:border-[#eeff00] disabled:opacity-50",
-              unit && "pr-8",
-            )}
+            className="h-12 w-full min-w-0 rounded-xl border border-white/10 bg-[#0a0c10]/60 text-center text-xl font-bold text-white tabular-nums outline-none focus:border-[#eeff00] disabled:opacity-50"
           />
-          {unit && (
-            <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-[#94a3b8]">
-              {unit}
-            </span>
-          )}
         </div>
         <button
           type="button"

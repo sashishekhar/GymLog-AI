@@ -176,78 +176,82 @@ export function RestTimerBar({
     <div
       role="timer"
       aria-live="polite"
-      className="fixed inset-x-0 bottom-0 z-40 px-3 sm:bottom-24"
+      className="fixed inset-x-0 bottom-0 z-40 sm:bottom-24"
       style={{
         paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 0.75rem)",
       }}
     >
-      <div
-        className={cn(
-          "relative mx-auto max-w-xl overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl",
-          done
-            ? "border-[#eeff00] bg-[#eeff00] text-[#0a0c10]"
-            : "border-white/12 bg-[#131921]/95 text-white",
-        )}
-      >
-        {!done && (
-          <div
-            className="absolute inset-y-0 left-0 bg-[#eeff00]/10 transition-[width] duration-300"
-            style={{ width: `${Math.min(100, progress * 100)}%` }}
-            aria-hidden
-          />
-        )}
-        <div className="relative flex items-center gap-3 px-4 py-3">
-          {done ? (
-            <BellRing className="h-5 w-5 shrink-0" aria-hidden />
-          ) : (
-            <Timer className="h-5 w-5 shrink-0 text-[#eeff00]" aria-hidden />
+      {/* The page's own container (max-w-6xl + px-4/6/8), so the slab's edges
+          line up exactly with the cards above it. */}
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <div
+          className={cn(
+            "relative overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl",
+            done
+              ? "border-[#eeff00] bg-[#eeff00] text-[#0a0c10]"
+              : "border-white/12 bg-[#131921]/95 text-white",
           )}
-          <div className="min-w-0 flex-1">
-            <p className="font-heading text-2xl leading-none font-bold tabular-nums">
-              {done ? "Rest over" : formatClock(left)}
-            </p>
-            <p
+        >
+          {!done && (
+            <div
+              className="absolute inset-y-0 left-0 bg-[#eeff00]/10 transition-[width] duration-300"
+              style={{ width: `${Math.min(100, progress * 100)}%` }}
+              aria-hidden
+            />
+          )}
+          <div className="relative flex items-center gap-3 px-4 py-3">
+            {done ? (
+              <BellRing className="h-5 w-5 shrink-0" aria-hidden />
+            ) : (
+              <Timer className="h-5 w-5 shrink-0 text-[#eeff00]" aria-hidden />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="font-heading text-2xl leading-none font-bold tabular-nums">
+                {done ? "Rest over" : formatClock(left)}
+              </p>
+              <p
+                className={cn(
+                  "mt-1 truncate text-xs",
+                  done ? "text-[#0a0c10]/70" : "text-[#94a3b8]",
+                )}
+              >
+                {done
+                  ? "Time for your next set"
+                  : `Resting · ${timer.exerciseName}`}
+              </p>
+            </div>
+            {!done && (
+              <>
+                <button
+                  type="button"
+                  className={chip}
+                  onClick={() => onAdjust(-15)}
+                  aria-label="15 seconds less"
+                >
+                  −15
+                </button>
+                <button
+                  type="button"
+                  className={chip}
+                  onClick={() => onAdjust(15)}
+                  aria-label="15 seconds more"
+                >
+                  +15
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={onStop}
+              aria-label={done ? "Dismiss" : "Skip rest"}
               className={cn(
-                "mt-1 truncate text-xs",
-                done ? "text-[#0a0c10]/70" : "text-[#94a3b8]",
+                "cursor-pointer rounded-lg p-2 transition",
+                done ? "hover:bg-black/10" : "text-[#94a3b8] hover:text-white",
               )}
             >
-              {done
-                ? "Time for your next set"
-                : `Resting · ${timer.exerciseName}`}
-            </p>
+              <X className="h-5 w-5" />
+            </button>
           </div>
-          {!done && (
-            <>
-              <button
-                type="button"
-                className={chip}
-                onClick={() => onAdjust(-15)}
-                aria-label="15 seconds less"
-              >
-                −15
-              </button>
-              <button
-                type="button"
-                className={chip}
-                onClick={() => onAdjust(15)}
-                aria-label="15 seconds more"
-              >
-                +15
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={onStop}
-            aria-label={done ? "Dismiss" : "Skip rest"}
-            className={cn(
-              "cursor-pointer rounded-lg p-2 transition",
-              done ? "hover:bg-black/10" : "text-[#94a3b8] hover:text-white",
-            )}
-          >
-            <X className="h-5 w-5" />
-          </button>
         </div>
       </div>
     </div>

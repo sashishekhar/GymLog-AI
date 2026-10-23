@@ -195,6 +195,26 @@ body {
   background: transparent;
 }
 
+/* Horizontal chip rows: swipeable, no visible bar. `scrollbar-width` covers
+   Firefox and Chrome 121+; the pseudo-element covers Safari (iOS), which
+   otherwise draws the global 10px bar right under the chips. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Fades the right edge of a horizontal scroller so it reads as "more →". */
+.fade-x {
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 calc(100% - 28px),
+    transparent
+  );
+}
+
 /* ── Accessibility: visible focus ring for keyboard users ── */
 /* Buttons/links already carry their own focus/border styles; this adds a
    consistent, high-contrast lime ring for anything that receives keyboard

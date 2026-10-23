@@ -358,27 +358,6 @@ export const bodyMeasurementSchema = z
     }
   });
 
-// ── Suggestion box (temporary customer feedback) ──────────────────────────────
-// Used by both the POST /api/suggestions route and the client panel so the
-// rules stay in sync. Types mirror the SuggestionType Prisma enum.
-
-export const suggestionTypeSchema = z.enum([
-  "FEEDBACK",
-  "COMPLAINT",
-  "BUG",
-  "FEATURE",
-]);
-
-export const suggestionSchema = z.object({
-  type: suggestionTypeSchema.default("FEEDBACK"),
-  message: z
-    .string()
-    .trim()
-    .min(3, "Please write at least a few words.")
-    .max(2000, "Message is too long (2000 characters max)."),
-  page: z.string().trim().max(255).optional(),
-});
-
 // ── Training adjustments ─────────────────────────────────────────────────────
 
 /** POST /api/injuries — flag a body area to protect. */

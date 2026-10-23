@@ -280,10 +280,12 @@ export function WorkoutWorkspace() {
         (old = []) => [session, ...old],
       );
       queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+      // Hand the new workout straight to the active page. Without this it
+      // found the cached "no active workout" from last time and showed that
+      // empty state until its refetch came back.
+      queryClient.setQueryData(queryKeys.activeSession, session);
       toast.success(`Started ${session.name}.`);
-      // The active session now lives on its own page (it identifies itself via
-      // GET /api/workouts/sessions/active), so land there to log sets. Finish
-      // and discard redirect back here.
+      // Finish and discard go to the dashboard from there.
       router.push("/workouts/active");
     },
     onError: (error) =>

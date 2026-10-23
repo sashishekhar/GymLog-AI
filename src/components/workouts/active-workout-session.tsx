@@ -608,58 +608,68 @@ export function ActiveWorkoutSession({
   return (
     <div className="mb-28 space-y-4">
       {/* ── Pinned bar: workout + exercise switcher (any order) ── */}
-      <div className="sticky top-0 z-30 -mx-4 border-b border-white/10 bg-[#0a0c10]/95 px-4 pt-3 pb-3 backdrop-blur-xl sm:mx-0 sm:rounded-2xl sm:border">
-        <div className="flex items-center justify-between gap-3 pr-12 sm:pr-0">
-          <div className="min-w-0">
-            <h2 className="font-heading truncate text-lg font-bold tracking-tight text-white">
-              {session.name}
-            </h2>
-            <p className="flex items-center gap-2 text-xs text-[#94a3b8]">
-              {elapsed !== null && (
-                <span className="tabular-nums">{formatElapsed(elapsed)}</span>
-              )}
-              {session.status === "PAUSED" && (
-                <span className="text-amber-300">Paused</span>
-              )}
-              {syncing > 0 && (
-                <span className="inline-flex items-center gap-1 text-[#eeff00]">
-                  {online ? (
-                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
-                  ) : (
-                    <CloudOff className="h-3 w-3" aria-hidden />
-                  )}
-                  {online
-                    ? `Saving ${syncing} set${syncing === 1 ? "" : "s"}`
-                    : `${syncing} set${syncing === 1 ? "" : "s"} will sync when online`}
-                </span>
-              )}
-            </p>
+      <div className="sticky top-2 z-30 rounded-2xl border border-white/10 bg-[#0a0c10]/95 px-4 pt-3 pb-2 shadow-2xl backdrop-blur-xl sm:top-3">
+        {/* The right 56px stays clear on phones: the floating menu button sits
+            there once this bar is pinned to the top. Everything is
+            left-aligned so nothing ends up floating in that gap. */}
+        <div className="min-w-0 pr-14 sm:pr-0">
+          <h2 className="font-heading truncate text-lg font-bold tracking-tight text-white">
+            {session.name}
+          </h2>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#94a3b8]">
+            {elapsed !== null && (
+              <span className="font-semibold text-white tabular-nums">
+                {formatElapsed(elapsed)}
+              </span>
+            )}
+            {session.status === "PAUSED" && (
+              <span className="text-amber-300">Paused</span>
+            )}
+            {wake.supported && (
+              <button
+                type="button"
+                onClick={() => wake.setEnabled(!wake.enabled)}
+                aria-pressed={wake.enabled}
+                title={wake.enabled ? "Screen stays on" : "Screen can sleep"}
+                className={cn(
+                  "inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition",
+                  wake.enabled
+                    ? "border-[#eeff00]/30 bg-[#eeff00]/10 text-[#eeff00]"
+                    : "border-white/10 bg-white/5 text-[#94a3b8]",
+                )}
+              >
+                <Sun className="h-3 w-3" aria-hidden />
+                {wake.enabled ? "Screen on" : "Screen off"}
+              </button>
+            )}
+            {syncing > 0 && (
+              <span className="inline-flex items-center gap-1 text-[#eeff00]">
+                {online ? (
+                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
+                ) : (
+                  <CloudOff className="h-3 w-3" aria-hidden />
+                )}
+                {online
+                  ? `Saving ${syncing} set${syncing === 1 ? "" : "s"}`
+                  : `${syncing} set${syncing === 1 ? "" : "s"} will sync when online`}
+              </span>
+            )}
           </div>
-          {wake.supported && (
-            <button
-              type="button"
-              onClick={() => wake.setEnabled(!wake.enabled)}
-              aria-pressed={wake.enabled}
-              title={wake.enabled ? "Screen stays on" : "Screen can sleep"}
-              className={cn(
-                "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-xs transition",
-                wake.enabled
-                  ? "border-[#eeff00]/30 bg-[#eeff00]/10 text-[#eeff00]"
-                  : "border-white/10 bg-white/5 text-[#94a3b8]",
-              )}
-            >
-              <Sun className="h-3.5 w-3.5" aria-hidden />
-              {wake.enabled ? "Screen on" : "Screen off"}
-            </button>
-          )}
         </div>
 
-        <div className="-mx-4 mt-3 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+        {/* Exercise switcher: swipe sideways, no visible scrollbar (it sat
+            right under the pills), right edge fades to show there's more. */}
+        <div className="no-scrollbar fade-x mt-3 flex snap-x gap-2 overflow-x-auto pt-0.5 pb-1.5">
           {workoutExercises.map((exercise) => {
             const done = exercise.sets.length;
             const target = exercise.targetSets;
             const complete = target ? done >= target : false;
             const selected = exercise.id === selectedExerciseId;
+            const count = complete
+              ? "✓"
+              : target
+                ? `${done}/${target}`
+                : done || null;
             return (
               <button
                 key={exercise.id}
@@ -667,7 +677,7 @@ export function ActiveWorkoutSession({
                 onClick={() => setSelectedExerciseId(exercise.id)}
                 aria-pressed={selected}
                 className={cn(
-                  "shrink-0 cursor-pointer rounded-full border px-3 py-2 text-sm whitespace-nowrap transition",
+                  "inline-flex shrink-0 cursor-pointer snap-start items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm whitespace-nowrap transition active:scale-95",
                   selected
                     ? "border-[#eeff00] bg-[#eeff00] font-semibold text-[#0a0c10]"
                     : complete
@@ -676,14 +686,20 @@ export function ActiveWorkoutSession({
                 )}
               >
                 {exercise.exercise.name}
-                <span
-                  className={cn(
-                    "ml-1.5 text-xs",
-                    selected ? "text-[#0a0c10]/70" : "text-[#94a3b8]",
-                  )}
-                >
-                  {complete ? "✓" : target ? `${done}/${target}` : done || ""}
-                </span>
+                {count !== null && (
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
+                      selected
+                        ? "bg-[#0a0c10]/15 text-[#0a0c10]"
+                        : complete
+                          ? "text-[#eeff00]"
+                          : "bg-white/10 text-[#94a3b8]",
+                    )}
+                  >
+                    {count}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -691,7 +707,7 @@ export function ActiveWorkoutSession({
             type="button"
             onClick={() => setAddOpen((open) => !open)}
             aria-expanded={addOpen}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-dashed border-white/20 px-3 py-2 text-sm whitespace-nowrap text-[#94a3b8] transition hover:text-white"
+            className="mr-6 inline-flex shrink-0 cursor-pointer snap-start items-center gap-1 rounded-full border border-dashed border-white/20 px-3.5 py-2 text-sm whitespace-nowrap text-[#94a3b8] transition hover:text-white"
           >
             {addOpen ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
             Add
@@ -760,11 +776,11 @@ export function ActiveWorkoutSession({
           <div className="flex items-baseline justify-between gap-3">
             <h3
               id="current-exercise"
-              className="font-heading text-xl font-bold tracking-tight text-white"
+              className="font-heading min-w-0 text-xl leading-tight font-bold tracking-tight text-white"
             >
               {selectedExercise.exercise.name}
             </h3>
-            <span className="shrink-0 text-sm text-[#94a3b8]">
+            <span className="shrink-0 rounded-full bg-white/5 px-2.5 py-1 text-xs font-semibold text-[#94a3b8] tabular-nums">
               {selectedExercise.sets.length}
               {selectedExercise.targetSets
                 ? ` / ${selectedExercise.targetSets}`
@@ -886,7 +902,7 @@ export function ActiveWorkoutSession({
                         <Check className="h-3.5 w-3.5" aria-label="Saved" />
                       )}
                     </span>
-                    <span className="flex-1 text-white">
+                    <span className="min-w-0 flex-1 text-white tabular-nums">
                       <span className="text-[#94a3b8]">Set {index + 1} · </span>
                       <span className="font-semibold">
                         {formatKg(num(set.weightKg))} kg
@@ -904,7 +920,7 @@ export function ActiveWorkoutSession({
                       )}
                     </span>
                     {!set.pending && (
-                      <span className="flex gap-1">
+                      <span className="flex shrink-0 gap-0.5">
                         <button
                           type="button"
                           onClick={() => startEditSet(set)}
@@ -940,7 +956,7 @@ export function ActiveWorkoutSession({
                   ? `Extra set ${nextSetNumber}`
                   : `Set ${nextSetNumber}`}
               </p>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <NumberStepper
                   id="set-weight"
                   label="Weight"
@@ -1015,7 +1031,7 @@ export function ActiveWorkoutSession({
             {upcoming.map((row) => (
               <li
                 key={row.setNumber}
-                className="flex items-center gap-3 rounded-xl border border-dashed border-white/10 px-3 py-2.5 text-sm text-[#94a3b8]"
+                className="flex items-center gap-3 rounded-xl border border-dashed border-white/10 px-3 py-2.5 text-sm text-[#94a3b8] tabular-nums"
               >
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/15 text-xs">
                   {row.setNumber}
@@ -1034,7 +1050,7 @@ export function ActiveWorkoutSession({
 
       {/* ── Everything not needed mid-set ── */}
       <details className="group rounded-2xl border border-white/10 bg-[#131921]/60">
-        <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold text-white">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3.5 text-sm font-semibold text-white [&::-webkit-details-marker]:hidden">
           Workout details
           <ChevronDown
             className="h-4 w-4 text-[#94a3b8] transition group-open:rotate-180"

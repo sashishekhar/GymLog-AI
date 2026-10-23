@@ -278,7 +278,6 @@ All routes are JSON, authenticated (except as noted), and ownership-scoped.
 |                  | `GET /api/analytics/nutrition`                                                                          | Daily / weekly macro trends                                       |
 |                  | `GET /api/analytics/body-composition`                                                                   | Weight + measurement history                                      |
 |                  | `GET /api/analytics/consistency`                                                                        | Sessions/week, streaks, planned-vs-actual adherence               |
-| Suggestions      | `POST /api/suggestions`                                                                                 | One-way customer feedback (rate-limited, no read endpoint)        |
 | AI Coach         | `GET /api/ai/coach/{next-workout,progressive-overload,plateaus,weekly-analysis,monthly-summary,deload}` | Rate-limited, cache-aware, Zod-validated, fallback responses      |
 
 All errors are normalized through `withApi()` → `apiError()` (JSON with a `code`

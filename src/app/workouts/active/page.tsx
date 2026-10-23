@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { ActiveWorkoutSession } from "@/components/workouts/active-workout-session";
-import { SkeletonCard } from "@/components/ui/skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
@@ -61,6 +61,7 @@ export default function ActiveWorkoutPage() {
   const {
     data: activeSession,
     isLoading,
+    isFetching,
     isError,
   } = useQuery<ActiveSession | null>({
     queryKey: queryKeys.activeSession,
@@ -85,13 +86,16 @@ export default function ActiveWorkoutPage() {
       api.del(`/api/workouts/sessions/${sessionId}`),
     onSuccess: () => {
       toast.success("Workout discarded.");
+      // Nothing is active any more — say so immediately, so the next visit
+      // never flashes the discarded workout while re-checking.
+      queryClient.setQueryData(queryKeys.activeSession, null);
       queryClient.invalidateQueries({ queryKey: queryKeys.activeSession });
       queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
       queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
-      // The session no longer exists — leave the page. REPLACE, not push: this
-      // page is now a dead end, so Browser Back should skip it and land on
-      // whatever preceded it instead of re-showing an empty active page.
-      router.replace("/workouts");
+      queryClient.invalidateQueries({ queryKey: queryKeys.routineToday });
+      // The session no longer exists — go home. REPLACE, not push: this page
+      // is now a dead end, so Browser Back must not return to it.
+      router.replace("/dashboard");
     },
     onError: (error) =>
       toast.error(getApiErrorMessage(error, "Could not discard the workout.")),
@@ -118,6 +122,7 @@ export default function ActiveWorkoutPage() {
     },
     onError: (error) =>
       toast.error(getApiErrorMessage(error, "Could not start the workout.")),
+    onSettled: () => setStartingFromLink(false),
   });
 
   // Finish invalidates the coarse aggregates the history timeline + dashboard
@@ -126,6 +131,8 @@ export default function ActiveWorkoutPage() {
   // invalidated too so the dashboard's "Today's Workout" card flips to "Done"
   // once the session is completed.
   const refreshAll = async () => {
+    // Same as discard: the finished workout must not linger as "active".
+    queryClient.setQueryData(queryKeys.activeSession, null);
     queryClient.invalidateQueries({ queryKey: queryKeys.activeSession });
     queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
     queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
@@ -140,25 +147,41 @@ export default function ActiveWorkoutPage() {
   const searchParams = useSearchParams();
   const startTemplateId = searchParams.get("start");
   const startedFromLink = useRef(false);
+  // True from page load until the deep-linked workout exists, so the page
+  // shows the skeleton instead of flashing "No active workout" meanwhile.
+  const [startingFromLink, setStartingFromLink] = useState(
+    Boolean(startTemplateId),
+  );
 
   useEffect(() => {
     if (startedFromLink.current) return;
-    if (startTemplateId && !isLoading) {
+    // Wait for a FRESH answer: a cached `null` from the last finished workout
+    // must not decide "nothing is active" (that would try to start a second
+    // workout, which the server now refuses).
+    if (startTemplateId && !isFetching) {
       startedFromLink.current = true;
       if (!activeSession) {
         startSession.mutate({ templateId: startTemplateId });
+      } else {
+        setStartingFromLink(false);
       }
       router.replace("/workouts/active", { scroll: false });
     }
-  }, [startTemplateId, isLoading, activeSession, startSession, router]);
+  }, [startTemplateId, isFetching, activeSession, startSession, router]);
 
-  // Finish lands here (via ActiveWorkoutSession's onClose). Replace, not push:
-  // after completion this page has nothing left to show, so Back should not
-  // land back on it. The "← Back to workouts" breadcrumb above stays a normal
-  // push so mid-session Back returns here.
-  const goBackToWorkouts = () => {
-    router.replace("/workouts");
+  // Finish and discard both go home. Replace, not push: after completion this
+  // page has nothing left to show, so Back should not land back on it.
+  const goToDashboard = () => {
+    router.replace("/dashboard");
   };
+
+  // Skeleton (not "No active workout") while the answer is still coming:
+  // first load, a re-check over a stale "none", or a workout being started.
+  const waiting =
+    isLoading ||
+    startingFromLink ||
+    startSession.isPending ||
+    (!activeSession && isFetching);
 
   return (
     <main className="min-h-dvh bg-[#0a0c10] pb-28">
@@ -170,9 +193,9 @@ export default function ActiveWorkoutPage() {
           ← Back to workouts
         </Link>
 
-        {isLoading ? (
+        {waiting && !activeSession ? (
           <div className="mt-6">
-            <SkeletonCard />
+            <WorkoutSkeleton />
           </div>
         ) : isError ? (
           // Distinct from the empty state: a fetch failure must NOT tell the
@@ -197,7 +220,7 @@ export default function ActiveWorkoutPage() {
               session={activeSession}
               availableExercises={availableExercises}
               onRefresh={refreshAll}
-              onClose={goBackToWorkouts}
+              onClose={goToDashboard}
               onDiscard={async () => {
                 setConfirmDiscardOpen(true);
               }}
@@ -235,5 +258,43 @@ export default function ActiveWorkoutPage() {
         />
       </div>
     </main>
+  );
+}
+
+/** Placeholder shaped like the workout screen (pinned bar, exercise card,
+ *  set rows), so the real content slots in without a jump. */
+function WorkoutSkeleton() {
+  return (
+    <div
+      className="space-y-4"
+      aria-busy="true"
+      aria-label="Loading your workout"
+    >
+      <div className="rounded-2xl border border-white/10 bg-[#131921]/60 p-4">
+        <Skeleton className="h-5 w-40" />
+        <Skeleton className="mt-2 h-3 w-24" />
+        <div className="mt-4 flex gap-2 overflow-hidden">
+          {[28, 24, 32, 20].map((w) => (
+            <Skeleton
+              key={w}
+              className="h-9 shrink-0 rounded-full"
+              style={{ width: `${w * 4}px` }}
+            />
+          ))}
+        </div>
+      </div>
+      <div className="space-y-3 rounded-2xl border border-white/10 bg-[#131921]/60 p-4">
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="h-4 w-64" />
+        <Skeleton className="h-11 w-full rounded-xl" />
+        <div className="space-y-3 rounded-2xl border border-white/10 p-3">
+          <Skeleton className="h-3 w-16" />
+          <Skeleton className="h-12 w-full rounded-xl" />
+          <Skeleton className="h-12 w-full rounded-xl" />
+          <Skeleton className="h-14 w-full rounded-2xl" />
+        </div>
+        <Skeleton className="h-11 w-full rounded-xl" />
+      </div>
+    </div>
   );
 }
