@@ -42,12 +42,12 @@ describe("suggestNextSet", () => {
       target: plan,
       equipment: "Barbell",
     });
-    // e1RM 100/0.837 = 119.5 → 5 @ 8 = 96.9 → 97.5 kg
+    // e1RM 100/0.837 = 119.5 → 5 @ 8 = 96.9 → nearest 5 kg (2.5 a side) = 95
     expect(s).toMatchObject({
       kind: "adjust",
-      weightKg: 97.5,
+      weightKg: 95,
       reps: 5,
-      deltaKg: -2.5,
+      deltaKg: -5,
     });
     expect(s?.reason).toMatch(/harder than planned/);
   });
@@ -58,7 +58,7 @@ describe("suggestNextSet", () => {
       target: plan,
       equipment: "Barbell",
     });
-    expect(s?.weightKg).toBe(102.5);
+    expect(s?.weightKg).toBe(105);
     expect(s?.reason).toMatch(/easier/);
   });
 
@@ -78,7 +78,46 @@ describe("suggestNextSet", () => {
       equipment: "Machine", // 5 kg pin stack
     });
     expect(s?.kind).toBe("same");
-    expect(s?.reason).toMatch(/smaller than one plate/);
+    expect(s?.reason).toMatch(/one 5 kg plate on the stack/);
+  });
+
+  it("never suggests a barbell weight you can't load (35 kg bench stays on the 5 kg grid)", () => {
+    const rpes = [6, 7, 7.5, 8, 8.5, 9, 9.5, 10];
+    for (let kg = 20; kg <= 150; kg += 5) {
+      for (const rpe of rpes) {
+        for (const targetRpe of rpes) {
+          const s = suggestNextSet({
+            sets: [{ weightKg: kg, reps: 8, rpe }],
+            target: { repsMin: 8, repsMax: 8, rpe: targetRpe },
+            equipment: "Barbell",
+          });
+          if (!s) continue;
+          expect(s.weightKg % 5, `${kg} kg @ ${rpe} → ${s.weightKg}`).toBe(0);
+          expect(s.weightKg).toBeGreaterThanOrEqual(20);
+        }
+      }
+    }
+    // The reported case: 35 kg felt hard → keep 35, never 32.5.
+    const s = suggestNextSet({
+      sets: [{ weightKg: 35, reps: 8, rpe: 9.5 }],
+      target: { repsMin: 8, repsMax: 8, rpe: 8 },
+      equipment: "Barbell",
+    });
+    expect(s?.weightKg).toBe(35);
+    expect(s?.reason).toMatch(/2.5 kg plate each side/);
+  });
+
+  it("cable suggestions move in whole 5 kg stack plates", () => {
+    for (let kg = 5; kg <= 80; kg += 5) {
+      for (const rpe of [6, 7, 8, 9, 10]) {
+        const s = suggestNextSet({
+          sets: [{ weightKg: kg, reps: 12, rpe }],
+          target: { repsMin: 12, repsMax: 12, rpe: 8 },
+          equipment: "Cable",
+        });
+        if (s) expect(s.weightKg % 5).toBe(0);
+      }
+    }
   });
 
   it("caps a wild swing at 10% per set", () => {
@@ -139,7 +178,7 @@ describe("suggestNextSet", () => {
 describe("% of 1RM", () => {
   it("rounds to the nearest loadable weight", () => {
     expect(weightForPercent(120, 75, "Barbell")).toBe(90);
-    expect(weightForPercent(123, 75, "Barbell")).toBe(92.5); // 92.25
+    expect(weightForPercent(123, 75, "Barbell")).toBe(90); // 92.25 → nearest 5 kg
     expect(weightForPercent(30, 70, "Dumbbell")).toBe(20); // 21 → 2.5 kg dumbbell steps
     expect(weightForPercent(12, 70, "Dumbbell")).toBe(8); // 8.4 → 1 kg steps below 10
   });
@@ -263,7 +302,7 @@ describe("POST /api/workouts/sessions with % of 1RM targets", () => {
 
     const squat = db.created.find((c) => c.exerciseId === "squat")!;
     expect(squat).toMatchObject({
-      targetWeightKg: 92.5,
+      targetWeightKg: 90, // 75% of 123.3 = 92.5 → nearest loadable (5 kg steps)
       targetRepsMin: 5,
       targetRpe: 8,
       targetSets: 3,

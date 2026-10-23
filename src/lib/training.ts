@@ -82,11 +82,29 @@ export function rirFromRpe(rpe: number): number {
 /** An empty Olympic barbell. No barbell suggestion goes below it. */
 export const BARBELL_KG = 20;
 
+/** Lightest plate in a typical (Indian) commercial gym — there are no
+ *  1.25 kg plates. */
+export const SMALLEST_PLATE_KG = 2.5;
+/** One plate on a cable or machine weight stack. */
+export const STACK_STEP_KG = 5;
+
+/** Bars loaded with a plate on EACH side, so the smallest change is two
+ *  plates: 35 kg → 40 kg, never 37.5 or 32.5. Plate-loaded machines (leg
+ *  press, hack squat) are listed as "Machine" and get the stack step below,
+ *  which is also 2 × 2.5 kg. */
+const TWO_SIDED_BAR = /barbell|ez[- ]?bar|smith|trap[- ]?bar|hex[- ]?bar/;
+
+/** Plates go on both ends of this equipment. */
+export function isTwoSidedBar(equipment: string | null | undefined): boolean {
+  return TWO_SIDED_BAR.test((equipment ?? "").toLowerCase());
+}
+
 /**
- * The smallest jump available for a piece of equipment in a typical kg gym:
- * 1.25 kg plates on each side of a bar (2.5 kg total), fixed dumbbells in
- * 1 kg steps up to 10 kg and 2.5 kg steps above, 5 kg pin-stack machines.
- * Unknown equipment falls back to the barbell's 2.5 kg.
+ * The smallest REAL jump for a piece of equipment:
+ * - barbell (and EZ / Smith / trap bar): 2 × 2.5 kg = 5 kg
+ * - cable stack and machines: 5 kg
+ * - fixed dumbbells/kettlebells: 1 kg steps up to 10 kg, 2.5 kg above
+ * - anything else (weighted belt, band, unknown): one 2.5 kg plate
  */
 export function weightIncrement(
   equipment: string | null | undefined,
@@ -96,8 +114,24 @@ export function weightIncrement(
   if (kind.includes("dumbbell") || kind.includes("kettlebell")) {
     return kg < 10 ? 1 : 2.5;
   }
-  if (kind.includes("machine")) return 5;
-  return 2.5;
+  if (kind.includes("machine") || kind.includes("cable")) return STACK_STEP_KG;
+  if (TWO_SIDED_BAR.test(kind)) return SMALLEST_PLATE_KG * 2;
+  return SMALLEST_PLATE_KG;
+}
+
+/** The smallest jump in words, for "keep the weight" explanations. */
+export function incrementLabel(
+  equipment: string | null | undefined,
+  kg = 0,
+): string {
+  const kind = (equipment ?? "").toLowerCase();
+  if (TWO_SIDED_BAR.test(kind)) {
+    return `a ${SMALLEST_PLATE_KG} kg plate each side`;
+  }
+  if (kind.includes("machine") || kind.includes("cable")) {
+    return `one ${STACK_STEP_KG} kg plate on the stack`;
+  }
+  return `${weightIncrement(equipment, kg)} kg`;
 }
 
 /**

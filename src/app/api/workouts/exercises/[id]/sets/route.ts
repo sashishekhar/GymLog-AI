@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { setSchema } from "@/lib/schemas";
-import { withApi, NotFoundError } from "@/lib/api-helpers";
+import { withApi, NotFoundError, isUniqueViolation } from "@/lib/api-helpers";
 
 export const POST = withApi(async (request, { params }) => {
   const { id } = await params;
@@ -26,6 +26,20 @@ export const POST = withApi(async (request, { params }) => {
     throw new NotFoundError("Exercise not found");
   }
 
+  // Idempotent retry: the phone logs a set instantly and syncs in the
+  // background, retrying on a bad connection. If an earlier attempt already
+  // saved this set (and only the reply was lost), return it — never a
+  // duplicate. Scoped to this exercise, so a guessed id reveals nothing.
+  const clientId = parsed.data.clientId;
+  const findExisting = () =>
+    clientId
+      ? db.workoutSet.findFirst({
+          where: { clientId, workoutExerciseId: id },
+        })
+      : Promise.resolve(null);
+  const existing = await findExisting();
+  if (existing) return NextResponse.json(existing, { status: 200 });
+
   // Assign `order` server-side as (_max + 1) so it is always contiguous and
   // never collides with the surviving orders after a DELETE (which leaves
   // gaps) or with another in-flight add. The client is NOT trusted to supply
@@ -44,6 +58,7 @@ export const POST = withApi(async (request, { params }) => {
     isWarmup: parsed.data.isWarmup ?? false,
     isFailure: parsed.data.isFailure ?? false,
     notes: parsed.data.notes ?? null,
+    clientId: clientId ?? null,
     completedAt: new Date(),
   };
 
@@ -57,11 +72,12 @@ export const POST = withApi(async (request, { params }) => {
       const set = await db.workoutSet.create({ data: { ...baseData, order } });
       return NextResponse.json(set, { status: 201 });
     } catch (error) {
-      const code =
-        typeof error === "object" && error !== null && "code" in error
-          ? (error as { code?: string }).code
-          : undefined;
-      if (code === "P2002" && attempt < 1) continue;
+      if (!isUniqueViolation(error)) throw error;
+      // Two attempts of the SAME set raced: the other one won — return it.
+      const raced = await findExisting();
+      if (raced) return NextResponse.json(raced, { status: 200 });
+      // Otherwise an `order` collision with a different set: retry once.
+      if (attempt < 1) continue;
       throw error;
     }
   }

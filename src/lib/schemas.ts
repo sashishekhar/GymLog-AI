@@ -86,6 +86,8 @@ export const setSchema = z.object({
   isWarmup: z.boolean().optional(),
   isFailure: z.boolean().optional(),
   notes: text(500).optional(),
+  /** Phone-generated id that makes a retried POST idempotent. */
+  clientId: z.string().trim().min(8).max(64).optional(),
 });
 
 // `.nullable()` on every field so a PATCH can distinguish "absent = leave

@@ -16,20 +16,25 @@ import {
 
 describe("weightIncrement", () => {
   it("knows the smallest jump for each kind of equipment", () => {
-    expect(weightIncrement("Barbell")).toBe(2.5);
+    // Lightest plate is 2.5 kg and it goes on BOTH sides of a bar.
+    expect(weightIncrement("Barbell")).toBe(5);
+    expect(weightIncrement("EZ Bar")).toBe(5);
+    expect(weightIncrement("Smith Machine")).toBe(5);
     expect(weightIncrement("Dumbbell", 8)).toBe(1);
     expect(weightIncrement("Dumbbell", 14)).toBe(2.5);
     expect(weightIncrement("Machine")).toBe(5);
-    expect(weightIncrement("Cable")).toBe(2.5);
+    expect(weightIncrement("Cable")).toBe(5);
     expect(weightIncrement(null)).toBe(2.5);
   });
 });
 
 describe("snapWeight", () => {
   it("rounds model output to loadable plates", () => {
-    expect(snapWeight(63.7, "Barbell")).toBe(62.5);
-    expect(snapWeight(64, "Barbell")).toBe(65);
-    expect(snapWeight(102.4, "Barbell")).toBe(102.5);
+    expect(snapWeight(63.7, "Barbell")).toBe(65);
+    expect(snapWeight(61, "Barbell")).toBe(60);
+    expect(snapWeight(102.4, "Barbell")).toBe(100);
+    expect(snapWeight(32.5, "Barbell")).not.toBe(32.5);
+    expect(snapWeight(37, "Cable")).toBe(35);
   });
 
   it("never suggests less than an empty barbell", () => {
@@ -47,11 +52,11 @@ describe("snapWeight", () => {
   });
 
   it("can round down (never overshoot)", () => {
-    expect(snapWeight(64.9, "Barbell", "down")).toBe(62.5);
+    expect(snapWeight(64.9, "Barbell", "down")).toBe(60);
   });
 
   it("avoids floating-point drift", () => {
-    expect(snapWeight(0.1 + 0.2 + 62.2, "Barbell")).toBe(62.5);
+    expect(snapWeight(0.1 + 0.2 + 64.7, "Barbell")).toBe(65);
   });
 
   it("returns 0 for bodyweight / bad input", () => {
@@ -61,7 +66,7 @@ describe("snapWeight", () => {
   });
 
   it("never rounds a small positive load down to nothing", () => {
-    expect(snapWeight(0.3, "Cable")).toBe(2.5);
+    expect(snapWeight(0.3, "Cable")).toBe(5);
   });
 });
 

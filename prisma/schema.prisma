@@ -276,6 +276,10 @@ model WorkoutSet {
   isFailure         Boolean         @default(false)
   notes             String?
   completedAt       DateTime?
+  /// Generated on the phone when the set is tapped. Makes logging idempotent:
+  /// a retry after a dropped connection (server saved it, reply was lost)
+  /// returns the existing set instead of creating a duplicate.
+  clientId          String?         @unique
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
   workoutExercise   WorkoutExercise @relation(fields: [workoutExerciseId], references: [id], onDelete: Cascade)

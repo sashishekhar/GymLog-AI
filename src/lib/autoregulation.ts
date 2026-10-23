@@ -14,6 +14,7 @@ import {
   RPE_VALUES,
   snapWeight,
   weightIncrement,
+  incrementLabel,
 } from "./training";
 
 /**
@@ -99,9 +100,6 @@ export interface NextSetSuggestion {
   reason: string;
 }
 
-const fmtKg = (n: number) =>
-  Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, "");
-
 /**
  * What to load for the next set.
  *
@@ -168,7 +166,7 @@ export function suggestNextSet(input: {
     reason = `Set ${n} was right on target. Repeat it.`;
   }
   if (same && last.rpe !== targetRpe) {
-    reason += ` The change is smaller than one plate (${fmtKg(step)} kg), so keep the weight.`;
+    reason += ` The change is smaller than the smallest jump (${incrementLabel(equipment, last.weightKg)}), so keep the weight.`;
   }
 
   return {

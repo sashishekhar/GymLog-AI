@@ -1,40 +1,79 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Pencil, Trash2, Play, Pause, Flag, Check } from "lucide-react";
+import {
+  useIsMutating,
+  useMutation,
+  useMutationState,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import {
+  Check,
+  ChevronDown,
+  CloudOff,
+  Flag,
+  Loader2,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Sun,
+  Trash2,
+  X,
+} from "lucide-react";
+
 import { GlassSelectSearchable } from "@/components/ui/glass-select-searchable";
 import { LoadingDots } from "@/components/ui/loading-dots";
 import { useToast } from "@/components/ui/toast";
-import { api, getApiErrorMessage } from "@/lib/api";
+import { ApiError, api, getApiErrorMessage } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 import { buildSetUpdatePayload } from "@/lib/training";
-import { toLocalDateKey } from "@/lib/utils";
+import { cn, toLocalDateKey } from "@/lib/utils";
+import {
+  defaultSetValues,
+  formatElapsed,
+  formatKg,
+  parseNumber,
+  stepReps,
+  stepWeight,
+  upcomingPlannedSets,
+  type LoggedValues,
+} from "@/lib/workout-logging";
 import { FormCue } from "@/components/workouts/form-cue";
 import { RpePicker } from "@/components/workouts/rpe-picker";
 import { NextSetSuggestion } from "@/components/workouts/next-set-suggestion";
+import { NumberStepper } from "@/components/workouts/number-stepper";
+import { RestTimerBar, useRestTimer } from "@/components/workouts/rest-timer";
+import { useWakeLock } from "@/components/workouts/use-wake-lock";
 import {
   decideForInjuries,
   REGION_LABELS,
   type InjuryRegion,
 } from "@/lib/injuries";
 
-type WorkoutSet = {
-  id: string;
-  order: number;
-  weightKg: number | null;
-  reps: number | null;
-  notes: string | null;
-  /** Prisma Decimal — arrives as a string in JSON. */
-  rpe?: number | string | null;
-};
+type Num = number | string | null | undefined;
 
-/** Decimal-or-number RPE from the API → number | null for the picker. */
-function toRpe(value: number | string | null | undefined): number | null {
+/** Decimal-or-number from the API → number | null. */
+const num = (value: Num): number | null => {
   if (value === null || value === undefined || value === "") return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
-}
+};
+
+type WorkoutSet = {
+  id: string;
+  order: number;
+  weightKg: Num;
+  reps: number | null;
+  notes: string | null;
+  /** Prisma Decimal — arrives as a string in JSON. */
+  rpe?: Num;
+  /** Shown instantly, still syncing to the server. */
+  pending?: boolean;
+  /** Phone-generated id (see the idempotent set POST). */
+  clientId?: string | null;
+};
 
 type WorkoutExercise = {
   id: string;
@@ -44,9 +83,9 @@ type WorkoutExercise = {
   /** Plan copied from the template at workout start (Decimals arrive as strings). */
   targetRepsMin?: number | null;
   targetRepsMax?: number | null;
-  targetRpe?: number | string | null;
-  targetWeightKg?: number | string | null;
-  targetBasisE1rm?: number | string | null;
+  targetRpe?: Num;
+  targetWeightKg?: Num;
+  targetBasisE1rm?: Num;
   /** Set when the injury profile swapped the template's exercise. */
   swappedFromName?: string | null;
   swapRegion?: InjuryRegion | null;
@@ -63,6 +102,7 @@ type WorkoutSession = {
   name: string;
   status: string;
   notes: string | null;
+  startedAt?: string;
   /** The scheduled deload this workout was started in, if any. */
   deload?: { volumeCut: number; intensityCut: number; endDate: string } | null;
   workoutExercises: WorkoutExercise[];
@@ -76,11 +116,37 @@ type Props = {
   onDiscard: () => Promise<void>;
   /** The parent's discard mutation in flight. */
   discardPending?: boolean;
-  /** Optional extra query key (the hosting page's ["sessions","active"]) that
-   *  set-level mutations must ALSO invalidate, so the page's live copy of the
-   *  session refreshes in step with the ["sessions", id] detail cache. */
+  /** The query key holding this session (the page's ["sessions","active"]).
+   *  Logged sets are written straight into it, so the screen never waits on
+   *  a refetch. */
   refreshKey?: readonly unknown[];
 };
+
+type PreviousPerformance = {
+  sets: Array<{ weightKg: Num; reps: number | null; order: number }>;
+  sessionName: string | null;
+  completedAt: string | null;
+};
+
+/** Network trouble or a server hiccup is worth retrying; a 4xx is not. */
+const isRetryable = (error: unknown) =>
+  error instanceof ApiError
+    ? error.status === 0 || error.status === 429 || error.status >= 500
+    : true;
+
+type LogPayload = {
+  workoutExerciseId: string;
+  clientId: string;
+  weightKg?: number;
+  reps?: number;
+  notes?: string;
+  rpe?: number;
+};
+
+const toValues = (
+  sets: Array<{ weightKg: Num; reps: number | null }>,
+): LoggedValues[] =>
+  sets.map((s) => ({ weightKg: num(s.weightKg), reps: s.reps }));
 
 export function ActiveWorkoutSession({
   session,
@@ -93,94 +159,132 @@ export function ActiveWorkoutSession({
 }: Props) {
   const toast = useToast();
   const queryClient = useQueryClient();
-  const [pendingWeight, setPendingWeight] = useState("");
-  const [pendingReps, setPendingReps] = useState("");
-  const [pendingNotes, setPendingNotes] = useState("");
+  const cacheKey = refreshKey ?? queryKeys.session(session.id);
+  const logKey = ["log-set", session.id] as const;
+
+  const [selectedExerciseId, setSelectedExerciseId] = useState(
+    session.workoutExercises[0]?.id ?? "",
+  );
+  // Typed/stepped values per exercise, so switching exercises (whatever
+  // equipment is free) and coming back keeps what you had.
+  const [drafts, setDrafts] = useState<
+    Record<string, { weight: string; reps: string }>
+  >({});
   const [pendingRpe, setPendingRpe] = useState<number | null>(null);
+  const [pendingNotes, setPendingNotes] = useState("");
+  const [showNote, setShowNote] = useState(false);
+  const [addOpen, setAddOpen] = useState(session.workoutExercises.length === 0);
   const [selectedExerciseToAddId, setSelectedExerciseToAddId] = useState("");
   const [editingSetId, setEditingSetId] = useState<string | null>(null);
   const [editWeight, setEditWeight] = useState("");
   const [editReps, setEditReps] = useState("");
   const [editNotes, setEditNotes] = useState("");
   const [editRpe, setEditRpe] = useState<number | null>(null);
-  // Which set's DELETE is in flight. All set rows share one deleteSetMutation
-  // object (so they all disable during a delete to prevent concurrency), but
-  // this id scopes the spinner/aria-busy to the actual row being deleted
-  // instead of lighting up every Delete button in the panel.
   const [pendingDeleteSetId, setPendingDeleteSetId] = useState<string | null>(
     null,
   );
   const [sessionNotes, setSessionNotes] = useState(session.notes ?? "");
-  const [selectedExerciseId, setSelectedExerciseId] = useState(
-    session.workoutExercises[0]?.id ?? "",
-  );
+  const [online, setOnline] = useState(true);
+  const [now, setNow] = useState(() => Date.now());
 
-  // Sync the server's saved notes into the draft ONLY when the saved value
-  // changes. Deliberately NOT dependent on `session.workoutExercises`: that
-  // array is a fresh reference on every refetch (set-level mutation →
-  // refreshSession → invalidateQueries(["sessions", id])), so depending on it
-  // would overwrite unsaved typed notes — e.g. "Log a set" after typing notes
-  // but before "Save notes" — with the still-empty server value, silently
-  // wiping the draft. Selection is preserved by the functional updater below
-  // and by addExerciseMutation.onSuccess setting it explicitly.
+  const rest = useRestTimer(session.id);
+  const wake = useWakeLock(session.status === "IN_PROGRESS");
+  const syncing = useIsMutating({ mutationKey: logKey });
+
+  // Sync the server's saved notes into the draft only when the saved value
+  // changes (a refetch must not wipe notes being typed).
   useEffect(() => {
     setSessionNotes(session.notes ?? "");
-    setSelectedExerciseId(
-      (current) => current || session.workoutExercises[0]?.id || "",
-    );
   }, [session.notes]);
 
   useEffect(() => {
-    if (availableExercises.length > 0) {
-      setSelectedExerciseToAddId((current) => {
-        if (
-          current &&
-          availableExercises.some((exercise) => exercise.id === current)
-        ) {
-          return current;
-        }
-        return availableExercises[0]?.id ?? "";
-      });
-    } else {
-      setSelectedExerciseToAddId("");
-    }
+    setSelectedExerciseId(
+      (current) =>
+        (session.workoutExercises.some((e) => e.id === current) && current) ||
+        session.workoutExercises[0]?.id ||
+        "",
+    );
+  }, [session.workoutExercises]);
+
+  useEffect(() => {
+    setSelectedExerciseToAddId((current) =>
+      current && availableExercises.some((e) => e.id === current)
+        ? current
+        : (availableExercises[0]?.id ?? ""),
+    );
   }, [availableExercises]);
 
-  const selectedExercise = session.workoutExercises.find(
-    (exercise) => exercise.id === selectedExerciseId,
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+      clearInterval(tick);
+    };
+  }, []);
+
+  // Sets still waiting to sync, straight from the mutation queue. Merged into
+  // whatever the server last returned, so a refetch while offline can't make
+  // a logged set vanish from the screen (matched by clientId, never doubled).
+  const pendingLogs = useMutationState({
+    filters: { mutationKey: logKey, status: "pending" },
+    select: (mutation) => mutation.state.variables as LogPayload | undefined,
+  });
+  const workoutExercises = useMemo(
+    () =>
+      session.workoutExercises.map((we) => {
+        const known = new Set(
+          we.sets.flatMap((s) => [
+            s.id,
+            s.clientId ? `temp:${s.clientId}` : "",
+          ]),
+        );
+        const missing = pendingLogs.filter(
+          (p): p is LogPayload =>
+            Boolean(p) &&
+            p!.workoutExerciseId === we.id &&
+            !known.has(`temp:${p!.clientId}`),
+        );
+        if (missing.length === 0) return we;
+        const maxOrder = Math.max(0, ...we.sets.map((s) => s.order));
+        return {
+          ...we,
+          sets: [
+            ...we.sets,
+            ...missing.map((p, i) => ({
+              id: `temp:${p.clientId}`,
+              clientId: p.clientId,
+              order: maxOrder + i + 1,
+              weightKg: p.weightKg ?? null,
+              reps: p.reps ?? null,
+              rpe: p.rpe ?? null,
+              notes: p.notes ?? null,
+              pending: true,
+            })),
+          ],
+        };
+      }),
+    [session.workoutExercises, pendingLogs],
   );
 
-  // "Last session: 60kg × 8 · 60kg × 8 · 62.5kg × 6" — the most recent
-  // COMPLETED session's sets for the selected exercise, so the user can pick
-  // their working weight off last time. Keyed by exerciseId (stable), not the
-  // fresh exercise object reference; switches automatically when the user
-  // selects a different exercise. Deliberately NOT folded into refreshSession:
-  // logging a set on the IN_PROGRESS session does not change previous
-  // completed-session performance, so it stays cached until finish invalidates
-  // it below.
-  const { data: previousPerformance } = useQuery<{
-    sets: Array<{
-      weightKg: number | string | null;
-      reps: number | null;
-      order: number;
-    }>;
-    sessionName: string | null;
-    completedAt: string | null;
-  }>({
+  const selectedExercise = workoutExercises.find(
+    (e) => e.id === selectedExerciseId,
+  );
+
+  const { data: previousPerformance } = useQuery<PreviousPerformance>({
     queryKey: queryKeys.previousPerformance(
       selectedExercise?.exercise.id ?? "",
     ),
     queryFn: () =>
-      api.get<{
-        sets: Array<{
-          weightKg: number | string | null;
-          reps: number | null;
-          order: number;
-        }>;
-        sessionName: string | null;
-        completedAt: string | null;
-      }>(`/api/workouts/exercises/${selectedExercise?.exercise.id}/previous`),
+      api.get<PreviousPerformance>(
+        `/api/workouts/exercises/${selectedExercise?.exercise.id}/previous`,
+      ),
     enabled: Boolean(selectedExercise?.exercise.id),
+    staleTime: 10 * 60 * 1000,
   });
 
   // Active injuries, to warn about exercises added by hand (template
@@ -199,39 +303,157 @@ export function ActiveWorkoutSession({
       : null;
 
   const summary = useMemo(() => {
-    const totalSets = session.workoutExercises.reduce(
-      (count, exercise) => count + exercise.sets.length,
-      0,
-    );
-    const totalVolume = session.workoutExercises.reduce((volume, exercise) => {
-      return (
-        volume +
-        exercise.sets.reduce((sum, set) => {
-          if (set.weightKg == null || set.reps == null) {
-            return sum;
-          }
-          return sum + Math.max(0, Number(set.weightKg)) * set.reps;
-        }, 0)
-      );
-    }, 0);
-
-    return {
-      totalSets,
-      totalVolume,
-      exerciseCount: session.workoutExercises.length,
-    };
-  }, [session.workoutExercises]);
-
-  // Set/exercise-level mutations invalidate ONLY this session's detail key
-  // (["sessions", id]), so logging N sets means N cheap single-session
-  // refetches — never N full-history refetches of the whole timeline. The
-  // coarse ["sessions"] list (history + dashboard streak) is invalidated only
-  // on finish/discard, where the coarse aggregates actually change.
-  const refreshSession = () => {
-    queryClient.invalidateQueries({ queryKey: queryKeys.session(session.id) });
-    if (refreshKey) {
-      queryClient.invalidateQueries({ queryKey: refreshKey });
+    let totalSets = 0;
+    let totalVolume = 0;
+    for (const exercise of workoutExercises) {
+      totalSets += exercise.sets.length;
+      for (const set of exercise.sets) {
+        const w = num(set.weightKg);
+        if (w !== null && set.reps !== null)
+          totalVolume += Math.max(0, w) * set.reps;
+      }
     }
+    return { totalSets, totalVolume, exerciseCount: workoutExercises.length };
+  }, [workoutExercises]);
+
+  // ── The values in the current-set editor ──
+  const previousValues = toValues(previousPerformance?.sets ?? []);
+  const loggedValues = toValues(selectedExercise?.sets ?? []);
+  const plan = {
+    targetSets: selectedExercise?.targetSets ?? null,
+    targetRepsMin: selectedExercise?.targetRepsMin ?? null,
+    targetRepsMax: selectedExercise?.targetRepsMax ?? null,
+    targetWeightKg: num(selectedExercise?.targetWeightKg),
+  };
+  const defaults = defaultSetValues({
+    index: loggedValues.length,
+    logged: loggedValues,
+    previous: previousValues,
+    plan,
+  });
+  const draft = selectedExercise ? drafts[selectedExercise.id] : undefined;
+  const weightText =
+    draft?.weight ??
+    (defaults.weightKg === null ? "" : formatKg(defaults.weightKg));
+  const repsText =
+    draft?.reps ?? (defaults.reps === null ? "" : String(defaults.reps));
+  const setDraft = (patch: Partial<{ weight: string; reps: string }>) => {
+    if (!selectedExercise) return;
+    setDrafts((all) => ({
+      ...all,
+      // First edit freezes the shown defaults into a draft, then applies the patch.
+      [selectedExercise.id]: {
+        ...(all[selectedExercise.id] ?? { weight: weightText, reps: repsText }),
+        ...patch,
+      },
+    }));
+  };
+
+  // ── Cache helpers: write sets straight into the session the page shows ──
+  const patchSession = (fn: (s: WorkoutSession) => WorkoutSession) =>
+    queryClient.setQueryData<WorkoutSession | null>(cacheKey, (old) =>
+      old ? fn(old) : old,
+    );
+  const patchExerciseSets = (
+    workoutExerciseId: string,
+    fn: (sets: WorkoutSet[]) => WorkoutSet[],
+  ) =>
+    patchSession((s) => ({
+      ...s,
+      workoutExercises: s.workoutExercises.map((we) =>
+        we.id === workoutExerciseId ? { ...we, sets: fn(we.sets) } : we,
+      ),
+    }));
+
+  const refreshSession = () => {
+    void queryClient.invalidateQueries({ queryKey: cacheKey });
+  };
+
+  /**
+   * Instant logging. The set is already on screen (written to the cache by
+   * the tap handler) and the rest timer is running; this only syncs it.
+   * Same-scope mutations run one at a time, in tap order, so set numbers stay
+   * in order; on a bad connection they retry with backoff, and while offline
+   * they wait and resume when the phone is back online. The clientId makes a
+   * retry after a lost reply return the saved set instead of a duplicate.
+   */
+  const logSetMutation = useMutation({
+    mutationKey: logKey,
+    scope: { id: `log-sets-${session.id}` },
+    networkMode: "offlineFirst",
+    retry: (failureCount, error) => failureCount < 6 && isRetryable(error),
+    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 15_000),
+    mutationFn: ({ workoutExerciseId, ...body }: LogPayload) =>
+      api.post<WorkoutSet>(
+        `/api/workouts/exercises/${workoutExerciseId}/sets`,
+        body,
+      ),
+    onSuccess: (saved, payload) => {
+      patchExerciseSets(payload.workoutExerciseId, (sets) => {
+        const tempId = `temp:${payload.clientId}`;
+        if (sets.some((s) => s.id === tempId)) {
+          return sets.map((s) => (s.id === tempId ? saved : s));
+        }
+        // A refetch dropped the temp row meanwhile; add the real one once.
+        return sets.some((s) => s.id === saved.id) ? sets : [...sets, saved];
+      });
+    },
+    onError: (error, payload) => {
+      patchExerciseSets(payload.workoutExerciseId, (sets) =>
+        sets.filter((s) => s.id !== `temp:${payload.clientId}`),
+      );
+      toast.error(
+        getApiErrorMessage(error, "A set couldn't be saved. Log it again."),
+      );
+    },
+  });
+
+  const logSet = () => {
+    if (!selectedExercise) return;
+    const weightKg = parseNumber(weightText);
+    const reps = parseNumber(repsText);
+    if (weightText.trim() !== "" && weightKg === null) {
+      toast.error("Weight must be a number.");
+      return;
+    }
+    if (
+      repsText.trim() !== "" &&
+      (reps === null || !Number.isInteger(reps) || reps < 1)
+    ) {
+      toast.error("Reps must be a whole number.");
+      return;
+    }
+
+    const clientId = crypto.randomUUID();
+    const maxOrder = Math.max(0, ...selectedExercise.sets.map((s) => s.order));
+    patchExerciseSets(selectedExercise.id, (sets) => [
+      ...sets,
+      {
+        id: `temp:${clientId}`,
+        clientId,
+        order: maxOrder + 1,
+        weightKg,
+        reps,
+        rpe: pendingRpe,
+        notes: pendingNotes.trim() || null,
+        pending: true,
+      },
+    ]);
+    // Keep the numbers for the next set — a repeat is one tap.
+    setDraft({ weight: weightText, reps: repsText });
+    setPendingRpe(null);
+    setPendingNotes("");
+    setShowNote(false);
+    rest.start(selectedExercise.exercise.id, selectedExercise.exercise.name);
+
+    logSetMutation.mutate({
+      workoutExerciseId: selectedExercise.id,
+      clientId,
+      weightKg: weightKg ?? undefined,
+      reps: reps ?? undefined,
+      rpe: pendingRpe ?? undefined,
+      notes: pendingNotes.trim() || undefined,
+    });
   };
 
   const addExerciseMutation = useMutation({
@@ -240,10 +462,10 @@ export function ActiveWorkoutSession({
         `/api/workouts/sessions/${session.id}/exercises`,
         { exerciseId },
       ),
-    onSuccess: (addedExercise, exerciseId) => {
-      setSelectedExerciseId(addedExercise?.id ?? exerciseId);
-      setSelectedExerciseToAddId(exerciseId);
-      void refreshSession();
+    onSuccess: (added) => {
+      if (added?.id) setSelectedExerciseId(added.id);
+      setAddOpen(false);
+      refreshSession();
     },
     onError: (error) =>
       toast.error(
@@ -251,35 +473,6 @@ export function ActiveWorkoutSession({
           error,
           "Could not add that exercise. Please try again.",
         ),
-      ),
-  });
-
-  const addSetMutation = useMutation({
-    mutationFn: (payload: {
-      exerciseId: string;
-      weightKg?: number;
-      reps?: number;
-      notes?: string;
-      rpe?: number;
-    }) =>
-      api.post(`/api/workouts/exercises/${payload.exerciseId}/sets`, {
-        weightKg: payload.weightKg,
-        reps: payload.reps,
-        notes: payload.notes,
-        rpe: payload.rpe,
-      }),
-    onSuccess: () => {
-      // Weight and reps are cleared for the next set; RPE too, because the
-      // next set's effort is a fresh judgement, not a carry-over.
-      setPendingWeight("");
-      setPendingReps("");
-      setPendingNotes("");
-      setPendingRpe(null);
-      void refreshSession();
-    },
-    onError: (error) =>
-      toast.error(
-        getApiErrorMessage(error, "Could not save the set. Please try again."),
       ),
   });
 
@@ -294,19 +487,8 @@ export function ActiveWorkoutSession({
       };
     }) => api.patch(`/api/workouts/sets/${payload.setId}`, payload.body),
     onSuccess: (_data, payload) => {
-      // While this PATCH was in flight the user may have opened the edit form
-      // on a DIFFERENT set (sibling Edit buttons stay enabled during a save).
-      // Only clear the editing state if it still refers to the set just saved —
-      // otherwise the stale onSuccess wipes the newly-opened edit and discards
-      // the user's in-progress typing.
-      if (editingSetId === payload.setId) {
-        setEditingSetId(null);
-        setEditWeight("");
-        setEditReps("");
-        setEditNotes("");
-        setEditRpe(null);
-      }
-      void refreshSession();
+      if (editingSetId === payload.setId) setEditingSetId(null);
+      refreshSession();
     },
     onError: (error) =>
       toast.error(getApiErrorMessage(error, "Could not update that set.")),
@@ -315,7 +497,7 @@ export function ActiveWorkoutSession({
   const deleteSetMutation = useMutation({
     mutationFn: (setId: string) => api.del(`/api/workouts/sets/${setId}`),
     onMutate: (setId) => setPendingDeleteSetId(setId),
-    onSuccess: () => void refreshSession(),
+    onSuccess: () => refreshSession(),
     onSettled: () => setPendingDeleteSetId(null),
     onError: (error) =>
       toast.error(getApiErrorMessage(error, "Could not delete that set.")),
@@ -330,7 +512,7 @@ export function ActiveWorkoutSession({
           ? `Paused ${session.name}.`
           : `Resumed ${session.name}.`,
       );
-      void refreshSession();
+      refreshSession();
     },
     onError: (error) =>
       toast.error(
@@ -341,7 +523,10 @@ export function ActiveWorkoutSession({
   const saveNotesMutation = useMutation({
     mutationFn: (notes: string) =>
       api.patch(`/api/workouts/sessions/${session.id}`, { notes }),
-    onSuccess: () => void refreshSession(),
+    onSuccess: () => {
+      toast.success("Notes saved.");
+      refreshSession();
+    },
     onError: (error) =>
       toast.error(
         getApiErrorMessage(error, "Could not save the session notes."),
@@ -355,16 +540,12 @@ export function ActiveWorkoutSession({
       }),
     onSuccess: () => {
       toast.success(`Finished ${session.name}.`);
-      // This session's sets become the "last session" reference for the next
-      // one, so the previous-performance cache for each logged exercise is now
-      // stale. Must be invalidated HERE — onClose unmounts this panel, so a
-      // cleanup on unmount would never run the invalidation.
+      rest.stop();
       for (const exercise of session.workoutExercises) {
         void queryClient.invalidateQueries({
           queryKey: queryKeys.previousPerformance(exercise.exercise.id),
         });
       }
-      // Invalidate daily analysis so the AI re-analyzes with today's completed workout
       void queryClient.invalidateQueries({
         queryKey: queryKeys.dailyAnalysis(toLocalDateKey(new Date())),
       });
@@ -380,71 +561,16 @@ export function ActiveWorkoutSession({
       ),
   });
 
-  const addExerciseToSession = (exerciseId: string) => {
-    if (!exerciseId) {
-      toast.error("Choose an exercise before adding it.");
-      return;
-    }
-    addExerciseMutation.mutate(exerciseId);
-  };
-
-  const addSet = () => {
-    if (!selectedExercise) {
-      toast.error("Choose an exercise before logging a set.");
-      return;
-    }
-
-    // Guard non-finite input (e.g. "1e999" → Infinity) before it rides through
-    // JSON.stringify, which coerces non-finite numbers to null and would
-    // silently drop the logged value.
-    const nextWeight = pendingWeight === "" ? undefined : Number(pendingWeight);
-    const nextReps = pendingReps === "" ? undefined : Number(pendingReps);
-    if (
-      (nextWeight !== undefined && !Number.isFinite(nextWeight)) ||
-      (nextReps !== undefined && !Number.isFinite(nextReps))
-    ) {
-      toast.error("Weight and reps must be valid numbers.");
-      return;
-    }
-
-    // `order` is omitted and assigned server-side (as _max + 1) — a client
-    // "sets.length + 1" guess collides with @@unique([workoutExerciseId, order])
-    // after a delete or a rapid double-log, so the set would be rejected.
-    addSetMutation.mutate({
-      exerciseId: selectedExercise.id,
-      weightKg: nextWeight,
-      reps: nextReps,
-      notes: pendingNotes || undefined,
-      rpe: pendingRpe ?? undefined,
-    });
-  };
-
-  const updateSessionStatus = (nextStatus: "PAUSED" | "IN_PROGRESS") => {
-    updateStatusMutation.mutate(nextStatus);
-  };
-
-  const saveSessionNotes = () => {
-    saveNotesMutation.mutate(sessionNotes);
-  };
-
   const startEditSet = (set: WorkoutSet) => {
     setEditingSetId(set.id);
-    setEditWeight(set.weightKg?.toString() ?? "");
+    setEditWeight(num(set.weightKg)?.toString() ?? "");
     setEditReps(set.reps?.toString() ?? "");
     setEditNotes(set.notes ?? "");
-    setEditRpe(toRpe(set.rpe));
+    setEditRpe(num(set.rpe));
   };
 
   const saveEditedSet = () => {
-    if (!editingSetId) {
-      return;
-    }
-
-    // The empty-input → null mapping (clears a field) is extracted into
-    // buildSetUpdatePayload for unit testing; the mapping itself is a straight
-    // number coercion, so a non-finite input must be rejected HERE before it
-    // rides through JSON.stringify, which would coerce it to null and CLEAR a
-    // stored field the user never meant to erase.
+    if (!editingSetId) return;
     const payload = buildSetUpdatePayload(
       editWeight,
       editReps,
@@ -458,54 +584,161 @@ export function ActiveWorkoutSession({
       toast.error("Weight and reps must be valid numbers.");
       return;
     }
-
-    updateSetMutation.mutate({
-      setId: editingSetId,
-      body: payload,
-    });
+    updateSetMutation.mutate({ setId: editingSetId, body: payload });
   };
 
-  const deleteSet = (setId: string) => {
-    deleteSetMutation.mutate(setId);
-  };
+  const equipment = selectedExercise?.exercise.equipment ?? null;
+  const upcoming = upcomingPlannedSets({
+    loggedCount: selectedExercise?.sets.length ?? 0,
+    targetSets: selectedExercise?.targetSets,
+    current: { weightKg: parseNumber(weightText), reps: parseNumber(repsText) },
+    previous: previousValues,
+  });
+  const nextSetNumber = (selectedExercise?.sets.length ?? 0) + 1;
+  const plannedDone =
+    selectedExercise?.targetSets != null &&
+    selectedExercise.sets.length >= selectedExercise.targetSets;
+  const elapsed = session.startedAt
+    ? Math.round((now - new Date(session.startedAt).getTime()) / 1000)
+    : null;
 
-  const finishSession = () => {
-    finishMutation.mutate();
-  };
-
-  const inputClasses =
-    "w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#eeff00]";
+  const smallInput =
+    "w-full rounded-xl border border-white/10 bg-[#131921]/60 px-3 py-2 text-sm text-white outline-none focus:border-[#eeff00]";
 
   return (
-    <div className="mb-6 space-y-5 rounded-2xl border border-white/10 bg-[#131921]/60 p-6 shadow-2xl backdrop-blur-md">
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold tracking-[0.24em] text-[#eeff00] uppercase">
-            Active workout
-          </p>
-          <h2 className="font-heading mt-1 text-2xl font-bold tracking-tight text-white">
-            {session.name}
-          </h2>
-        </div>
-        <button
-          type="button"
-          onClick={() => void onDiscard()}
-          disabled={discardPending}
-          aria-busy={discardPending}
-          aria-label="Discard workout"
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-medium text-red-400 transition hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {discardPending ? (
-            <LoadingDots />
-          ) : (
-            <>
-              <Trash2 className="h-4 w-4" />
-              Discard workout
-            </>
+    <div className="mb-28 space-y-4">
+      {/* ── Pinned bar: workout + exercise switcher (any order) ── */}
+      <div className="sticky top-0 z-30 -mx-4 border-b border-white/10 bg-[#0a0c10]/95 px-4 pt-3 pb-3 backdrop-blur-xl sm:mx-0 sm:rounded-2xl sm:border">
+        <div className="flex items-center justify-between gap-3 pr-12 sm:pr-0">
+          <div className="min-w-0">
+            <h2 className="font-heading truncate text-lg font-bold tracking-tight text-white">
+              {session.name}
+            </h2>
+            <p className="flex items-center gap-2 text-xs text-[#94a3b8]">
+              {elapsed !== null && (
+                <span className="tabular-nums">{formatElapsed(elapsed)}</span>
+              )}
+              {session.status === "PAUSED" && (
+                <span className="text-amber-300">Paused</span>
+              )}
+              {syncing > 0 && (
+                <span className="inline-flex items-center gap-1 text-[#eeff00]">
+                  {online ? (
+                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
+                  ) : (
+                    <CloudOff className="h-3 w-3" aria-hidden />
+                  )}
+                  {online
+                    ? `Saving ${syncing} set${syncing === 1 ? "" : "s"}`
+                    : `${syncing} set${syncing === 1 ? "" : "s"} will sync when online`}
+                </span>
+              )}
+            </p>
+          </div>
+          {wake.supported && (
+            <button
+              type="button"
+              onClick={() => wake.setEnabled(!wake.enabled)}
+              aria-pressed={wake.enabled}
+              title={wake.enabled ? "Screen stays on" : "Screen can sleep"}
+              className={cn(
+                "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-xs transition",
+                wake.enabled
+                  ? "border-[#eeff00]/30 bg-[#eeff00]/10 text-[#eeff00]"
+                  : "border-white/10 bg-white/5 text-[#94a3b8]",
+              )}
+            >
+              <Sun className="h-3.5 w-3.5" aria-hidden />
+              {wake.enabled ? "Screen on" : "Screen off"}
+            </button>
           )}
-        </button>
+        </div>
+
+        <div className="-mx-4 mt-3 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+          {workoutExercises.map((exercise) => {
+            const done = exercise.sets.length;
+            const target = exercise.targetSets;
+            const complete = target ? done >= target : false;
+            const selected = exercise.id === selectedExerciseId;
+            return (
+              <button
+                key={exercise.id}
+                type="button"
+                onClick={() => setSelectedExerciseId(exercise.id)}
+                aria-pressed={selected}
+                className={cn(
+                  "shrink-0 cursor-pointer rounded-full border px-3 py-2 text-sm whitespace-nowrap transition",
+                  selected
+                    ? "border-[#eeff00] bg-[#eeff00] font-semibold text-[#0a0c10]"
+                    : complete
+                      ? "border-[#eeff00]/25 bg-[#eeff00]/10 text-[#eeff00]"
+                      : "border-white/10 bg-white/5 text-white",
+                )}
+              >
+                {exercise.exercise.name}
+                <span
+                  className={cn(
+                    "ml-1.5 text-xs",
+                    selected ? "text-[#0a0c10]/70" : "text-[#94a3b8]",
+                  )}
+                >
+                  {complete ? "✓" : target ? `${done}/${target}` : done || ""}
+                </span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setAddOpen((open) => !open)}
+            aria-expanded={addOpen}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-dashed border-white/20 px-3 py-2 text-sm whitespace-nowrap text-[#94a3b8] transition hover:text-white"
+          >
+            {addOpen ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+            Add
+          </button>
+        </div>
       </div>
+
+      {addOpen && (
+        <div className="grid gap-3 rounded-2xl border border-white/10 bg-[#131921]/60 p-4 sm:grid-cols-[1fr_auto]">
+          {availableExercises.length > 0 ? (
+            <>
+              <GlassSelectSearchable
+                value={selectedExerciseToAddId}
+                onChange={setSelectedExerciseToAddId}
+                placeholder="Search exercises"
+                options={availableExercises.map((e) => ({
+                  value: e.id,
+                  label: e.name,
+                }))}
+                className="w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  selectedExerciseToAddId &&
+                  addExerciseMutation.mutate(selectedExerciseToAddId)
+                }
+                disabled={
+                  addExerciseMutation.isPending || !selectedExerciseToAddId
+                }
+                aria-busy={addExerciseMutation.isPending}
+                className="glass-button-lime inline-flex cursor-pointer items-center justify-center gap-1.5 px-5 py-3 text-sm disabled:opacity-50"
+              >
+                {addExerciseMutation.isPending ? (
+                  <LoadingDots />
+                ) : (
+                  "Add exercise"
+                )}
+              </button>
+            </>
+          ) : (
+            <p className="text-sm text-[#94a3b8] sm:col-span-2">
+              Create an exercise in the library before adding it here.
+            </p>
+          )}
+        </div>
+      )}
 
       {session.deload && (
         <div className="rounded-xl border border-sky-400/25 bg-sky-400/5 px-4 py-3 text-sm text-sky-200">
@@ -514,123 +747,29 @@ export function ActiveWorkoutSession({
           {session.deload.intensityCut > 0
             ? `, ${session.deload.intensityCut}% lighter`
             : ""}
-          , effort capped at RPE 7. Recovery is the goal today.
+          , effort capped at RPE 7.
         </div>
       )}
 
-      {/* Summary stats */}
-      <div className="grid gap-3 rounded-xl border border-white/10 bg-white/5 p-4 sm:grid-cols-3">
-        <div>
-          <p className="text-xs font-medium tracking-wider text-[#94a3b8] uppercase">
-            Exercises
-          </p>
-          <p className="font-heading mt-1 text-lg font-bold text-white">
-            {summary.exerciseCount}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs font-medium tracking-wider text-[#94a3b8] uppercase">
-            Sets logged
-          </p>
-          <p className="font-heading mt-1 text-lg font-bold text-white">
-            {summary.totalSets}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs font-medium tracking-wider text-[#94a3b8] uppercase">
-            Volume
-          </p>
-          <p className="font-heading mt-1 text-lg font-bold text-white">
-            {summary.totalVolume.toFixed(1)} kg
-          </p>
-        </div>
-      </div>
-
-      {/* Add exercise */}
-      <div className="space-y-3 rounded-xl border border-white/10 bg-white/5 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-heading text-lg font-bold tracking-tight text-white">
-            Exercises in this workout
-          </h3>
-          <span className="text-sm text-[#94a3b8]">
-            Add one to start logging
-          </span>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-          {availableExercises.length > 0 ? (
-            <>
-              <GlassSelectSearchable
-                value={selectedExerciseToAddId}
-                onChange={setSelectedExerciseToAddId}
-                placeholder="Select exercise"
-                options={availableExercises.map((exercise) => ({
-                  value: exercise.id,
-                  label: exercise.name,
-                }))}
-                className={inputClasses}
-              />
-              <button
-                type="button"
-                onClick={() => addExerciseToSession(selectedExerciseToAddId)}
-                disabled={addExerciseMutation.isPending}
-                aria-busy={addExerciseMutation.isPending}
-                aria-label="Add exercise"
-                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#eeff00]/20 bg-[#eeff00]/10 px-4 py-2 text-sm font-medium text-[#eeff00] transition hover:bg-[#eeff00]/20 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {addExerciseMutation.isPending ? (
-                  <LoadingDots />
-                ) : (
-                  <>
-                    <Plus className="h-4 w-4" />
-                    Add exercise
-                  </>
-                )}
-              </button>
-            </>
-          ) : (
-            <div className="rounded-lg border border-dashed border-white/10 bg-[#131921]/60 px-3 py-3 text-sm text-[#94a3b8] sm:col-span-2">
-              Create an exercise in the library above before adding it here.
-            </div>
-          )}
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {session.workoutExercises.map((exercise) => {
-            const isComplete = exercise.targetSets
-              ? exercise.sets.length >= exercise.targetSets
-              : false;
-            const isSelected = selectedExerciseId === exercise.id;
-            return (
-              <button
-                key={exercise.id}
-                type="button"
-                onClick={() => setSelectedExerciseId(exercise.id)}
-                className={`cursor-pointer rounded-full border px-3 py-1.5 text-sm transition ${
-                  isComplete
-                    ? "border-[#eeff00]/20 bg-[#eeff00]/10 font-medium text-[#eeff00]"
-                    : isSelected
-                      ? "border-[#eeff00]/20 bg-[#eeff00]/10 font-medium text-[#eeff00]"
-                      : "border-white/10 bg-white/5 text-[#94a3b8] hover:text-white"
-                }`}
-              >
-                {exercise.exercise.name}
-                {isComplete && <span className="ml-1.5 text-[#eeff00]">✓</span>}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Log sets for selected exercise */}
+      {/* ── Current exercise ── */}
       {selectedExercise ? (
-        <div className="space-y-4 rounded-xl border border-white/10 bg-white/5 p-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-heading text-lg font-bold tracking-tight text-white">
+        <section
+          aria-labelledby="current-exercise"
+          className="space-y-4 rounded-2xl border border-white/10 bg-[#131921]/60 p-4 backdrop-blur-md"
+        >
+          <div className="flex items-baseline justify-between gap-3">
+            <h3
+              id="current-exercise"
+              className="font-heading text-xl font-bold tracking-tight text-white"
+            >
               {selectedExercise.exercise.name}
             </h3>
-            <span className="text-sm text-[#94a3b8]">
-              {selectedExercise.sets.length} set(s)
+            <span className="shrink-0 text-sm text-[#94a3b8]">
+              {selectedExercise.sets.length}
+              {selectedExercise.targetSets
+                ? ` / ${selectedExercise.targetSets}`
+                : ""}{" "}
+              sets
             </span>
           </div>
 
@@ -659,105 +798,57 @@ export function ActiveWorkoutSession({
 
           <NextSetSuggestion
             exercise={selectedExercise}
-            onUse={(weightKg, reps) => {
-              setPendingWeight(String(weightKg));
-              if (reps) setPendingReps(String(reps));
-            }}
+            onUse={(weightKg, reps) =>
+              setDraft({
+                weight: formatKg(weightKg),
+                ...(reps ? { reps: String(reps) } : {}),
+              })
+            }
           />
 
-          {/* Previous performance — the most recent completed session's work
-              sets for this exercise, so the working weight can be picked off
-              last time. Hidden when there is nothing to show. */}
-          {previousPerformance && previousPerformance.sets.length > 0 ? (
+          {previousPerformance && previousPerformance.sets.length > 0 && (
             <p className="text-sm text-[#94a3b8]">
-              Last session:{" "}
+              Last time:{" "}
               <span className="text-white">
                 {previousPerformance.sets
-                  .map(
-                    (set) => `${set.weightKg ?? "—"} kg × ${set.reps ?? "—"}`,
-                  )
+                  .map((s) => `${formatKg(num(s.weightKg))} × ${s.reps ?? "—"}`)
                   .join(" · ")}
               </span>
             </p>
-          ) : null}
+          )}
 
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="text-sm font-medium text-white">
-              Weight (kg)
-              <input
-                type="number"
-                value={pendingWeight}
-                onChange={(event) => setPendingWeight(event.target.value)}
-                className={`mt-1 ${inputClasses}`}
-              />
-            </label>
-            <label className="text-sm font-medium text-white">
-              Reps
-              <input
-                type="number"
-                value={pendingReps}
-                onChange={(event) => setPendingReps(event.target.value)}
-                className={`mt-1 ${inputClasses}`}
-              />
-            </label>
-            <label className="text-sm font-medium text-white">
-              Notes
-              <input
-                value={pendingNotes}
-                onChange={(event) => setPendingNotes(event.target.value)}
-                className={`mt-1 ${inputClasses}`}
-              />
-            </label>
-          </div>
-
-          <RpePicker id="rpe-new" value={pendingRpe} onChange={setPendingRpe} />
-
-          <button
-            type="button"
-            onClick={() => addSet()}
-            disabled={addSetMutation.isPending}
-            aria-busy={addSetMutation.isPending}
-            aria-label="Log set"
-            className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {addSetMutation.isPending ? (
-              <LoadingDots />
-            ) : (
-              <>
-                <Check className="h-4 w-4" />
-                Log set
-              </>
-            )}
-          </button>
-
-          <div className="space-y-2">
-            {selectedExercise.sets.map((set) => (
-              <div
+          {/* ── Set checklist: done → current → planned ── */}
+          <ol className="space-y-2">
+            {selectedExercise.sets.map((set, index) => (
+              <li
                 key={set.id}
-                className="rounded-lg border border-white/10 bg-[#131921]/60 px-3 py-2 text-sm"
+                className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm"
               >
                 {editingSetId === set.id ? (
                   <div className="space-y-2">
-                    <div className="grid gap-2 sm:grid-cols-3">
+                    <div className="grid grid-cols-3 gap-2">
                       <input
-                        type="number"
+                        inputMode="decimal"
                         value={editWeight}
-                        onChange={(event) => setEditWeight(event.target.value)}
-                        className={`rounded-xl border border-white/10 bg-[#131921]/60 px-3 py-2 text-sm text-white outline-none focus:border-[#eeff00]`}
-                        placeholder="Weight"
+                        onChange={(e) => setEditWeight(e.target.value)}
+                        className={smallInput}
+                        placeholder="kg"
+                        aria-label="Weight"
                       />
                       <input
-                        type="number"
+                        inputMode="numeric"
                         value={editReps}
-                        onChange={(event) => setEditReps(event.target.value)}
-                        className={`rounded-xl border border-white/10 bg-[#131921]/60 px-3 py-2 text-sm text-white outline-none focus:border-[#eeff00]`}
+                        onChange={(e) => setEditReps(e.target.value)}
+                        className={smallInput}
                         placeholder="Reps"
+                        aria-label="Reps"
                       />
                       <input
                         value={editNotes}
-                        onChange={(event) => setEditNotes(event.target.value)}
-                        className={`rounded-xl border border-white/10 bg-[#131921]/60 px-3 py-2 text-sm text-white outline-none focus:border-[#eeff00]`}
-                        placeholder="Notes"
+                        onChange={(e) => setEditNotes(e.target.value)}
+                        className={smallInput}
+                        placeholder="Note"
+                        aria-label="Note"
                       />
                     </div>
                     <RpePicker
@@ -768,150 +859,282 @@ export function ActiveWorkoutSession({
                     <div className="flex gap-2">
                       <button
                         type="button"
-                        onClick={() => saveEditedSet()}
+                        onClick={saveEditedSet}
                         disabled={updateSetMutation.isPending}
-                        aria-busy={updateSetMutation.isPending}
-                        aria-label="Save set"
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#eeff00]/20 bg-[#eeff00]/10 px-3 py-1.5 text-xs font-medium text-[#eeff00] transition hover:bg-[#eeff00]/20 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="cursor-pointer rounded-lg border border-[#eeff00]/20 bg-[#eeff00]/10 px-3 py-1.5 text-xs font-medium text-[#eeff00] disabled:opacity-50"
                       >
                         {updateSetMutation.isPending ? <LoadingDots /> : "Save"}
                       </button>
                       <button
                         type="button"
                         onClick={() => setEditingSetId(null)}
-                        className="cursor-pointer rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/10"
+                        className="cursor-pointer rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-white"
                       >
                         Cancel
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-white">
-                      Set {set.order}:{" "}
-                      <span className="text-[#eeff00]">
-                        {set.weightKg ?? "—"}
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#eeff00]/15 text-xs font-bold text-[#eeff00]">
+                      {set.pending ? (
+                        <Loader2
+                          className="h-3.5 w-3.5 animate-spin"
+                          aria-label="Saving"
+                        />
+                      ) : (
+                        <Check className="h-3.5 w-3.5" aria-label="Saved" />
+                      )}
+                    </span>
+                    <span className="flex-1 text-white">
+                      <span className="text-[#94a3b8]">Set {index + 1} · </span>
+                      <span className="font-semibold">
+                        {formatKg(num(set.weightKg))} kg
                       </span>{" "}
-                      kg · {set.reps ?? "—"} reps
-                      {toRpe(set.rpe) !== null && (
-                        <span className="ml-2 rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-xs text-[#94a3b8]">
-                          RPE {toRpe(set.rpe)}
+                      × {set.reps ?? "—"}
+                      {num(set.rpe) !== null && (
+                        <span className="ml-2 text-xs text-[#94a3b8]">
+                          RPE {num(set.rpe)}
+                        </span>
+                      )}
+                      {set.notes && (
+                        <span className="ml-2 text-xs text-[#94a3b8]">
+                          · {set.notes}
                         </span>
                       )}
                     </span>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        className="inline-flex cursor-pointer items-center gap-1 text-sm text-[#eeff00] transition hover:opacity-80"
-                        onClick={() => startEditSet(set)}
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="inline-flex cursor-pointer items-center gap-1 text-sm text-red-400 transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
-                        onClick={() => deleteSet(set.id)}
-                        disabled={deleteSetMutation.isPending}
-                        aria-busy={pendingDeleteSetId === set.id}
-                        aria-label="Delete set"
-                      >
-                        {pendingDeleteSetId === set.id ? (
-                          <LoadingDots />
-                        ) : (
-                          <>
-                            <Trash2 className="h-3.5 w-3.5" />
-                            Delete
-                          </>
-                        )}
-                      </button>
-                    </div>
+                    {!set.pending && (
+                      <span className="flex gap-1">
+                        <button
+                          type="button"
+                          onClick={() => startEditSet(set)}
+                          aria-label={`Edit set ${index + 1}`}
+                          className="cursor-pointer rounded-lg p-2 text-[#94a3b8] transition hover:text-[#eeff00]"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteSetMutation.mutate(set.id)}
+                          disabled={deleteSetMutation.isPending}
+                          aria-label={`Delete set ${index + 1}`}
+                          className="cursor-pointer rounded-lg p-2 text-[#94a3b8] transition hover:text-red-400 disabled:opacity-50"
+                        >
+                          {pendingDeleteSetId === set.id ? (
+                            <LoadingDots />
+                          ) : (
+                            <Trash2 className="h-4 w-4" />
+                          )}
+                        </button>
+                      </span>
+                    )}
                   </div>
                 )}
+              </li>
+            ))}
+
+            {/* Current set — pre-filled, one tap to log */}
+            <li className="space-y-3 rounded-2xl border-2 border-[#eeff00]/50 bg-[#eeff00]/5 p-3">
+              <p className="text-xs font-semibold tracking-wider text-[#eeff00] uppercase">
+                {plannedDone
+                  ? `Extra set ${nextSetNumber}`
+                  : `Set ${nextSetNumber}`}
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <NumberStepper
+                  id="set-weight"
+                  label="Weight"
+                  unit="kg"
+                  decimal
+                  value={weightText}
+                  onChange={(weight) => setDraft({ weight })}
+                  onStep={(direction) =>
+                    setDraft({
+                      weight: formatKg(
+                        stepWeight(
+                          parseNumber(weightText),
+                          direction,
+                          equipment,
+                        ),
+                      ),
+                    })
+                  }
+                />
+                <NumberStepper
+                  id="set-reps"
+                  label="Reps"
+                  value={repsText}
+                  onChange={(reps) => setDraft({ reps })}
+                  onStep={(direction) =>
+                    setDraft({
+                      reps: String(stepReps(parseNumber(repsText), direction)),
+                    })
+                  }
+                />
+              </div>
+
+              <RpePicker
+                id="rpe-new"
+                value={pendingRpe}
+                onChange={setPendingRpe}
+              />
+
+              {showNote ? (
+                <input
+                  value={pendingNotes}
+                  onChange={(e) => setPendingNotes(e.target.value)}
+                  placeholder="Note for this set (optional)"
+                  maxLength={500}
+                  autoFocus
+                  className={smallInput}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowNote(true)}
+                  className="cursor-pointer text-xs text-[#94a3b8] transition hover:text-white"
+                >
+                  + Add a note
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={logSet}
+                className="glass-button-lime flex w-full cursor-pointer items-center justify-center gap-2 py-4 text-base active:scale-[0.99]"
+              >
+                <Check className="h-5 w-5" />
+                Log set {nextSetNumber}
+                {weightText || repsText
+                  ? ` · ${weightText || "—"} kg × ${repsText || "—"}`
+                  : ""}
+              </button>
+            </li>
+
+            {/* Planned sets still to do */}
+            {upcoming.map((row) => (
+              <li
+                key={row.setNumber}
+                className="flex items-center gap-3 rounded-xl border border-dashed border-white/10 px-3 py-2.5 text-sm text-[#94a3b8]"
+              >
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/15 text-xs">
+                  {row.setNumber}
+                </span>
+                Set {row.setNumber} · {formatKg(row.weightKg)} kg ×{" "}
+                {row.reps ?? "—"}
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : (
+        <p className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-sm text-[#94a3b8]">
+          Add an exercise to start logging.
+        </p>
+      )}
+
+      {/* ── Everything not needed mid-set ── */}
+      <details className="group rounded-2xl border border-white/10 bg-[#131921]/60">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold text-white">
+          Workout details
+          <ChevronDown
+            className="h-4 w-4 text-[#94a3b8] transition group-open:rotate-180"
+            aria-hidden
+          />
+        </summary>
+        <div className="space-y-4 border-t border-white/10 p-4">
+          <div className="grid grid-cols-3 gap-3 text-center">
+            {[
+              ["Exercises", summary.exerciseCount],
+              ["Sets", summary.totalSets],
+              ["Volume", `${Math.round(summary.totalVolume)} kg`],
+            ].map(([label, value]) => (
+              <div
+                key={String(label)}
+                className="rounded-xl border border-white/10 bg-white/5 p-3"
+              >
+                <p className="text-[10px] font-semibold tracking-wider text-[#94a3b8] uppercase">
+                  {label}
+                </p>
+                <p className="font-heading mt-1 text-lg font-bold text-white">
+                  {value}
+                </p>
               </div>
             ))}
           </div>
+          <label className="block text-sm font-medium text-white">
+            Workout notes
+            <textarea
+              value={sessionNotes}
+              onChange={(e) => setSessionNotes(e.target.value)}
+              maxLength={2000}
+              placeholder="How did it feel?"
+              className="mt-1 min-h-20 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white outline-none focus:border-[#eeff00]"
+            />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => saveNotesMutation.mutate(sessionNotes)}
+              disabled={saveNotesMutation.isPending}
+              className="cursor-pointer rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            >
+              {saveNotesMutation.isPending ? <LoadingDots /> : "Save notes"}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                updateStatusMutation.mutate(
+                  session.status === "PAUSED" ? "IN_PROGRESS" : "PAUSED",
+                )
+              }
+              disabled={updateStatusMutation.isPending}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            >
+              {session.status === "PAUSED" ? (
+                <Play className="h-4 w-4" />
+              ) : (
+                <Pause className="h-4 w-4" />
+              )}
+              {session.status === "PAUSED" ? "Resume" : "Pause"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void onDiscard()}
+              disabled={discardPending}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-medium text-red-400 disabled:opacity-50"
+            >
+              <Trash2 className="h-4 w-4" />
+              Discard workout
+            </button>
+          </div>
         </div>
-      ) : null}
+      </details>
 
-      {/* Session actions */}
-      <div className="space-y-3 rounded-xl border border-white/10 bg-white/5 p-4">
-        <label className="text-sm font-medium text-white">
-          Session notes
-          <textarea
-            value={sessionNotes}
-            onChange={(event) => setSessionNotes(event.target.value)}
-            className={`mt-1 min-h-20 ${inputClasses}`}
-            placeholder="How did the workout feel?"
-          />
-        </label>
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={() => saveSessionNotes()}
-            disabled={saveNotesMutation.isPending}
-            aria-busy={saveNotesMutation.isPending}
-            aria-label="Save notes"
-            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {saveNotesMutation.isPending ? <LoadingDots /> : "Save notes"}
-          </button>
-          {session.status === "PAUSED" ? (
-            <button
-              type="button"
-              onClick={() => updateSessionStatus("IN_PROGRESS")}
-              disabled={updateStatusMutation.isPending}
-              aria-busy={updateStatusMutation.isPending}
-              aria-label="Resume workout"
-              className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {updateStatusMutation.isPending ? (
-                <LoadingDots />
-              ) : (
-                <>
-                  <Play className="h-4 w-4 fill-current" />
-                  Resume workout
-                </>
-              )}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => updateSessionStatus("PAUSED")}
-              disabled={updateStatusMutation.isPending}
-              aria-busy={updateStatusMutation.isPending}
-              aria-label="Pause workout"
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {updateStatusMutation.isPending ? (
-                <LoadingDots />
-              ) : (
-                <>
-                  <Pause className="h-4 w-4" />
-                  Pause workout
-                </>
-              )}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => finishSession()}
-            disabled={finishMutation.isPending}
-            aria-busy={finishMutation.isPending}
-            aria-label="Finish workout"
-            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-5 py-2.5 text-sm font-medium text-red-400 transition hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {finishMutation.isPending ? (
-              <LoadingDots />
-            ) : (
-              <>
-                <Flag className="h-4 w-4" />
-                Finish workout
-              </>
-            )}
-          </button>
-        </div>
-      </div>
+      <button
+        type="button"
+        onClick={() => finishMutation.mutate()}
+        disabled={finishMutation.isPending || syncing > 0}
+        aria-busy={finishMutation.isPending}
+        className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/5 py-4 text-base font-semibold text-white transition hover:border-[#eeff00]/40 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {finishMutation.isPending ? (
+          <LoadingDots />
+        ) : syncing > 0 ? (
+          "Saving sets…"
+        ) : (
+          <>
+            <Flag className="h-5 w-5" />
+            Finish workout
+          </>
+        )}
+      </button>
+
+      <RestTimerBar
+        timer={rest.timer}
+        onAdjust={rest.adjust}
+        onStop={rest.stop}
+        audio={rest.audioRef.current}
+      />
     </div>
   );
 }
