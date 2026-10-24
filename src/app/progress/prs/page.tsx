@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import PRs from "@/components/progress/PRs";
 import { Exercise } from "@/generated/prisma/client";
-import { GlassSelect } from "@/components/ui/glass-select";
+import { GlassSelectSearchable } from "@/components/ui/glass-select-searchable";
 import { SkeletonCard } from "@/components/ui/skeleton";
 
 const PRsPage = () => {
@@ -39,7 +39,7 @@ const PRsPage = () => {
 
         <div className="mt-4 mb-8">
           <p className="text-xs font-semibold tracking-widest text-[#EEFF00] uppercase">
-            Phase 5
+            Progress
           </p>
           <h1 className="font-heading mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">
             Personal records
@@ -62,12 +62,9 @@ const PRsPage = () => {
               <p className="mt-1 text-sm text-[#94a3b8]">
                 Pick a movement to view your recorded maxes and rep-based PRs.
               </p>
-              <label
-                htmlFor="exercise"
-                className="mt-4 block text-sm font-medium text-white"
-              >
+              <label className="mt-4 block text-sm font-medium text-white">
                 Exercise
-                <GlassSelect
+                <GlassSelectSearchable
                   value={selectedExercise}
                   onChange={setSelectedExercise}
                   placeholder="-- Select an exercise --"

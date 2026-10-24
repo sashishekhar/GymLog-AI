@@ -200,6 +200,12 @@ const BodyMeasurementLog = () => {
   };
 
   const latestMeasurement = bodyMeasurements?.[0];
+  const shortDate = (value: string) =>
+    new Date(value).toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
   const measurementFields = [
     { key: "chestCm", label: "Chest" },
     { key: "waistCm", label: "Waist" },
@@ -213,16 +219,16 @@ const BodyMeasurementLog = () => {
       <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-sm font-medium text-[#94a3b8]">
-              Latest measurements
+            <p className="text-xs font-semibold tracking-widest text-[#EEFF00] uppercase">
+              LATEST MEASUREMENTS
             </p>
-            <p className="mt-1 text-2xl font-semibold">
+            <p className="font-heading mt-2 text-2xl font-bold text-white">
               {latestMeasurement ? "Body snapshot logged" : "No entries yet"}
             </p>
           </div>
           <div className="rounded-lg border border-white/10 bg-[#131921]/60 px-3 py-2 text-sm text-[#94a3b8]">
             {latestMeasurement
-              ? new Date(latestMeasurement.loggedAt).toLocaleDateString()
+              ? shortDate(latestMeasurement.loggedAt)
               : "Add your first log"}
           </div>
         </div>
@@ -235,7 +241,9 @@ const BodyMeasurementLog = () => {
           className="space-y-4 rounded-2xl border border-white/10 bg-[#131921]/60 p-5 backdrop-blur-md"
         >
           <div className="space-y-1">
-            <h2 className="text-xl font-semibold">Log measurements</h2>
+            <h2 className="font-heading text-xl font-bold tracking-tight text-white">
+              Log measurements
+            </h2>
             <p className="text-sm text-[#94a3b8]">
               Capture whichever body stats you want to track this week.
             </p>
@@ -325,63 +333,64 @@ const BodyMeasurementLog = () => {
                 </p>
               )}
             </div>
-          </div>
 
-          <div>
-            <label
-              htmlFor="shouldersCm"
-              className="block text-sm font-medium text-white"
-            >
-              Shoulders (cm)
-            </label>
-            <input
-              id="shouldersCm"
-              type="number"
-              step="0.1"
-              {...register("shouldersCm")}
-              className={`mt-1 ${inputClasses}`}
-            />
-            {errors.shouldersCm && (
-              <p className="mt-1 text-xs text-red-400">
-                {errors.shouldersCm.message}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label
-              htmlFor="loggedAt"
-              className="block text-sm font-medium text-white"
-            >
-              Date
-            </label>
-            <Controller
-              control={control}
-              name="loggedAt"
-              render={({ field }) => (
-                <DatePicker
-                  value={field.value}
-                  onChange={field.onChange}
-                  className="mt-1"
-                />
+            <div>
+              <label
+                htmlFor="shouldersCm"
+                className="block text-sm font-medium text-white"
+              >
+                Shoulders (cm)
+              </label>
+              <input
+                id="shouldersCm"
+                type="number"
+                step="0.1"
+                {...register("shouldersCm")}
+                className={`mt-1 ${inputClasses}`}
+              />
+              {errors.shouldersCm && (
+                <p className="mt-1 text-xs text-red-400">
+                  {errors.shouldersCm.message}
+                </p>
               )}
-            />
-            {errors.loggedAt && (
-              <p className="mt-1 text-xs text-red-400">
-                {errors.loggedAt.message}
-              </p>
-            )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="measure-loggedAt"
+                className="block text-sm font-medium text-white"
+              >
+                Date
+              </label>
+              <Controller
+                control={control}
+                name="loggedAt"
+                render={({ field }) => (
+                  <DatePicker
+                    id="measure-loggedAt"
+                    value={field.value}
+                    onChange={field.onChange}
+                    className="mt-1"
+                  />
+                )}
+              />
+              {errors.loggedAt && (
+                <p className="mt-1 text-xs text-red-400">
+                  {errors.loggedAt.message}
+                </p>
+              )}
+            </div>
           </div>
 
           <div>
             <label
-              htmlFor="notes"
+              htmlFor="measure-notes"
               className="block text-sm font-medium text-white"
             >
               Notes
             </label>
             <textarea
-              id="notes"
+              id="measure-notes"
               {...register("notes")}
               rows={3}
               className={`mt-1 ${inputClasses}`}
@@ -404,7 +413,9 @@ const BodyMeasurementLog = () => {
             <>
               <div className="rounded-2xl border border-white/10 bg-[#131921]/60 p-4 backdrop-blur-md">
                 <div className="mb-3">
-                  <h3 className="text-lg font-semibold">Measurement chart</h3>
+                  <h3 className="font-heading text-lg font-bold tracking-tight text-white">
+                    Measurement chart
+                  </h3>
                   <p className="mt-1 text-sm text-[#94a3b8]">
                     See how your body composition has changed over time.
                   </p>
@@ -414,8 +425,10 @@ const BodyMeasurementLog = () => {
               <div className="rounded-2xl border border-white/10 bg-[#131921]/60 p-4 backdrop-blur-md">
                 <div className="mb-3 flex items-start justify-between gap-3">
                   <div>
-                    <h3 className="text-lg font-semibold">Latest snapshot</h3>
-                    <p className="text-sm text-[#94a3b8]">
+                    <h3 className="font-heading text-lg font-bold tracking-tight text-white">
+                      Latest snapshot
+                    </h3>
+                    <p className="mt-1 text-sm text-[#94a3b8]">
                       Most recent measurements saved.
                     </p>
                   </div>
@@ -424,7 +437,7 @@ const BodyMeasurementLog = () => {
                       type="button"
                       onClick={() => setConfirmDelete(true)}
                       disabled={deleteMutation.isPending}
-                      className="shrink-0 cursor-pointer text-xs font-medium text-red-400 transition hover:text-red-300 disabled:opacity-50"
+                      className="shrink-0 cursor-pointer rounded-lg px-2 py-1 text-xs font-medium text-red-400 transition hover:bg-red-500/10 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       Delete entry
                     </button>
@@ -441,7 +454,7 @@ const BodyMeasurementLog = () => {
                         <span className="text-[#94a3b8]">{field.label}</span>
                         <p className="mt-1 font-medium">
                           {value !== null && value !== undefined && value !== ""
-                            ? `${value} cm`
+                            ? `${Number(value)} cm`
                             : "—"}
                         </p>
                       </div>

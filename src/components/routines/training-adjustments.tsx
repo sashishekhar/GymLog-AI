@@ -197,7 +197,7 @@ export function TrainingAdjustments() {
                     type="button"
                     onClick={() => healInjury.mutate(injury.id)}
                     disabled={healInjury.isPending}
-                    className="shrink-0 cursor-pointer rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white transition hover:border-[#eeff00]/40 hover:text-[#eeff00]"
+                    className="shrink-0 cursor-pointer rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white transition hover:border-[#eeff00]/40 hover:text-[#eeff00] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Healed
                   </button>
@@ -246,7 +246,7 @@ export function TrainingAdjustments() {
                 type="submit"
                 disabled={addInjury.isPending}
                 aria-busy={addInjury.isPending}
-                className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm disabled:opacity-50"
+                className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {addInjury.isPending ? <LoadingDots /> : "Add to profile"}
               </button>
@@ -283,16 +283,18 @@ export function TrainingAdjustments() {
                     key={d.id}
                     className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5"
                   >
-                    <div>
-                      <p className="text-sm font-semibold text-white">
-                        {prettyDate(d.startDate)} – {prettyDate(d.endDate)}
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <p className="text-sm font-semibold text-white">
+                          {prettyDate(d.startDate)} – {prettyDate(d.endDate)}
+                        </p>
                         {current && (
-                          <span className="ml-2 rounded-full bg-[#eeff00]/15 px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#eeff00] uppercase">
+                          <span className="rounded-full bg-[#eeff00]/15 px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#eeff00] uppercase">
                             This week
                           </span>
                         )}
-                      </p>
-                      <p className="text-xs text-[#94a3b8]">
+                      </div>
+                      <p className="mt-0.5 text-xs text-[#94a3b8]">
                         {d.volumeCut}% fewer sets
                         {d.intensityCut > 0
                           ? ` · ${d.intensityCut}% lighter`
@@ -303,7 +305,7 @@ export function TrainingAdjustments() {
                       type="button"
                       onClick={() => setToCancel(d)}
                       aria-label="Cancel deload"
-                      className="cursor-pointer text-[#94a3b8] transition hover:text-red-400"
+                      className="-mr-1.5 shrink-0 cursor-pointer rounded-lg p-1.5 text-[#94a3b8] transition hover:bg-red-500/10 hover:text-red-400"
                     >
                       <X className="h-4 w-4" />
                     </button>

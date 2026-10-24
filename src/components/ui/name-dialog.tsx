@@ -60,7 +60,7 @@ export function NameDialog({
               if (trimmed) onSubmit(trimmed);
             }}
           >
-            <label className="text-sm font-medium text-white">
+            <label className="block text-sm font-medium text-white">
               Name
               <input
                 value={name}

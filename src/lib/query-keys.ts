@@ -46,6 +46,8 @@ export const queryKeys = {
   injuries: ["injuries"] as const,
   /** Current and upcoming deload weeks. */
   deloads: ["deloads"] as const,
+  /** The Programs page "never include" exercise list (on the account). */
+  excludedExercises: ["excludedExercises"] as const,
   /** The user's saved "regular meals" (composer chips + autocomplete). */
   savedMeals: ["savedMeals"] as const,
   weight: ["weight"] as const,
@@ -69,6 +71,13 @@ export const queryKeys = {
   /** The user's pinned form cue for an exercise (shown in the active workout,
    *  carried over by Clone). */
   exerciseNote: (exerciseId: string) => ["exerciseNote", exerciseId] as const,
+  /** The preview behind a /share/<code> link. */
+  sharedTemplate: (code: string) => ["sharedTemplate", code] as const,
+  /** The preview behind a /share/routine/<code> link. */
+  sharedRoutine: (code: string) => ["sharedRoutine", code] as const,
+  /** A template's / routine's link state in the share dialog. */
+  shareState: (kind: string, id: string | undefined) =>
+    ["shareState", kind, id] as const,
   /** Daily AI analysis for completed workouts. */
   dailyAnalysis: (date: string) => ["dailyAnalysis", date] as const,
 } as const;

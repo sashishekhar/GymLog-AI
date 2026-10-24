@@ -107,8 +107,8 @@ export function MealCard({
           )}
         </div>
         {!editing && (
-          <div className="flex items-center gap-3">
-            <p className="text-sm text-white">
+          <div className="flex items-center gap-1">
+            <p className="mr-2 text-sm text-white">
               <span className="font-semibold">
                 {Math.round(totals.calories)}
               </span>
@@ -124,7 +124,7 @@ export function MealCard({
                 onClick={onSaveAsRegular}
                 aria-label="Save as a regular meal"
                 title="Save as a regular meal"
-                className="cursor-pointer text-[#94a3b8] transition hover:text-[#eeff00]"
+                className="cursor-pointer rounded-lg p-1.5 text-[#94a3b8] transition hover:bg-white/5 hover:text-[#eeff00]"
               >
                 <Bookmark className="h-4 w-4" />
               </button>
@@ -133,7 +133,7 @@ export function MealCard({
               type="button"
               onClick={onEdit}
               aria-label="Edit meal"
-              className="cursor-pointer text-[#94a3b8] transition hover:text-[#eeff00]"
+              className="cursor-pointer rounded-lg p-1.5 text-[#94a3b8] transition hover:bg-white/5 hover:text-[#eeff00]"
             >
               <Pencil className="h-4 w-4" />
             </button>
@@ -141,7 +141,7 @@ export function MealCard({
               type="button"
               onClick={onDelete}
               aria-label="Delete meal"
-              className="cursor-pointer text-[#94a3b8] transition hover:text-red-400"
+              className="cursor-pointer rounded-lg p-1.5 text-[#94a3b8] transition hover:bg-red-500/10 hover:text-red-400"
             >
               <Trash2 className="h-4 w-4" />
             </button>
@@ -173,11 +173,13 @@ export function MealCard({
                 key={item.id}
                 className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#131921]/60 px-3 py-2 text-sm"
               >
-                <span className="min-w-0 truncate text-white">
-                  {item.label ?? item.food.name}
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate text-white">
+                    {item.label ?? item.food.name}
+                  </span>
                   {item.food.source === "ESTIMATE" && (
                     <span
-                      className="ml-2 text-xs text-amber-300"
+                      className="shrink-0 text-xs text-amber-300"
                       title="AI estimate"
                     >
                       est.
@@ -187,7 +189,7 @@ export function MealCard({
                 <span className="shrink-0 text-[#94a3b8]">
                   {item.grams !== null
                     ? `${Math.round(Number(item.grams))} g`
-                    : `${Number(item.quantity)} serving(s)`}{" "}
+                    : `${Number(item.quantity)} ${Number(item.quantity) === 1 ? "serving" : "servings"}`}{" "}
                   · {Math.round(m.calories)} kcal
                 </span>
               </li>

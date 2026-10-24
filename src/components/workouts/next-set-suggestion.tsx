@@ -86,8 +86,13 @@ export function NextSetSuggestion({
   return (
     <div className="space-y-2">
       {planParts.length > 0 && (
-        <p className="flex items-center gap-1.5 text-sm text-[#94a3b8]">
-          <Target className="h-3.5 w-3.5 shrink-0 text-[#eeff00]" aria-hidden />
+        <p className="flex items-start gap-1.5 text-sm text-[#94a3b8]">
+          {/* Top-aligned: a plan that wraps to two lines kept the icon
+              floating between them. */}
+          <Target
+            className="mt-[3px] h-3.5 w-3.5 shrink-0 text-[#eeff00]"
+            aria-hidden
+          />
           <span>
             Plan: <span className="text-white">{planParts.join(" ")}</span>
           </span>
@@ -97,7 +102,7 @@ export function NextSetSuggestion({
       {suggestion ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#eeff00]/25 bg-[#eeff00]/5 px-3 py-2.5">
           <div className="min-w-0">
-            <p className="flex items-center gap-2 text-sm font-semibold text-white">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-white">
               {suggestion.kind === "start" ? "First set" : "Next set"}:{" "}
               {fmt(suggestion.weightKg)} kg
               {suggestion.reps ? ` × ${suggestion.reps}` : ""}

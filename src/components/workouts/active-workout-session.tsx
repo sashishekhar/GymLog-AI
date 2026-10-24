@@ -739,7 +739,7 @@ export function ActiveWorkoutSession({
                   addExerciseMutation.isPending || !selectedExerciseToAddId
                 }
                 aria-busy={addExerciseMutation.isPending}
-                className="glass-button-lime inline-flex cursor-pointer items-center justify-center gap-1.5 px-5 py-3 text-sm disabled:opacity-50"
+                className="glass-button-lime inline-flex cursor-pointer items-center justify-center gap-1.5 px-5 py-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {addExerciseMutation.isPending ? (
                   <LoadingDots />
@@ -1017,7 +1017,7 @@ export function ActiveWorkoutSession({
               <button
                 type="button"
                 onClick={logSet}
-                className="glass-button-lime flex w-full cursor-pointer items-center justify-center gap-2 py-4 text-base active:scale-[0.99]"
+                className="glass-button-lime flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl py-4 text-base active:scale-[0.99]"
               >
                 <Check className="h-5 w-5" />
                 Log set {nextSetNumber}
@@ -1062,7 +1062,10 @@ export function ActiveWorkoutSession({
             {[
               ["Exercises", summary.exerciseCount],
               ["Sets", summary.totalSets],
-              ["Volume", `${Math.round(summary.totalVolume)} kg`],
+              [
+                "Volume",
+                `${Math.round(summary.totalVolume).toLocaleString()} kg`,
+              ],
             ].map(([label, value]) => (
               <div
                 key={String(label)}
@@ -1092,7 +1095,7 @@ export function ActiveWorkoutSession({
               type="button"
               onClick={() => saveNotesMutation.mutate(sessionNotes)}
               disabled={saveNotesMutation.isPending}
-              className="cursor-pointer rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saveNotesMutation.isPending ? <LoadingDots /> : "Save notes"}
             </button>
@@ -1104,7 +1107,7 @@ export function ActiveWorkoutSession({
                 )
               }
               disabled={updateStatusMutation.isPending}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {session.status === "PAUSED" ? (
                 <Play className="h-4 w-4" />
@@ -1117,7 +1120,7 @@ export function ActiveWorkoutSession({
               type="button"
               onClick={() => void onDiscard()}
               disabled={discardPending}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-medium text-red-400 disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-medium text-red-400 transition hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Trash2 className="h-4 w-4" />
               Discard workout

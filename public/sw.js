@@ -1,7 +1,9 @@
-// v3: stop caching signed-in pages. Bumping the name makes `activate` delete
-// the v2 cache, which held per-user HTML (Clerk session state included) that
-// could be served offline to the next person on a shared device.
-const CACHE_NAME = "gymlog-v3";
+// v4: never cache on a dev server. Dev chunk names aren't content-hashed, so
+// the cache-first rule below kept serving old code after every edit. Bumping
+// the name makes `activate` delete the v3 cache holding those stale chunks.
+// (v3 stopped caching signed-in pages: v2 held per-user HTML.)
+const CACHE_NAME = "gymlog-v4";
+const DEV_HOST = ["localhost", "127.0.0.1"].includes(self.location.hostname);
 // Only the public landing page is cached as a page. Never the auth pages
 // (/sign-in, /sign-up) — they embed Clerk CSRF tickets/nonces that go stale;
 // serving a cached copy made Clerk reject the flow (an endless sign-in loop).
@@ -40,9 +42,9 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Build assets have content hashes in their names, so a cached copy can
-  // never be stale — cache first.
-  if (url.pathname.startsWith("/_next/static/")) {
+  // Production build assets have content hashes in their names, so a cached
+  // copy can never be stale — cache first. Not in dev: names there are stable.
+  if (url.pathname.startsWith("/_next/static/") && !DEV_HOST) {
     event.respondWith(
       caches.match(request).then(
         (cached) =>

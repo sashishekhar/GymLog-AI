@@ -28,7 +28,7 @@ import { DailyAnalysisCard } from "@/components/dashboard/daily-analysis";
 import { computeStreak } from "@/lib/streak";
 import { api } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
-import { toLocalDateKey, tzOffset } from "@/lib/utils";
+import { enumLabel, toLocalDateKey, tzOffset } from "@/lib/utils";
 
 /* ── Types ── */
 interface WorkoutSession {
@@ -83,7 +83,8 @@ interface AgendaData {
 /* Inline value skeleton — only the number area of a stat shimmers while its
    own query is pending; the card chrome (label, icon) stays put. */
 function StatValueSkeleton() {
-  return <Skeleton className="mt-2 h-7 w-16" />;
+  // Same 32px as the text-2xl line it stands in for: no jump on load.
+  return <Skeleton className="my-0.5 h-7 w-16" />;
 }
 
 export function DashboardOverview() {
@@ -234,7 +235,7 @@ export function DashboardOverview() {
           animate={{ opacity: 1, y: 0 }}
           className="mb-8 flex items-start justify-between gap-4"
         >
-          <div className="flex flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col gap-1.5">
             <h1 className="font-heading text-3xl font-bold tracking-tight text-white sm:text-4xl">
               {greeting}
             </h1>
@@ -245,10 +246,16 @@ export function DashboardOverview() {
                 day: "numeric",
               })}
             </p>
+            {/* Phones: under the date, so the greeting keeps its width (the
+                pill, log-out and the menu button left it ~90px). */}
+            <PillBadge variant="lime" className="mt-1 self-start sm:hidden">
+              <Flame className="mr-1 -ml-0.5 h-3 w-3" />
+              {summary.streak} day streak
+            </PillBadge>
           </div>
           <div className="flex shrink-0 items-center gap-3 pr-14 sm:pr-0">
-            <PillBadge variant="lime">
-              <Flame className="mr-1 -ml-0.5 inline h-3 w-3" />
+            <PillBadge variant="lime" className="hidden sm:inline-flex">
+              <Flame className="mr-1 -ml-0.5 h-3 w-3" />
               {summary.streak} day streak
             </PillBadge>
             <button
@@ -306,6 +313,20 @@ export function DashboardOverview() {
                 Set a weekly routine to see today&apos;s workout here. Until
                 then, your dashboard stays focused on your stats.
               </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Link
+                  href="/workouts/programs"
+                  className="glass-button-lime inline-flex items-center px-4 py-2 text-xs"
+                >
+                  Pick a program
+                </Link>
+                <Link
+                  href="/routines"
+                  className="inline-flex items-center rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
+                >
+                  Build my own
+                </Link>
+              </div>
             </div>
             <button
               onClick={() => setDismissNoRoutine(true)}
@@ -340,56 +361,30 @@ export function DashboardOverview() {
                 </p>
               </div>
               {agenda.isCompleted ? (
-                <>
-                  <div className="flex items-center gap-3 sm:hidden">
-                    <span className="glass-button-lime inline-flex cursor-default items-center gap-2 px-6 py-3.5 text-sm opacity-90">
-                      <Check className="h-4 w-4" />
-                      Done
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const el = document.getElementById(
-                          "daily-analysis-card",
-                        );
-                        el?.scrollIntoView({
-                          behavior: "smooth",
-                          block: "start",
-                        });
-                      }}
-                      className="glass-button-lime inline-flex items-center gap-2 px-4 py-3.5 text-sm"
-                    >
-                      <BarChart3 className="h-4 w-4" />
-                      View Analysis
-                    </button>
-                  </div>
-                  <div className="hidden items-center gap-3 sm:flex">
-                    <span className="glass-button-lime inline-flex cursor-default items-center gap-2 px-6 py-3.5 text-sm opacity-90">
-                      <Check className="h-4 w-4" />
-                      Done
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const el = document.getElementById(
-                          "daily-analysis-card",
-                        );
-                        el?.scrollIntoView({
-                          behavior: "smooth",
-                          block: "start",
-                        });
-                      }}
-                      className="glass-button-lime inline-flex items-center gap-2 px-4 py-3.5 text-sm sm:hidden"
-                    >
-                      <BarChart3 className="h-4 w-4" />
-                      View Analysis
-                    </button>
-                  </div>
-                </>
+                <div className="flex shrink-0 flex-wrap items-center gap-3">
+                  {/* A status, not a button — so it shouldn't look like one. */}
+                  <span className="inline-flex cursor-default items-center gap-2 rounded-xl border border-[#eeff00]/30 bg-[#eeff00]/10 px-5 py-3 text-sm font-semibold text-[#eeff00]">
+                    <Check className="h-4 w-4" />
+                    Done
+                  </span>
+                  {/* On wide screens the analysis card is already in view. */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      document
+                        .getElementById("daily-analysis-card")
+                        ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                    }
+                    className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-4 py-3 text-sm sm:hidden"
+                  >
+                    <BarChart3 className="h-4 w-4" />
+                    View analysis
+                  </button>
+                </div>
               ) : (
                 <Link
                   href={`/workouts/active?start=${agenda.template.id}`}
-                  className="glass-button-lime inline-flex items-center gap-2 px-6 py-3.5 text-sm"
+                  className="glass-button-lime inline-flex shrink-0 items-center justify-center gap-2 px-6 py-3.5 text-sm"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   Start workout
@@ -456,7 +451,7 @@ export function DashboardOverview() {
             </div>
             <Link
               href="/routines"
-              className="glass-button-lime inline-flex shrink-0 items-center gap-2 px-4 py-2.5 text-xs font-semibold"
+              className="glass-button-lime inline-flex shrink-0 items-center gap-2 px-4 py-2.5 text-xs"
             >
               View routine
             </Link>
@@ -575,7 +570,7 @@ export function DashboardOverview() {
             </div>
             <Link
               href="/workouts"
-              className="text-xs text-[#eeff00] transition hover:underline"
+              className="shrink-0 text-xs text-[#eeff00] transition hover:underline"
             >
               View all
             </Link>
@@ -608,7 +603,7 @@ export function DashboardOverview() {
                   initial={{ opacity: 0, x: -10 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: 0.3 + i * 0.05 }}
-                  className="flex items-center justify-between rounded-xl bg-white/5 p-3"
+                  className="flex items-center justify-between gap-3 rounded-xl bg-white/5 p-3"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-white">
@@ -624,16 +619,18 @@ export function DashboardOverview() {
                     </p>
                   </div>
                   {session.status === "COMPLETED" ? (
-                    <span className="rounded-full border border-[#eeff00]/20 bg-[#eeff00]/10 px-2.5 py-0.5 text-xs font-medium text-[#eeff00]">
+                    <span className="shrink-0 rounded-full border border-[#eeff00]/20 bg-[#eeff00]/10 px-2.5 py-0.5 text-xs font-medium text-[#eeff00]">
                       Done
                     </span>
                   ) : session.status === "IN_PROGRESS" ? (
-                    <span className="rounded-full border border-[#3b82f6]/20 bg-[#3b82f6]/10 px-2.5 py-0.5 text-xs font-medium text-[#3b82f6]">
+                    <span className="shrink-0 rounded-full border border-[#3b82f6]/20 bg-[#3b82f6]/10 px-2.5 py-0.5 text-xs font-medium text-[#3b82f6]">
                       Live
                     </span>
                   ) : (
-                    <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs text-[#94a3b8]">
-                      {session.status}
+                    <span className="shrink-0 rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs text-[#94a3b8]">
+                      {session.status === "CANCELED"
+                        ? "Discarded"
+                        : enumLabel(session.status)}
                     </span>
                   )}
                 </motion.div>

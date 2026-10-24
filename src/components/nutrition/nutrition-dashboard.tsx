@@ -219,9 +219,9 @@ export function NutritionDashboard({
               Review your totals for the selected day.
             </p>
           </div>
-          <label className="text-sm font-medium text-white">
+          <label className="flex items-center gap-2 text-sm font-medium text-white">
             Date
-            <span className="ml-2 inline-block w-40 align-middle">
+            <span className="w-40">
               <DatePicker
                 value={selectedDate}
                 onChange={(value) => setSelectedDate(value.slice(0, 10))}
@@ -233,7 +233,7 @@ export function NutritionDashboard({
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <GlassStat
             label="CALORIES"
-            value={summary.calories.toFixed(0)}
+            value={Math.round(summary.calories).toLocaleString()}
             hover={false}
           />
           <GlassStat

@@ -194,12 +194,12 @@ export function MealComposer({
             {savedMeals.slice(0, 6).map((meal) => (
               <li
                 key={meal.id}
-                className="flex items-center rounded-full border border-white/10 bg-white/5 text-sm text-white transition hover:border-[#eeff00]/40"
+                className="flex max-w-full items-center rounded-full border border-white/10 bg-white/5 text-sm text-white transition hover:border-[#eeff00]/40"
               >
                 <button
                   type="button"
                   onClick={() => pickSaved(meal)}
-                  className="cursor-pointer py-1.5 pr-1 pl-3"
+                  className="min-w-0 cursor-pointer truncate py-1.5 pr-1 pl-3"
                   title={meal.description}
                 >
                   {meal.name}
@@ -209,7 +209,7 @@ export function MealComposer({
                     type="button"
                     onClick={() => onDeleteSaved(meal)}
                     aria-label={`Remove regular meal ${meal.name}`}
-                    className="cursor-pointer py-1.5 pr-2.5 pl-1 text-[#94a3b8] transition hover:text-red-400"
+                    className="shrink-0 cursor-pointer py-1.5 pr-2.5 pl-1 text-[#94a3b8] transition hover:text-red-400"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -285,7 +285,7 @@ export function MealComposer({
                 type="button"
                 onClick={onCancel}
                 disabled={busy}
-                className="cursor-pointer rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10"
+                className="cursor-pointer rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-sm font-medium text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -295,11 +295,11 @@ export function MealComposer({
       ) : (
         <>
           <div className="flex items-start justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <p className="text-xs font-semibold tracking-wider text-[#eeff00] uppercase">
                 Check and adjust
               </p>
-              <p className="mt-1 text-sm text-[#94a3b8]">
+              <p className="mt-1 text-sm break-words text-[#94a3b8]">
                 &ldquo;{draft.description}&rdquo;
               </p>
             </div>
@@ -307,7 +307,7 @@ export function MealComposer({
               type="button"
               onClick={() => setDraft(null)}
               disabled={busy}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 text-sm text-[#94a3b8] transition hover:text-white"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 text-sm text-[#94a3b8] transition hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden />
               Edit text
@@ -340,7 +340,7 @@ export function MealComposer({
                 type="button"
                 onClick={onCancel}
                 disabled={busy}
-                className="cursor-pointer rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10"
+                className="cursor-pointer rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-sm font-medium text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Cancel
               </button>

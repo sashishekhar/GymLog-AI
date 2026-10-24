@@ -133,6 +133,19 @@ export const templateSchema = z.object({
     .default([]),
 });
 
+/** "Use this program": just the workouts, or also make it the active week. */
+export const importProgramSchema = z.object({
+  setAsRoutine: z.boolean().optional().default(false),
+});
+
+/** The Programs page "never include" list (exercise names). */
+export const excludedExercisesSchema = z.object({
+  names: z.array(z.string().trim().min(1).max(80)).max(200),
+});
+
+/** The code in a /share/<code> link (12 base64url characters). */
+export const shareCodeSchema = z.string().regex(/^[A-Za-z0-9_-]{12}$/);
+
 // ── Exercises ────────────────────────────────────────────────────────────────
 
 export const exerciseSchema = z.object({

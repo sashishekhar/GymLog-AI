@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { Play, Pencil, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Play, Pencil, Share2, Trash2 } from "lucide-react";
 import { GlassSelect } from "@/components/ui/glass-select";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -12,6 +13,7 @@ import { LoadingDots } from "@/components/ui/loading-dots";
 import { api, getApiErrorMessage } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 import { useToast } from "@/components/ui/toast";
+import { ShareLinkDialog } from "@/components/workouts/share-link-dialog";
 
 /* -------------------------------------------------------------------------- */
 /*  Types                                                                     */
@@ -35,6 +37,8 @@ interface Routine {
   startDay: string;
   summaryDay: string;
   isActive: boolean;
+  /** Set while the routine's share link is on. */
+  shareCode?: string | null;
   days: RoutineDay[];
   createdAt: string;
 }
@@ -63,9 +67,13 @@ function dayLabel(day: string) {
 
 export function RoutinesManager() {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const toast = useToast();
   const [editRoutine, setEditRoutine] = useState<Routine | null>(null);
   const [routineToDelete, setRoutineToDelete] = useState<Routine | null>(null);
+  // An id, not a copy: the dialog reads the routine from the query so the
+  // link state updates in place.
+  const [routineToShareId, setRoutineToShareId] = useState<string | null>(null);
   // saveRoutine is a plain async function (not a mutation), so it drives its
   // own pending flag to light up the form's submit button loader.
   const [saving, setSaving] = useState(false);
@@ -174,14 +182,16 @@ export function RoutinesManager() {
               key={routine.id}
               className="rounded-2xl border border-white/10 bg-[#131921]/60 p-5 backdrop-blur-md"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-3">
-                    <h3 className="font-heading text-lg font-bold tracking-tight text-white">
+              {/* Title gets the full width on phones; the buttons drop below
+                  it instead of squeezing it into a narrow column. */}
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    <h3 className="font-heading min-w-0 text-lg font-bold tracking-tight break-words text-white">
                       {routine.name}
                     </h3>
                     {routine.isActive && (
-                      <span className="rounded-full border border-[#eeff00]/20 bg-[#eeff00]/10 px-2.5 py-0.5 text-xs font-medium text-[#eeff00]">
+                      <span className="shrink-0 rounded-full border border-[#eeff00]/20 bg-[#eeff00]/10 px-2.5 py-0.5 text-xs font-medium text-[#eeff00]">
                         Active
                       </span>
                     )}
@@ -191,16 +201,19 @@ export function RoutinesManager() {
                     {dayLabel(routine.summaryDay)}
                   </p>
                 </div>
-                <div className="flex shrink-0 gap-2">
+                <div className="flex shrink-0 flex-wrap gap-2">
                   {!routine.isActive && (
                     <button
+                      type="button"
                       onClick={() => activateMutation.mutate(routine.id)}
                       disabled={activateMutation.isPending}
                       aria-busy={activateMutation.isPending}
                       aria-label="Activate routine"
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#eeff00]/20 bg-[#eeff00]/10 px-3 py-1.5 text-xs font-medium text-[#eeff00] transition hover:bg-[#eeff00]/20 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      {activateMutation.isPending ? (
+                      {/* Only the card that was tapped shows the spinner. */}
+                      {activateMutation.isPending &&
+                      activateMutation.variables === routine.id ? (
                         <LoadingDots />
                       ) : (
                         <>
@@ -211,18 +224,42 @@ export function RoutinesManager() {
                     </button>
                   )}
                   <button
-                    onClick={() => setEditRoutine(routine)}
+                    type="button"
+                    onClick={() => {
+                      setEditRoutine(routine);
+                      // The form is at the top of the page; on a phone the
+                      // card's Edit is a screen or two below it.
+                      requestAnimationFrame(() =>
+                        document
+                          .getElementById("routine-form")
+                          ?.scrollIntoView({
+                            behavior: "smooth",
+                            block: "start",
+                          }),
+                      );
+                    }}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/10"
                   >
                     <Pencil className="h-3 w-3" />
                     Edit
                   </button>
                   <button
+                    type="button"
+                    onClick={() => setRoutineToShareId(routine.id)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/10"
+                  >
+                    <Share2 className="h-3 w-3" />
+                    {routine.shareCode ? "Shared" : "Share"}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setRoutineToDelete(routine)}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-500/20"
+                    aria-label={`Delete ${routine.name}`}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-500/20 sm:px-3"
                   >
                     <Trash2 className="h-3 w-3" />
-                    Delete
+                    {/* Icon-only on phones so four buttons fit one row. */}
+                    <span className="hidden sm:inline">Delete</span>
                   </button>
                 </div>
               </div>
@@ -251,11 +288,23 @@ export function RoutinesManager() {
       ) : (
         <EmptyState
           title="No routines yet"
-          message="Fill out the form above to create your first weekly schedule."
+          message="Fill out the form above, or pick a ready-made program that sets up your week for you."
+          action={{
+            label: "Browse programs",
+            onClick: () => router.push("/workouts/programs"),
+          }}
         />
       )}
 
       {/* Back link */}
+
+      <ShareLinkDialog
+        kind="routine"
+        item={routines.find((r) => r.id === routineToShareId) ?? null}
+        onOpenChange={(open) => {
+          if (!open) setRoutineToShareId(null);
+        }}
+      />
 
       <ConfirmDialog
         open={routineToDelete !== null}
@@ -301,13 +350,23 @@ function RoutineForm({
   const [name, setName] = useState(initial?.name ?? "");
   const [startDay, setStartDay] = useState(initial?.startDay ?? "MONDAY");
   const [summaryDay, setSummaryDay] = useState(initial?.summaryDay ?? "SUNDAY");
-  const [days, setDays] = useState<RoutineDay[]>(
-    initial?.days ??
-      DAYS_OF_WEEK.map((d) => ({
-        dayOfWeek: d,
-        templateId: null,
-        isRestDay: d === "SUNDAY",
-      })),
+  // Always all seven days: a routine stored with fewer (old data, a copied
+  // routine) used to show only those, with no way to add the rest.
+  const [days, setDays] = useState<RoutineDay[]>(() =>
+    DAYS_OF_WEEK.map((d) => {
+      const saved = initial?.days.find((day) => day.dayOfWeek === d);
+      return saved
+        ? {
+            dayOfWeek: d,
+            templateId: saved.templateId,
+            isRestDay: saved.isRestDay,
+          }
+        : {
+            dayOfWeek: d,
+            templateId: null,
+            isRestDay: initial ? true : d === "SUNDAY",
+          };
+    }),
   );
 
   const allDaysFilled = days.every((d) => d.isRestDay || d.templateId);
@@ -320,7 +379,10 @@ function RoutineForm({
   };
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-[#131921]/60 p-6 backdrop-blur-md">
+    <section
+      id="routine-form"
+      className="scroll-mt-6 rounded-2xl border border-white/10 bg-[#131921]/60 p-6 backdrop-blur-md"
+    >
       <h2 className="font-heading text-xl font-bold tracking-tight text-white">
         {initial ? `Edit: ${initial.name}` : "Create new routine"}
       </h2>

@@ -23,7 +23,16 @@ const MONTHS = [
 
 function toLocalDate(value: string | null | undefined): Date | undefined {
   if (!value) return undefined;
-  const d = new Date(value);
+  // A bare "YYYY-MM-DD" parses as UTC midnight, which is the previous day
+  // anywhere west of UTC. Read it as a local calendar day.
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const d = dateOnly
+    ? new Date(
+        Number(dateOnly[1]),
+        Number(dateOnly[2]) - 1,
+        Number(dateOnly[3]),
+      )
+    : new Date(value);
   return Number.isNaN(d.getTime()) ? undefined : d;
 }
 
@@ -48,6 +57,8 @@ interface DatePickerProps {
   onChange?: (value: string) => void;
   placeholder?: string;
   className?: string;
+  /** For a <label htmlFor>. */
+  id?: string;
 }
 
 export function DatePicker({
@@ -55,6 +66,7 @@ export function DatePicker({
   onChange,
   placeholder = "Select a date",
   className,
+  id,
 }: DatePickerProps) {
   const selected = toLocalDate(value);
   const [open, setOpen] = React.useState(false);
@@ -100,9 +112,20 @@ export function DatePicker({
     : placeholder;
 
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Root
+      open={open}
+      onOpenChange={(next) => {
+        // Re-open on the selected month, not wherever browsing last left off.
+        if (next) {
+          const base = selected ?? new Date();
+          setView(new Date(base.getFullYear(), base.getMonth(), 1));
+        }
+        setOpen(next);
+      }}
+    >
       <Popover.Trigger asChild>
         <button
+          id={id}
           type="button"
           className={cn(
             "flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#eeff00]",
@@ -110,7 +133,7 @@ export function DatePicker({
             className,
           )}
         >
-          <span>{label}</span>
+          <span className="truncate">{label}</span>
           <CalendarDays className="h-4 w-4 shrink-0 text-[#94a3b8]" />
         </button>
       </Popover.Trigger>
@@ -162,11 +185,11 @@ export function DatePicker({
                     setOpen(false);
                   }}
                   className={cn(
-                    "cursor-pointer rounded-lg py-1.5 text-center text-sm transition",
+                    "cursor-pointer rounded-lg border border-transparent py-1.5 text-center text-sm transition",
                     isSelected(day)
                       ? "bg-[#eeff00] font-bold text-[#0a0c10]"
                       : isToday(day)
-                        ? "border border-[#eeff00]/40 text-[#eeff00]"
+                        ? "border-[#eeff00]/40 text-[#eeff00]"
                         : "text-[#94a3b8] hover:bg-white/10 hover:text-white",
                   )}
                 >

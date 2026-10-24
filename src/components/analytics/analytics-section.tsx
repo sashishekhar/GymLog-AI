@@ -72,10 +72,11 @@ export function AnalyticsSection<T>({
           aria-busy="true"
           aria-label={`Loading ${title}`}
         >
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <Skeleton className="h-20 rounded-2xl" />
-            <Skeleton className="h-20 rounded-2xl" />
-            <Skeleton className="hidden h-20 rounded-2xl sm:block" />
+          {/* Same grid as MiniStatGrid, so nothing jumps when data lands. */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-[5.75rem] rounded-2xl" />
+            ))}
           </div>
           <Skeleton className="h-56 rounded-2xl" />
         </div>

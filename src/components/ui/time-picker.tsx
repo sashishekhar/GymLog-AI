@@ -31,6 +31,24 @@ interface TimePickerProps {
 export function TimePicker({ value, onChange, className }: TimePickerProps) {
   const selected = parseTime(value);
   const [open, setOpen] = React.useState(false);
+  const hoursRef = React.useRef<HTMLDivElement>(null);
+  const minutesRef = React.useRef<HTMLDivElement>(null);
+
+  // Open with the current hour/minute in view (8 p.m. used to need a scroll
+  // to even find). scrollTop, not scrollIntoView, so the page doesn't move.
+  React.useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(() => {
+      for (const list of [hoursRef.current, minutesRef.current]) {
+        const item = list?.querySelector<HTMLElement>("[data-selected]");
+        if (list && item) {
+          list.scrollTop =
+            item.offsetTop - list.clientHeight / 2 + item.clientHeight / 2;
+        }
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
 
   const label = `${selected.hour}:${selected.minute}`;
 
@@ -44,7 +62,7 @@ export function TimePicker({ value, onChange, className }: TimePickerProps) {
             className,
           )}
         >
-          <span>{label}</span>
+          <span className="tabular-nums">{label}</span>
           <Clock className="h-4 w-4 shrink-0 text-[#94a3b8]" />
         </button>
       </Popover.Trigger>
@@ -58,15 +76,17 @@ export function TimePicker({ value, onChange, className }: TimePickerProps) {
             <span className="px-1 pb-1 text-center text-[10px] font-semibold tracking-wider text-[#94a3b8] uppercase">
               Hour
             </span>
-            <div className="max-h-44 space-y-1 overflow-y-auto pr-1">
+            <div
+              ref={hoursRef}
+              className="relative max-h-44 space-y-1 overflow-y-auto pr-1"
+            >
               {HOURS.map((hour) => (
                 <button
                   key={hour}
                   type="button"
-                  onClick={() => {
-                    onChange?.(`${hour}:${selected.minute}`);
-                    setOpen(false);
-                  }}
+                  data-selected={selected.hour === hour || undefined}
+                  // Picking the hour keeps the popover open for the minutes.
+                  onClick={() => onChange?.(`${hour}:${selected.minute}`)}
                   className={cn(
                     "w-full cursor-pointer rounded-lg px-2 py-1 text-center text-sm transition",
                     selected.hour === hour
@@ -83,11 +103,15 @@ export function TimePicker({ value, onChange, className }: TimePickerProps) {
             <span className="px-1 pb-1 text-center text-[10px] font-semibold tracking-wider text-[#94a3b8] uppercase">
               Min
             </span>
-            <div className="max-h-44 space-y-1 overflow-y-auto pr-1">
+            <div
+              ref={minutesRef}
+              className="relative max-h-44 space-y-1 overflow-y-auto pr-1"
+            >
               {MINUTES.map((minute) => (
                 <button
                   key={minute}
                   type="button"
+                  data-selected={selected.minute === minute || undefined}
                   onClick={() => {
                     onChange?.(`${selected.hour}:${minute}`);
                     setOpen(false);

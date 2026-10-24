@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Pencil, Play } from "lucide-react";
+import { Copy, Library, Pencil, Play, Share2 } from "lucide-react";
 
 import { ExerciseSelector } from "@/components/exercises/exercise-selector";
 import { GlassSelect } from "@/components/ui/glass-select";
@@ -12,10 +12,12 @@ import { LoadingDots } from "@/components/ui/loading-dots";
 import { useToast } from "@/components/ui/toast";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ShareLinkDialog } from "@/components/workouts/share-link-dialog";
 import { api, getApiErrorMessage } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 import { RPE_VALUES } from "@/lib/training";
-import { tzOffset } from "@/lib/utils";
+import { enumLabel, toLocalDateKey, tzOffset } from "@/lib/utils";
+import { formatPrescription } from "@/lib/programs";
 
 /** Number inputs: blank means "not set", never 0 (which the API rejects). */
 const optionalNumber = (value: string): number | undefined =>
@@ -58,6 +60,8 @@ type WorkoutTemplate = {
   id: string;
   name: string;
   description: string | null;
+  /** Set while the template's share link is on. */
+  shareCode?: string | null;
   templateExercises: TemplateExercise[];
 };
 
@@ -85,6 +89,9 @@ type WorkoutSession = {
     }>;
   }>;
 };
+
+const plural = (count: number, word: string) =>
+  `${count} ${word}${count === 1 ? "" : "s"}`;
 
 type TemplateExerciseInput = {
   exerciseId: string;
@@ -114,6 +121,11 @@ export function WorkoutWorkspace() {
   >([{ exerciseId: "", order: 1 }]);
   const [templateToDelete, setTemplateToDelete] =
     useState<WorkoutTemplate | null>(null);
+  // An id, not a copy: the dialog reads the template from the query so the
+  // link state updates in place when sharing is turned on or off.
+  const [templateToShareId, setTemplateToShareId] = useState<string | null>(
+    null,
+  );
   // When set, the create-template form is in edit mode for this template id.
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(
     null,
@@ -402,9 +414,9 @@ export function WorkoutWorkspace() {
 
   const groupedSessions = sessions.reduce<Record<string, WorkoutSession[]>>(
     (groups, session) => {
-      const dateKey = session.startedAt
-        ? new Date(session.startedAt).toISOString().slice(0, 10)
-        : new Date().toISOString().slice(0, 10);
+      const dateKey = toLocalDateKey(
+        session.startedAt ? new Date(session.startedAt) : new Date(),
+      );
 
       if (!groups[dateKey]) {
         groups[dateKey] = [];
@@ -417,7 +429,8 @@ export function WorkoutWorkspace() {
   );
 
   const formatDayLabel = (value: string) => {
-    const date = new Date(value);
+    // "YYYY-MM-DD" alone parses as UTC midnight; read it as a local day.
+    const date = new Date(`${value}T00:00:00`);
     return date.toLocaleDateString(undefined, {
       month: "short",
       day: "numeric",
@@ -468,6 +481,25 @@ export function WorkoutWorkspace() {
             <span className="text-sm font-medium text-[#eeff00]">Resume →</span>
           </Link>
         ) : null}
+
+        <Link
+          href="/workouts/programs"
+          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#131921]/60 p-4 backdrop-blur-md transition hover:border-[#eeff00]/30"
+        >
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#eeff00]/15 text-[#eeff00]">
+              <Library className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-white">Programs</p>
+              <p className="text-xs text-[#94a3b8]">
+                Ready-made weekly plans: Push/Pull/Legs, Upper/Lower, 5×5 and
+                more.
+              </p>
+            </div>
+          </div>
+          <span className="text-sm font-medium text-[#eeff00]">Browse →</span>
+        </Link>
 
         <div className="grid gap-6">
           <section className="glass-card p-6">
@@ -573,7 +605,7 @@ export function WorkoutWorkspace() {
               ) : null}
             </div>
             <form className="space-y-4" onSubmit={handleCreateTemplate}>
-              <label className="text-sm font-medium text-white">
+              <label className="block text-sm font-medium text-white">
                 Template name
                 <input
                   value={templateName}
@@ -582,7 +614,7 @@ export function WorkoutWorkspace() {
                   placeholder="Upper body"
                 />
               </label>
-              <label className="text-sm font-medium text-white">
+              <label className="block text-sm font-medium text-white">
                 Description
                 <textarea
                   value={templateDescription}
@@ -607,7 +639,7 @@ export function WorkoutWorkspace() {
                       {templateExercises.length > 1 ? (
                         <button
                           type="button"
-                          className="text-sm text-red-400"
+                          className="cursor-pointer rounded-lg px-2 py-1 text-sm text-red-400 transition hover:bg-red-500/10"
                           onClick={() => removeExerciseRow(index)}
                         >
                           Remove
@@ -776,21 +808,21 @@ export function WorkoutWorkspace() {
               aria-label="Start blank workout"
               className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {startSession.isPending ? <LoadingDots /> : "Start blank workout"}
+              {startSession.isPending && !startSession.variables?.templateId ? (
+                <LoadingDots />
+              ) : (
+                "Start blank workout"
+              )}
             </button>
           </div>
 
           {templates.length === 0 ? (
             <EmptyState
               title="No templates yet"
-              message="Create your first template to start logging structured workouts."
+              message="Start from a ready-made program, or build your own with the form above."
               action={{
-                label: "Create a template",
-                onClick: () => {
-                  document
-                    .getElementById("create-template-form")
-                    ?.scrollIntoView({ behavior: "smooth" });
-                },
+                label: "Browse programs",
+                onClick: () => router.push("/workouts/programs"),
               }}
             />
           ) : (
@@ -801,8 +833,10 @@ export function WorkoutWorkspace() {
                   className="rounded-xl border border-white/10 p-4"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h3 className="text-lg font-semibold">{template.name}</h3>
+                    <div className="min-w-0">
+                      <h3 className="font-heading text-lg font-bold tracking-tight break-words text-white">
+                        {template.name}
+                      </h3>
                       {template.description ? (
                         <p className="mt-1 text-sm text-[#94a3b8]">
                           {template.description}
@@ -820,7 +854,9 @@ export function WorkoutWorkspace() {
                         aria-label="Start workout"
                         className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-60"
                       >
-                        {startSession.isPending ? (
+                        {/* Only the card that was tapped shows the spinner. */}
+                        {startSession.isPending &&
+                        startSession.variables?.templateId === template.id ? (
                           <LoadingDots />
                         ) : (
                           "Start workout"
@@ -842,7 +878,8 @@ export function WorkoutWorkspace() {
                         aria-label="Duplicate template"
                         className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        {duplicateTemplate.isPending ? (
+                        {duplicateTemplate.isPending &&
+                        duplicateTemplate.variables?.id === template.id ? (
                           <LoadingDots />
                         ) : (
                           <>
@@ -850,6 +887,15 @@ export function WorkoutWorkspace() {
                             Duplicate
                           </>
                         )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTemplateToShareId(template.id)}
+                        aria-label="Share template"
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/10"
+                      >
+                        <Share2 className="h-4 w-4" />
+                        {template.shareCode ? "Shared" : "Share"}
                       </button>
                       <button
                         type="button"
@@ -864,17 +910,19 @@ export function WorkoutWorkspace() {
                     {template.templateExercises.map((item) => (
                       <li
                         key={item.id}
-                        className="flex items-center justify-between rounded-lg bg-white/5 px-3 py-2 text-sm"
+                        className="flex items-baseline justify-between gap-3 rounded-lg bg-white/5 px-3 py-2 text-sm"
                       >
-                        <span>{item.exercise.name}</span>
-                        <span className="text-[#94a3b8]">
-                          {item.targetSets ?? "—"} sets ·{" "}
-                          {item.targetRepsMin ?? "—"}-
-                          {item.targetRepsMax ?? "—"} reps
-                          {item.targetRpe != null &&
-                            ` @ RPE ${Number(item.targetRpe)}`}
-                          {item.targetPercent1RM &&
-                            ` · ${item.targetPercent1RM}% of max`}
+                        <span className="min-w-0">{item.exercise.name}</span>
+                        <span className="shrink-0 text-right text-xs text-[#94a3b8] tabular-nums">
+                          {formatPrescription({
+                            sets: item.targetSets,
+                            reps: [item.targetRepsMin, item.targetRepsMax],
+                            rpe:
+                              item.targetRpe != null
+                                ? Number(item.targetRpe)
+                                : null,
+                            percent1RM: item.targetPercent1RM,
+                          })}
                         </span>
                       </li>
                     ))}
@@ -953,7 +1001,9 @@ export function WorkoutWorkspace() {
                                   {session.name}
                                 </h4>
                                 <p className="mt-1 text-sm text-[#94a3b8]">
-                                  {session.status}
+                                  {session.status === "CANCELED"
+                                    ? "Discarded"
+                                    : enumLabel(session.status)}
                                 </p>
                                 {session.notes ? (
                                   <p className="mt-2 text-sm text-[#94a3b8]">
@@ -961,12 +1011,18 @@ export function WorkoutWorkspace() {
                                   </p>
                                 ) : null}
                               </div>
-                              <div className="text-sm text-[#94a3b8]">
+                              <div className="text-sm text-[#94a3b8] tabular-nums sm:text-right">
                                 <p>
-                                  {session.workoutExercises.length} exercise(s)
+                                  {plural(
+                                    session.workoutExercises.length,
+                                    "exercise",
+                                  )}
                                 </p>
-                                <p>{totalSets} set(s)</p>
-                                <p>{totalVolume.toFixed(1)} kg volume</p>
+                                <p>{plural(totalSets, "set")}</p>
+                                <p>
+                                  {Math.round(totalVolume).toLocaleString()} kg
+                                  volume
+                                </p>
                               </div>
                             </div>
                           </div>
@@ -978,6 +1034,14 @@ export function WorkoutWorkspace() {
             </div>
           )}
         </section>
+
+        <ShareLinkDialog
+          kind="template"
+          item={templates.find((t) => t.id === templateToShareId) ?? null}
+          onOpenChange={(open) => {
+            if (!open) setTemplateToShareId(null);
+          }}
+        />
 
         <ConfirmDialog
           open={templateToDelete !== null}

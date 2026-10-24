@@ -103,7 +103,7 @@ function AnalysisSkeleton() {
         <Skeleton className="mb-2 h-4 w-1/4" />
         <Skeleton className="h-4 w-3/4" />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-3">
         {[0, 1, 2].map((i) => (
           <div
             key={i}
@@ -177,9 +177,9 @@ export function DailyAnalysisCard({
         animate={{ opacity: 1, y: 0 }}
         className="glass-card mb-8 p-6"
       >
-        <div className="mb-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="flex size-10 items-center justify-center rounded-xl bg-[#eeff00]/10">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#eeff00]/10">
               <Zap className="h-5 w-5 text-[#eeff00]" />
             </div>
             <div>
@@ -204,9 +204,9 @@ export function DailyAnalysisCard({
         animate={{ opacity: 1, y: 0 }}
         className="glass-card mb-8 p-6"
       >
-        <div className="mb-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="flex size-10 items-center justify-center rounded-xl bg-red-500/10">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-red-500/10">
               <AlertTriangle className="h-5 w-5 text-red-400" />
             </div>
             <div>
@@ -222,8 +222,9 @@ export function DailyAnalysisCard({
             Couldn&apos;t load your daily analysis. Try again later.
           </p>
           <button
+            type="button"
             onClick={() => refetch()}
-            className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10"
           >
             <RefreshCw className="h-4 w-4" />
             Retry
@@ -241,9 +242,9 @@ export function DailyAnalysisCard({
           animate={{ opacity: 1, y: 0 }}
           className="glass-card mb-8 p-6"
         >
-          <div className="mb-4 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="flex size-10 items-center justify-center rounded-xl bg-blue-500/10">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-500/10">
                 <Moon className="h-5 w-5 text-blue-400" />
               </div>
               <div>
@@ -279,9 +280,9 @@ export function DailyAnalysisCard({
         animate={{ opacity: 1, y: 0 }}
         className="glass-card mb-8 p-6"
       >
-        <div className="mb-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="flex size-10 items-center justify-center rounded-xl bg-[#eeff00]/10">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#eeff00]/10">
               <Zap className="h-5 w-5 text-[#eeff00]" />
             </div>
             <div>
@@ -316,9 +317,9 @@ export function DailyAnalysisCard({
       animate={{ opacity: 1, y: 0 }}
       className="glass-card mb-8 p-6"
     >
-      <div className="mb-6 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-[#eeff00]/10">
+      <div className="mb-6 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#eeff00]/10">
             <Zap className="h-5 w-5 text-[#eeff00]" />
           </div>
           <div>
@@ -331,7 +332,7 @@ export function DailyAnalysisCard({
         <button
           onClick={handleRefresh}
           aria-label="Refresh analysis"
-          className="flex size-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#94a3b8] transition hover:border-white/20 hover:text-white"
+          className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#94a3b8] transition hover:border-white/20 hover:text-white"
         >
           <RefreshCw
             className="h-4 w-4"
@@ -351,7 +352,7 @@ export function DailyAnalysisCard({
       </div>
 
       {/* Three-column grid: Strengths, Areas for Improvement, Recommendations */}
-      <div className="mb-6 grid gap-4 sm:grid-cols-1 lg:grid-cols-3">
+      <div className="mb-6 grid gap-4 lg:grid-cols-3">
         <AnalysisItem
           icon={<TrendingUp className="h-4 w-4" />}
           title="Strengths"

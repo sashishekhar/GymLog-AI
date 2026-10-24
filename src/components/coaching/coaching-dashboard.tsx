@@ -183,8 +183,7 @@ function confidenceBadge(c: DeloadData["confidence"]) {
     case "low":
       return {
         label: "Low",
-        classes:
-          "border-gray-500/30 bg-gray-500/10 text-gray-600 text-gray-400",
+        classes: "border-gray-500/30 bg-gray-500/10 text-gray-400",
       };
   }
 }
@@ -211,20 +210,21 @@ function CoachCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="glass-card p-6">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div>
+    <section className="glass-card p-5 sm:p-6">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
           <h2 className="font-heading text-xl font-bold tracking-tight text-white">
             {title}
           </h2>
           <p className="mt-1 text-sm text-[#94a3b8]">{description}</p>
         </div>
         <button
+          type="button"
           onClick={onTrigger}
           disabled={isLoading}
           aria-busy={isLoading}
           aria-label={enabled ? "Refresh" : buttonLabel}
-          className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-[#EEFF00] px-5 py-2.5 text-sm font-bold text-[#0a0c10] shadow-md shadow-[#EEFF00]/10 transition-all hover:bg-[#EEFF00]/90 disabled:cursor-not-allowed disabled:opacity-60"
+          className="glass-button-lime inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 self-start px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isLoading ? <LoadingDots /> : enabled ? "Refresh" : buttonLabel}
         </button>
@@ -237,7 +237,7 @@ function CoachCard({
 function IdleState({ label }: { label: string }) {
   return (
     <div className="rounded-xl border border-dashed border-white/10 p-4 text-sm text-[#94a3b8]">
-      Click <strong>{label}</strong> to generate insights.
+      Tap <strong>{label}</strong> to generate insights.
     </div>
   );
 }
@@ -350,7 +350,7 @@ export function CoachingDashboard() {
         </div>
 
         {/* Stat cards */}
-        <div className="mb-4 grid gap-4 md:grid-cols-3 xl:grid-cols-6">
+        <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-6">
           <StatCard
             label="Weekly analysis"
             value={
@@ -469,8 +469,8 @@ function StatCard({
   hint: string;
 }) {
   return (
-    <div className="glass-card p-5">
-      <p className="text-xs font-semibold tracking-widest text-[#EEFF00] uppercase">
+    <div className="glass-card p-4 sm:p-5">
+      <p className="text-xs font-semibold tracking-wider text-[#EEFF00] uppercase">
         {label}
       </p>
       <p className="font-heading mt-2 text-2xl font-bold text-white">{value}</p>
@@ -497,7 +497,7 @@ function WeeklyAnalysisView({ data }: { data: WeeklyAnalysis }) {
             </p>
             <ul className="space-y-1">
               {data.strengths.map((s, i) => (
-                <li key={i} className="text-sm text-emerald-300">
+                <li key={i} className="pl-3 -indent-3 text-sm text-emerald-300">
                   • {s}
                 </li>
               ))}
@@ -511,7 +511,7 @@ function WeeklyAnalysisView({ data }: { data: WeeklyAnalysis }) {
             </p>
             <ul className="space-y-1">
               {data.weaknesses.map((w, i) => (
-                <li key={i} className="text-sm text-amber-300">
+                <li key={i} className="pl-3 -indent-3 text-sm text-amber-300">
                   • {w}
                 </li>
               ))}
@@ -532,8 +532,8 @@ function WeeklyAnalysisView({ data }: { data: WeeklyAnalysis }) {
         </div>
         <div className="rounded-xl border border-white/10 bg-white/5 p-3">
           <p className="text-xs text-[#94a3b8]">Intensity</p>
-          <p className="mt-1 text-lg font-semibold">
-            {data.intensityAssessment.slice(0, 30)}
+          <p className="mt-1 text-sm leading-snug font-semibold">
+            {data.intensityAssessment}
           </p>
         </div>
       </div>
@@ -544,7 +544,7 @@ function WeeklyAnalysisView({ data }: { data: WeeklyAnalysis }) {
           </p>
           <ul className="space-y-1">
             {data.recommendations.map((r, i) => (
-              <li key={i} className="text-sm text-blue-300">
+              <li key={i} className="pl-3 -indent-3 text-sm text-blue-300">
                 • {r}
               </li>
             ))}
@@ -648,7 +648,7 @@ function DeloadView({ data }: { data: DeloadData }) {
   const badge = confidenceBadge(data.confidence);
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2">
         <span
           className={`rounded-full border px-3 py-1 text-sm font-medium ${data.recommendDeload ? "border-red-500/30 bg-red-500/10 text-red-400" : "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"}`}
         >
@@ -811,7 +811,7 @@ function MonthlySummaryView({ data }: { data: MonthlySummaryData }) {
           </p>
           <ul className="space-y-1">
             {data.recommendations.map((r, i) => (
-              <li key={i} className="text-sm text-blue-300">
+              <li key={i} className="pl-3 -indent-3 text-sm text-blue-300">
                 • {r}
               </li>
             ))}

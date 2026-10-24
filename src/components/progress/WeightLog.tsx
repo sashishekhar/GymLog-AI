@@ -119,6 +119,12 @@ const WeightLog = () => {
   };
 
   const latestWeight = weightLogs?.[0];
+  const shortDate = (value: string) =>
+    new Date(value).toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
 
   return (
     <div className="space-y-6 p-4">
@@ -136,7 +142,7 @@ const WeightLog = () => {
           </div>
           <div className="rounded-lg border border-white/10 bg-[#131921]/60 px-3 py-2 text-sm text-[#94a3b8]">
             {latestWeight
-              ? new Date(latestWeight.loggedAt).toLocaleDateString()
+              ? shortDate(latestWeight.loggedAt)
               : "Add your first log"}
           </div>
         </div>
@@ -149,7 +155,9 @@ const WeightLog = () => {
           className="space-y-4 rounded-2xl border border-white/10 bg-[#131921]/60 p-5 backdrop-blur-md"
         >
           <div className="space-y-1">
-            <h2 className="text-xl font-semibold">Log weight</h2>
+            <h2 className="font-heading text-xl font-bold tracking-tight text-white">
+              Log weight
+            </h2>
             <p className="text-sm text-[#94a3b8]">
               Capture today’s reading and jot a note if needed.
             </p>
@@ -178,7 +186,7 @@ const WeightLog = () => {
 
           <div>
             <label
-              htmlFor="loggedAt"
+              htmlFor="weight-loggedAt"
               className="block text-sm font-medium text-white"
             >
               Date
@@ -188,6 +196,7 @@ const WeightLog = () => {
               name="loggedAt"
               render={({ field }) => (
                 <DatePicker
+                  id="weight-loggedAt"
                   value={field.value}
                   onChange={field.onChange}
                   className="mt-1"
@@ -203,13 +212,13 @@ const WeightLog = () => {
 
           <div>
             <label
-              htmlFor="notes"
+              htmlFor="weight-notes"
               className="block text-sm font-medium text-white"
             >
               Notes
             </label>
             <textarea
-              id="notes"
+              id="weight-notes"
               {...register("notes")}
               rows={3}
               className={`mt-1 ${inputClasses}`}
@@ -232,7 +241,9 @@ const WeightLog = () => {
             <>
               <div className="rounded-2xl border border-white/10 bg-[#131921]/60 p-4 backdrop-blur-md">
                 <div className="mb-3">
-                  <h3 className="text-lg font-semibold">Weight trend</h3>
+                  <h3 className="font-heading text-lg font-bold tracking-tight text-white">
+                    Weight trend
+                  </h3>
                   <p className="mt-1 text-sm text-[#94a3b8]">
                     A quick view of your recent history.
                   </p>
@@ -242,8 +253,10 @@ const WeightLog = () => {
               <div className="rounded-2xl border border-white/10 bg-[#131921]/60 p-4 backdrop-blur-md">
                 <div className="mb-3 flex items-center justify-between">
                   <div>
-                    <h3 className="text-lg font-semibold">Recent entries</h3>
-                    <p className="text-sm text-[#94a3b8]">
+                    <h3 className="font-heading text-lg font-bold tracking-tight text-white">
+                      Recent entries
+                    </h3>
+                    <p className="mt-1 text-sm text-[#94a3b8]">
                       Latest measurements in reverse order.
                     </p>
                   </div>
@@ -252,10 +265,10 @@ const WeightLog = () => {
                   {weightLogs.map((log: WeightLogEntry) => (
                     <div
                       key={log.id}
-                      className="flex items-center justify-between rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
+                      className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
                     >
-                      <span>{new Date(log.loggedAt).toLocaleDateString()}</span>
-                      <span className="flex items-center gap-3">
+                      <span>{shortDate(log.loggedAt)}</span>
+                      <span className="flex items-center gap-2">
                         <span className="font-medium">
                           {Number(log.weightKg).toFixed(1)} kg
                         </span>
@@ -263,8 +276,8 @@ const WeightLog = () => {
                           type="button"
                           onClick={() => setToDelete(log)}
                           disabled={deleteMutation.isPending}
-                          aria-label={`Delete weight entry from ${new Date(log.loggedAt).toLocaleDateString()}`}
-                          className="cursor-pointer text-[#94a3b8] transition hover:text-red-400 disabled:opacity-50"
+                          aria-label={`Delete weight entry from ${shortDate(log.loggedAt)}`}
+                          className="-my-1 -mr-1.5 cursor-pointer rounded-lg p-1.5 text-[#94a3b8] transition hover:bg-red-500/10 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -298,7 +311,7 @@ const WeightLog = () => {
         title="Delete this weigh-in?"
         description={
           toDelete
-            ? `${Number(toDelete.weightKg).toFixed(1)} kg on ${new Date(toDelete.loggedAt).toLocaleDateString()} will be removed from your history and charts.`
+            ? `${Number(toDelete.weightKg).toFixed(1)} kg on ${shortDate(toDelete.loggedAt)} will be removed from your history and charts.`
             : undefined
         }
         confirmLabel="Delete"

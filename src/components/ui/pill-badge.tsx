@@ -14,7 +14,7 @@ export function PillBadge({
   return (
     <span
       className={cn(
-        "inline-block rounded-full px-3 py-1 text-[10px] font-bold tracking-wider uppercase",
+        "inline-flex items-center rounded-full px-3 py-1 text-[10px] font-bold tracking-wider uppercase",
         variant === "lime" &&
           "border border-[#eeff00]/30 bg-[#eeff00]/15 text-[#eeff00]",
         variant === "purple" &&

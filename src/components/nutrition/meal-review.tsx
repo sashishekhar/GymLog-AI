@@ -153,7 +153,7 @@ export function MealReview({
                     onClick={() => remove(item.key)}
                     disabled={disabled || items.length === 1}
                     aria-label={`Remove ${item.name}`}
-                    className="shrink-0 cursor-pointer text-[#94a3b8] transition hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-30"
+                    className="-m-1 shrink-0 cursor-pointer rounded-lg p-1 text-[#94a3b8] transition hover:bg-red-500/10 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-30"
                   >
                     <X className="h-4 w-4" />
                   </button>

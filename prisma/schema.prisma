@@ -74,25 +74,39 @@ enum DayOfWeek {
 }
 
 model User {
-  id               String            @id @default(cuid())
-  externalId       String?           @unique
-  email            String            @unique
-  name             String?
-  imageUrl         String?
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
-  exercises        Exercise[]
-  foods            Food[]
-  meals            Meal[]
-  bodyMeasurements BodyMeasurement[]
-  weightLogs       WeightLog[]
-  workoutSessions  WorkoutSession[]
-  workoutTemplates WorkoutTemplate[]
-  weeklyRoutines   WeeklyRoutine[]
-  exerciseNotes    ExerciseNote[]
-  savedMeals       SavedMeal[]
-  injuries         Injury[]
-  deloads          Deload[]
+  id                String             @id @default(cuid())
+  externalId        String?            @unique
+  email             String             @unique
+  name              String?
+  imageUrl          String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  exercises         Exercise[]
+  foods             Food[]
+  meals             Meal[]
+  bodyMeasurements  BodyMeasurement[]
+  weightLogs        WeightLog[]
+  workoutSessions   WorkoutSession[]
+  workoutTemplates  WorkoutTemplate[]
+  weeklyRoutines    WeeklyRoutine[]
+  exerciseNotes     ExerciseNote[]
+  savedMeals        SavedMeal[]
+  injuries          Injury[]
+  deloads           Deload[]
+  excludedExercises ExcludedExercise[]
+}
+
+/// The "Never include" list on the Programs page: library exercise names whose
+/// programs are hidden. Its own table (not a column on User) so every request
+/// that loads the user doesn't depend on it.
+model ExcludedExercise {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
 }
 
 model Exercise {
@@ -143,6 +157,9 @@ model WorkoutTemplate {
   name              String
   description       String?
   isArchived        Boolean            @default(false)
+  /// Unguessable code behind a share link (/share/<code>). Anyone signed in
+  /// with the link can import a copy; null = not shared (or link turned off).
+  shareCode         String?            @unique
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
   user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -160,6 +177,9 @@ model WeeklyRoutine {
   isActive   Boolean      @default(false)
   startDay   DayOfWeek    @default(MONDAY)
   summaryDay DayOfWeek    @default(SUNDAY)
+  /// Unguessable code behind a share link (/share/routine/<code>). Importing
+  /// copies the week and its workouts; null = not shared.
+  shareCode  String?      @unique
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
   user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)

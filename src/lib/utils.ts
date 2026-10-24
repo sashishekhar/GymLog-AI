@@ -30,3 +30,9 @@ export function toLocalDateKey(date: Date): string {
 export function tzOffset(): number {
   return new Date().getTimezoneOffset();
 }
+
+/** A database enum for display: "IN_PROGRESS" → "In progress". */
+export function enumLabel(value: string): string {
+  const words = value.toLowerCase().replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}

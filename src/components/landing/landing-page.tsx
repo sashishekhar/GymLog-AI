@@ -439,7 +439,7 @@ function Hero({ scrollTo }: { scrollTo: (id: string) => void }) {
         >
           <Link
             href="/sign-up"
-            className="glass-button-lime inline-flex items-center gap-2 px-8 py-4 text-sm font-bold"
+            className="glass-button-lime inline-flex items-center gap-2 rounded-2xl px-8 py-4 text-sm font-bold"
           >
             Get started free
             <ArrowRight className="h-4 w-4" />
@@ -781,7 +781,7 @@ function CoachingShowcase({ scrollTo }: { scrollTo: (id: string) => void }) {
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
               <Link
                 href="/sign-up"
-                className="glass-button-lime inline-flex items-center gap-2 px-6 py-3.5 text-sm font-bold"
+                className="glass-button-lime inline-flex items-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-bold"
               >
                 Try AI coaching
                 <ArrowRight className="h-4 w-4" />
@@ -983,20 +983,18 @@ function Pricing() {
               }`}
             >
               {plan.highlighted && (
-                <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-[#eeff00] px-3 py-1 text-xs font-bold text-[#0a0c10]">
+                <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-[#eeff00] px-3 py-1 text-xs font-bold whitespace-nowrap text-[#0a0c10]">
                   FREE FOR A LIMITED TIME
                 </span>
               )}
               <h3 className="font-heading text-lg font-bold text-white">
                 {plan.name}
               </h3>
-              <div className="mt-3 flex items-end gap-1.5">
+              <div className="mt-3 flex items-baseline gap-1.5">
                 <span className="font-heading text-3xl font-bold text-white">
                   {plan.price}
                 </span>
-                <span className="mb-1 text-sm text-[#94a3b8]">
-                  {plan.period}
-                </span>
+                <span className="text-sm text-[#94a3b8]">{plan.period}</span>
               </div>
               <p className="mt-2 text-sm text-[#94a3b8]">{plan.description}</p>
 
@@ -1016,7 +1014,7 @@ function Pricing() {
                 href="/sign-up"
                 className={`mt-7 inline-flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-bold ${
                   plan.highlighted
-                    ? "glass-button-lime"
+                    ? "glass-button-lime rounded-2xl"
                     : "rounded-2xl border border-white/12 bg-white/5 text-white transition hover:bg-white/10"
                 }`}
               >
@@ -1125,7 +1123,7 @@ function FinalCta() {
 
             <Link
               href="/sign-up"
-              className="glass-button-lime mt-8 inline-flex items-center justify-center gap-2 px-8 py-4 text-sm font-bold"
+              className="glass-button-lime mt-8 inline-flex items-center justify-center gap-2 rounded-2xl px-8 py-4 text-sm font-bold"
             >
               Get started
               <ArrowRight className="h-4 w-4" />

@@ -272,6 +272,31 @@ const exercises: ExerciseDef[] = [
     mechanic: "COMPOUND",
     equipment: "Bodyweight",
   },
+  // ── No-equipment basics (added for the Home Bodyweight program) ──
+  {
+    name: "Bodyweight Squat",
+    primaryMuscleGroup: "Quads",
+    category: "BODYWEIGHT",
+    force: "PUSH",
+    mechanic: "COMPOUND",
+    equipment: "Bodyweight",
+  },
+  {
+    name: "Bodyweight Lunge",
+    primaryMuscleGroup: "Quads",
+    category: "BODYWEIGHT",
+    force: "PUSH",
+    mechanic: "COMPOUND",
+    equipment: "Bodyweight",
+  },
+  {
+    name: "Inverted Row",
+    primaryMuscleGroup: "Back",
+    category: "BODYWEIGHT",
+    force: "PULL",
+    mechanic: "COMPOUND",
+    equipment: "Bodyweight",
+  },
 
   // ── Quads / Legs ──
   {
@@ -794,6 +819,9 @@ const SECONDARY_MUSCLES: Record<string, string[]> = {
   Shrug: ["Back"],
   "Upright Row": ["Biceps"],
   "Pike Push-ups": ["Triceps"],
+  "Bodyweight Squat": ["Glutes", "Hamstrings"],
+  "Bodyweight Lunge": ["Glutes", "Hamstrings"],
+  "Inverted Row": ["Biceps", "Shoulders"],
   Squat: ["Glutes", "Hamstrings", "Core"],
   "Front Squat": ["Glutes", "Core"],
   "Goblet Squat": ["Glutes", "Core"],

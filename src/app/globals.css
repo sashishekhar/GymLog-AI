@@ -48,52 +48,58 @@ body {
   color: var(--text-primary);
 }
 
-/* ── Glass utilities (plain CSS classes) ── */
-.glass-card {
-  background: rgba(19, 25, 33, 0.65);
-  backdrop-filter: blur(16px) saturate(180%);
-  -webkit-backdrop-filter: blur(16px) saturate(180%);
-  border: 1px solid var(--glass-border);
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
-  border-radius: 1.5rem;
-}
+/* ── Glass utilities ──
+   In the components layer so a utility on the same element wins (e.g.
+   `rounded-full` on a lime button). Unlayered, these beat every Tailwind
+   class and silently ignored them. */
+@layer components {
+  .glass-card {
+    background: rgba(19, 25, 33, 0.65);
+    backdrop-filter: blur(16px) saturate(180%);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    border: 1px solid var(--glass-border);
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+    border-radius: 1.5rem;
+  }
 
-.glass-card-hover {
-  background: rgba(19, 25, 33, 0.65);
-  backdrop-filter: blur(16px) saturate(180%);
-  border: 1px solid var(--glass-border);
-  border-radius: 1.5rem;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
+  .glass-card-hover {
+    background: rgba(19, 25, 33, 0.65);
+    backdrop-filter: blur(16px) saturate(180%);
+    border: 1px solid var(--glass-border);
+    border-radius: 1.5rem;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
 
-.glass-card-hover:hover {
-  background: rgba(26, 31, 43, 0.7);
-  box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.5);
-  transform: translateY(-2px);
-}
+  .glass-card-hover:hover {
+    background: rgba(26, 31, 43, 0.7);
+    box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.5);
+    transform: translateY(-2px);
+  }
 
-.glass-nav {
-  background: rgba(10, 12, 16, 0.72);
-  backdrop-filter: blur(16px) saturate(120%);
-  -webkit-backdrop-filter: blur(16px) saturate(120%);
-  border: 1px solid var(--glass-border);
-}
+  .glass-nav {
+    background: rgba(10, 12, 16, 0.72);
+    backdrop-filter: blur(16px) saturate(120%);
+    -webkit-backdrop-filter: blur(16px) saturate(120%);
+    border: 1px solid var(--glass-border);
+  }
 
-.glass-button-lime {
-  background: rgba(238, 255, 0, 0.9);
-  color: #0a0c10;
-  backdrop-filter: blur(100px);
-  border: 1px solid rgba(238, 255, 0, 0.5);
-  box-shadow: 0 0 20px rgba(238, 255, 0, 0.05);
-  font-weight: 700;
-  border-radius: 1rem;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
+  .glass-button-lime {
+    background: rgba(238, 255, 0, 0.9);
+    color: #0a0c10;
+    backdrop-filter: blur(100px);
+    border: 1px solid rgba(238, 255, 0, 0.5);
+    box-shadow: 0 0 20px rgba(238, 255, 0, 0.05);
+    font-weight: 700;
+    /* rounded-xl, like the secondary buttons it sits next to. */
+    border-radius: 0.75rem;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
 
-.glass-button-lime:hover {
-  background: #eeff00;
-  box-shadow: 0 0 24px rgba(238, 255, 0, 0.15);
-  transform: translateY(-2px);
+  .glass-button-lime:hover:not(:disabled) {
+    background: #eeff00;
+    box-shadow: 0 0 24px rgba(238, 255, 0, 0.15);
+    transform: translateY(-2px);
+  }
 }
 
 /* ── Clerk auth card: keep it centered, never full-bleed ──
@@ -222,7 +228,8 @@ body {
 :focus-visible {
   outline: 2px solid var(--accent-lime);
   outline-offset: 2px;
-  border-radius: 0.25rem;
+  /* No border-radius here: the outline already follows the element's own
+     corners, and overriding it squared off every focused pill and button. */
 }
 
 /* ── Accessibility: honor reduced-motion preference ──

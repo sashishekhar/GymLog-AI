@@ -11,6 +11,7 @@ import { useToast } from "@/components/ui/toast";
 import { NameDialog } from "@/components/ui/name-dialog";
 import { api, getApiErrorMessage } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
+import { enumLabel } from "@/lib/utils";
 
 interface Exercise {
   id: string;
@@ -141,8 +142,9 @@ export function ExerciseLibrary() {
             Exercise library
           </h1>
           <p className="max-w-2xl text-sm leading-7 text-[#94a3b8] sm:text-base">
-            Browse {exercises.length} exercises across 13 muscle groups. Use the
-            search and filters to find what you need.
+            Browse {exercises.length} exercises across{" "}
+            {new Set(exercises.map((ex) => ex.primaryMuscleGroup)).size} muscle
+            groups. Use the search and filters to find what you need.
           </p>
         </div>
 
@@ -166,7 +168,10 @@ export function ExerciseLibrary() {
             <GlassSelect
               value={categoryFilter}
               onChange={setCategoryFilter}
-              options={categories.map((c) => ({ value: c, label: c }))}
+              options={categories.map((c) => ({
+                value: c,
+                label: c === "All" ? c : enumLabel(c),
+              }))}
             />
           </div>
           <div className="w-full sm:w-48">
@@ -179,7 +184,7 @@ export function ExerciseLibrary() {
               options={muscleGroups.map((m) => ({ value: m, label: m }))}
             />
           </div>
-          <p className="shrink-0 pb-1 text-sm text-[#94a3b8]">
+          <p className="shrink-0 text-sm text-[#94a3b8] sm:pb-3">
             {filtered.length} exercises
           </p>
         </div>
@@ -205,14 +210,14 @@ export function ExerciseLibrary() {
             {filtered.map((ex) => (
               <div
                 key={ex.id}
-                className="rounded-2xl border border-white/10 bg-[#131921]/60 p-5 backdrop-blur-md"
+                className="flex flex-col rounded-2xl border border-white/10 bg-[#131921]/60 p-5 backdrop-blur-md"
               >
                 <div className="mb-3 flex items-start justify-between gap-2">
-                  <h3 className="font-heading text-lg font-bold tracking-tight text-white">
+                  <h3 className="font-heading min-w-0 text-lg font-bold tracking-tight break-words text-white">
                     {ex.name}
                   </h3>
                   {!ex.isPublic && (
-                    <span className="shrink-0 rounded-full border border-[#eeff00]/20 bg-[#eeff00]/10 px-2 py-0.5 text-[10px] font-medium text-[#eeff00]">
+                    <span className="mt-1 shrink-0 rounded-full border border-[#eeff00]/20 bg-[#eeff00]/10 px-2 py-0.5 text-[10px] font-medium text-[#eeff00]">
                       Custom
                     </span>
                   )}
@@ -222,7 +227,7 @@ export function ExerciseLibrary() {
                     {ex.primaryMuscleGroup}
                   </span>
                   <span className="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[#94a3b8]">
-                    {ex.category}
+                    {enumLabel(ex.category)}
                   </span>
                   {ex.equipment && (
                     <span className="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[#94a3b8]">
@@ -231,16 +236,16 @@ export function ExerciseLibrary() {
                   )}
                   {ex.force && (
                     <span className="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[#94a3b8]">
-                      {ex.force}
+                      {enumLabel(ex.force)}
                     </span>
                   )}
                   {ex.mechanic && (
                     <span className="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[#94a3b8]">
-                      {ex.mechanic}
+                      {enumLabel(ex.mechanic)}
                     </span>
                   )}
                 </div>
-                <div className="flex gap-3 border-t border-white/5 pt-3">
+                <div className="mt-auto flex gap-4 border-t border-white/5 pt-3">
                   <button
                     type="button"
                     onClick={() => openAction("clone", ex)}

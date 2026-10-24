@@ -85,18 +85,21 @@ export function GlassSelectSearchable({
         <Popover.Content
           sideOffset={6}
           align="start"
-          className="z-50 max-h-96 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl border border-white/10 bg-[#131921]/95 p-2 shadow-2xl backdrop-blur-xl"
+          className="z-50 max-h-96 max-w-[calc(100vw-1.5rem)] min-w-[var(--radix-popover-trigger-width)] overflow-hidden rounded-2xl border border-white/10 bg-[#131921]/95 p-2 shadow-2xl backdrop-blur-xl"
         >
           {/* Search Input */}
           <div className="relative mb-2">
-            {/* <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#94a3b8]" /> */}
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#94a3b8]"
+              aria-hidden
+            />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="Search exercises..."
-              className="flex w-full rounded-xl border border-white/10 bg-white/5 px-1 py-2 text-sm text-white backdrop-blur-sm outline-none placeholder:text-[#64748b] focus:border-[#eeff00]"
+              className="flex w-full rounded-xl border border-white/10 bg-white/5 py-2 pr-3 pl-9 text-sm text-white backdrop-blur-sm outline-none placeholder:text-[#64748b] focus:border-[#eeff00]"
               autoFocus
             />
           </div>
@@ -124,7 +127,6 @@ export function GlassSelectSearchable({
               ))}
             </div>
           )}
-          <Popover.Arrow className="fill-[#131921]" />
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

@@ -3,6 +3,7 @@
 import React, { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { SkeletonCard } from "@/components/ui/skeleton";
+import { formatKg } from "@/lib/workout-logging";
 
 interface PR {
   reps: number;
@@ -58,7 +59,7 @@ const PRs: React.FC<PRsProps> = ({ exerciseId }) => {
               Best record
             </p>
             <p className="font-heading mt-1 text-lg font-bold text-white">
-              {bestRecord.weight.toFixed(0)} kg
+              {formatKg(bestRecord.weight)} kg
             </p>
             <p className="text-sm text-[#94a3b8]">at {bestRecord.reps} reps</p>
           </div>
@@ -82,7 +83,7 @@ const PRs: React.FC<PRsProps> = ({ exerciseId }) => {
                   scope="col"
                   className="px-5 py-3 text-left text-xs font-semibold tracking-[0.24em] text-[#94a3b8] uppercase"
                 >
-                  Weight (kg)
+                  Weight
                 </th>
               </tr>
             </thead>
@@ -93,7 +94,7 @@ const PRs: React.FC<PRsProps> = ({ exerciseId }) => {
                     {pr.reps}
                   </td>
                   <td className="px-5 py-4 text-sm text-[#94a3b8]">
-                    {Number(pr._max.weightKg ?? 0).toFixed(0)} kg
+                    {formatKg(Number(pr._max.weightKg ?? 0))} kg
                   </td>
                 </tr>
               ))}

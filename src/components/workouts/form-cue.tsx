@@ -74,7 +74,7 @@ export function FormCue({ exerciseId }: { exerciseId: string }) {
           placeholder="e.g. Brace first, drive through the heels, bar over mid-foot"
           className="w-full rounded-xl border border-white/10 bg-[#131921]/60 px-3 py-2 text-sm text-white outline-none placeholder:text-[#475569] focus:border-[#eeff00]"
         />
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs text-[#94a3b8]">
             {draft.length}/{MAX_CUE} · leave empty to remove
           </span>
@@ -119,14 +119,14 @@ export function FormCue({ exerciseId }: { exerciseId: string }) {
         className="mt-0.5 h-4 w-4 shrink-0 text-[#eeff00]"
         aria-label="Pinned form cue"
       />
-      <p className="flex-1 text-sm leading-relaxed whitespace-pre-line text-white">
+      <p className="min-w-0 flex-1 text-sm leading-relaxed break-words whitespace-pre-line text-white">
         {data.cue}
       </p>
       <button
         type="button"
         onClick={startEditing}
         aria-label="Edit form cue"
-        className="shrink-0 cursor-pointer text-[#94a3b8] transition hover:text-[#eeff00]"
+        className="-m-1 shrink-0 cursor-pointer rounded-lg p-1 text-[#94a3b8] transition hover:bg-white/5 hover:text-[#eeff00]"
       >
         <Pencil className="h-3.5 w-3.5" />
       </button>
