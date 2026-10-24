@@ -524,6 +524,8 @@ describe("share links", () => {
           userId: "sharer",
           isPublic: false,
           name: "Tempo Bench",
+          demoKey: "bench-press",
+          videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
           category: "STRENGTH",
           primaryMuscleGroup: "Chest",
           secondaryMuscles: [],
@@ -635,6 +637,9 @@ describe("share links", () => {
       expect(tempoCopy).toMatchObject({
         isPublic: false,
         equipment: "Barbell",
+        // Its demo photos and video travel with it.
+        demoKey: "bench-press",
+        videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
       });
 
       // The source is untouched.

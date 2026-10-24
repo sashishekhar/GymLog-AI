@@ -144,6 +144,8 @@ const TEMPLATE_SELECT = {
           force: true,
           mechanic: true,
           instructions: true,
+          demoKey: true,
+          videoUrl: true,
         },
       },
     },
@@ -183,6 +185,8 @@ function previewTemplate(template: SourceTemplate, viewerId: string) {
       name: item.exercise.name,
       primaryMuscleGroup: item.exercise.primaryMuscleGroup,
       equipment: item.exercise.equipment,
+      demoKey: item.exercise.demoKey,
+      videoUrl: item.exercise.videoUrl,
       // A custom exercise the viewer doesn't have yet gets copied on import.
       custom: !item.exercise.isPublic && item.exercise.userId !== viewerId,
       targetSets: item.targetSets,
@@ -353,6 +357,8 @@ async function copyTemplates(
         force: exercise.force,
         mechanic: exercise.mechanic,
         instructions: exercise.instructions,
+        demoKey: exercise.demoKey,
+        videoUrl: exercise.videoUrl,
       },
       select: { id: true },
     });

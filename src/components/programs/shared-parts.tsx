@@ -2,6 +2,10 @@
 
 import Link from "next/link";
 
+import {
+  DemoThumb,
+  useExerciseInfo,
+} from "@/components/exercises/exercise-info";
 import { PillBadge } from "@/components/ui/pill-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatPrescription } from "@/lib/programs";
@@ -12,6 +16,8 @@ export interface SharedExercise {
   name: string;
   primaryMuscleGroup: string;
   equipment: string | null;
+  demoKey?: string | null;
+  videoUrl?: string | null;
   custom: boolean;
   targetSets: number | null;
   targetRepsMin: number | null;
@@ -26,6 +32,7 @@ export function SharedExerciseList({
 }: {
   exercises: SharedExercise[];
 }) {
+  const showExerciseInfo = useExerciseInfo();
   return (
     <ul className="space-y-2">
       {exercises.map((exercise, index) => (
@@ -33,12 +40,19 @@ export function SharedExerciseList({
           key={`${exercise.name}-${index}`}
           className="rounded-xl bg-white/5 px-4 py-3 text-sm"
         >
-          <div className="flex items-start justify-between gap-3">
-            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-semibold text-white">
-              <span className="min-w-0 break-words">{exercise.name}</span>
-              {exercise.custom ? <PillBadge>Custom</PillBadge> : null}
-            </span>
-            <span className="shrink-0 pt-0.5 text-xs text-[#94a3b8] tabular-nums">
+          <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => showExerciseInfo(exercise)}
+              className="flex min-w-0 cursor-pointer items-center gap-2.5 text-left font-semibold text-white transition hover:text-[#eeff00]"
+            >
+              <DemoThumb exercise={exercise} className="size-8" />
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="min-w-0 break-words">{exercise.name}</span>
+                {exercise.custom ? <PillBadge>Custom</PillBadge> : null}
+              </span>
+            </button>
+            <span className="shrink-0 text-xs text-[#94a3b8] tabular-nums">
               {formatPrescription({
                 sets: exercise.targetSets,
                 reps: [exercise.targetRepsMin, exercise.targetRepsMax],
@@ -47,12 +61,13 @@ export function SharedExerciseList({
               })}
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-[#94a3b8]">
+          {/* Indented to line up with the name, past the 32px photo. */}
+          <p className="mt-0.5 pl-[2.625rem] text-xs text-[#94a3b8]">
             {exercise.primaryMuscleGroup}
             {exercise.equipment ? ` · ${exercise.equipment}` : ""}
           </p>
           {exercise.notes ? (
-            <p className="mt-1 text-xs break-words text-[#cbd5e1]">
+            <p className="mt-1 pl-[2.625rem] text-xs break-words text-[#cbd5e1]">
               {exercise.notes}
             </p>
           ) : null}

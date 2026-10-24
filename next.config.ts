@@ -57,6 +57,11 @@ const nextConfig: NextConfig = {
         protocol: "https",
         hostname: "www.gstatic.com",
       },
+      {
+        // Exercise video thumbnails (the tap-to-play facade).
+        protocol: "https",
+        hostname: "i.ytimg.com",
+      },
     ],
   },
 };

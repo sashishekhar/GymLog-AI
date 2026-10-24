@@ -11,6 +11,7 @@ import {
 import {
   Check,
   ChevronDown,
+  CircleHelp,
   CloudOff,
   Flag,
   Loader2,
@@ -28,6 +29,7 @@ import { LoadingDots } from "@/components/ui/loading-dots";
 import { useToast } from "@/components/ui/toast";
 import { ApiError, api, getApiErrorMessage } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
+import { demoFrameUrl, demoKeyFor, hasDemoPhotos } from "@/lib/exercise-demos";
 import { buildSetUpdatePayload } from "@/lib/training";
 import { cn, toLocalDateKey } from "@/lib/utils";
 import {
@@ -40,6 +42,7 @@ import {
   upcomingPlannedSets,
   type LoggedValues,
 } from "@/lib/workout-logging";
+import { useExerciseInfo } from "@/components/exercises/exercise-info";
 import { FormCue } from "@/components/workouts/form-cue";
 import { RpePicker } from "@/components/workouts/rpe-picker";
 import { NextSetSuggestion } from "@/components/workouts/next-set-suggestion";
@@ -93,6 +96,11 @@ type WorkoutExercise = {
     id: string;
     name: string;
     equipment?: string | null;
+    primaryMuscleGroup?: string | null;
+    secondaryMuscles?: string[] | null;
+    demoKey?: string | null;
+    videoUrl?: string | null;
+    isPublic?: boolean;
   };
   sets: WorkoutSet[];
 };
@@ -188,6 +196,22 @@ export function ActiveWorkoutSession({
   const [now, setNow] = useState(() => Date.now());
 
   const rest = useRestTimer(session.id);
+  const showExerciseInfo = useExerciseInfo();
+
+  // Warm the cache with today's demo photos, so "How to" opens instantly
+  // mid-set even on a weak gym signal (the service worker keeps them).
+  const demoKeys = session.workoutExercises
+    .map((we) => demoKeyFor(we.exercise))
+    .filter(hasDemoPhotos)
+    .join(",");
+  useEffect(() => {
+    for (const key of demoKeys.split(",").filter(Boolean)) {
+      for (const frame of [0, 1] as const) {
+        const image = new window.Image();
+        image.src = demoFrameUrl(key, frame);
+      }
+    }
+  }, [demoKeys]);
   const wake = useWakeLock(session.status === "IN_PROGRESS");
   const syncing = useIsMutating({ mutationKey: logKey });
 
@@ -773,13 +797,25 @@ export function ActiveWorkoutSession({
           aria-labelledby="current-exercise"
           className="space-y-4 rounded-2xl border border-white/10 bg-[#131921]/60 p-4 backdrop-blur-md"
         >
-          <div className="flex items-baseline justify-between gap-3">
+          <div className="flex items-start gap-2">
             <h3
               id="current-exercise"
-              className="font-heading min-w-0 text-xl leading-tight font-bold tracking-tight text-white"
+              className="font-heading min-w-0 flex-1 pt-0.5 text-xl leading-tight font-bold tracking-tight text-white"
             >
               {selectedExercise.exercise.name}
             </h3>
+            <button
+              type="button"
+              onClick={() =>
+                showExerciseInfo(selectedExercise.exercise, {
+                  restEndsAt: rest.timer?.endsAt ?? null,
+                })
+              }
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-semibold text-white transition hover:border-[#eeff00]/40 hover:text-[#eeff00]"
+            >
+              <CircleHelp className="h-3.5 w-3.5" aria-hidden />
+              How to
+            </button>
             <span className="shrink-0 rounded-full bg-white/5 px-2.5 py-1 text-xs font-semibold text-[#94a3b8] tabular-nums">
               {selectedExercise.sets.length}
               {selectedExercise.targetSets

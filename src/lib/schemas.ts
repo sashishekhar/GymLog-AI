@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { RPE_VALUES } from "@/lib/training";
 import { INJURY_REGIONS } from "@/lib/injuries";
+import { canonicalYouTubeUrl, parseYouTubeUrl } from "@/lib/youtube";
 import { DELOAD_INTENSITY_CUTS, DELOAD_VOLUME_CUTS } from "@/lib/deload";
 
 /**
@@ -166,9 +167,33 @@ const exerciseNameSchema = z
 
 /** PATCH /api/exercises/[id] — edit a custom exercise. Every field optional,
  *  but at least one must be present. */
+/**
+ * A YouTube link for the owner's own exercise. Stored in canonical form; ""
+ * or null removes it. Only YouTube is accepted — it's the only thing the app
+ * will ever put in a video player.
+ */
+export const youtubeLinkSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .nullable()
+  .transform((value, ctx) => {
+    if (!value) return null;
+    const ref = parseYouTubeUrl(value);
+    if (!ref) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Paste a YouTube link (youtube.com or youtu.be)",
+      });
+      return z.NEVER;
+    }
+    return canonicalYouTubeUrl(ref);
+  });
+
 export const updateExerciseSchema = z
   .object({
     name: exerciseNameSchema.optional(),
+    videoUrl: youtubeLinkSchema.optional(),
     primaryMuscleGroup: nameField("Primary muscle group", 50).optional(),
     category: z
       .enum(["STRENGTH", "CARDIO", "MOBILITY", "BODYWEIGHT", "OTHER"])
@@ -183,10 +208,22 @@ export const updateExerciseSchema = z
 /** POST /api/exercises/[id]/clone — the copy needs its own name. */
 export const cloneExerciseSchema = z.object({ name: exerciseNameSchema });
 
-/** PUT /api/exercises/[id]/note — a personal form cue. Empty clears it. */
-export const exerciseNoteSchema = z.object({
-  cue: z.string().trim().max(280, "Keep the cue under 280 characters"),
-});
+/**
+ * PUT /api/exercises/[id]/note — the user's own notes on an exercise: a form
+ * cue and/or their pick of video. Send either or both; "" / null clears one.
+ */
+export const exerciseNoteSchema = z
+  .object({
+    cue: z
+      .string()
+      .trim()
+      .max(280, "Keep the cue under 280 characters")
+      .optional(),
+    videoUrl: youtubeLinkSchema.optional(),
+  })
+  .refine((data) => data.cue !== undefined || data.videoUrl !== undefined, {
+    message: "Nothing to update",
+  });
 
 // ── Nutrition ────────────────────────────────────────────────────────────────
 

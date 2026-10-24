@@ -14,6 +14,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dialog } from "radix-ui";
 
+import {
+  DemoThumb,
+  useExerciseInfo,
+} from "@/components/exercises/exercise-info";
 import { ExcludeDialog } from "@/components/programs/exclude-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingDots } from "@/components/ui/loading-dots";
@@ -160,6 +164,7 @@ function ProgramCard({
   /** Its exercises that are on the user's never-include list. */
   excluded?: string[];
 }) {
+  const showExerciseInfo = useExerciseInfo();
   return (
     <article
       className={cn(
@@ -220,10 +225,17 @@ function ProgramCard({
                     key={exercise.name}
                     className="rounded-lg bg-white/5 px-3 py-2 text-sm"
                   >
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="min-w-0 text-white">
-                        {exercise.name}
-                      </span>
+                    <div className="flex items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          showExerciseInfo({ name: exercise.name })
+                        }
+                        className="flex min-w-0 cursor-pointer items-center gap-2.5 text-left text-white transition hover:text-[#eeff00]"
+                      >
+                        <DemoThumb exercise={exercise} className="size-8" />
+                        <span className="min-w-0">{exercise.name}</span>
+                      </button>
                       <span className="shrink-0 text-xs text-[#94a3b8] tabular-nums">
                         {formatPrescription({
                           sets: exercise.sets,

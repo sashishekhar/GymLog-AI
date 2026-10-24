@@ -8,6 +8,7 @@ import { FloatingNav } from "@/components/navigation/floating-nav";
 import { MobileNav } from "@/components/navigation/mobile-nav";
 import { LandingGuard } from "@/components/navigation/landing-guard";
 import { ToastProvider } from "@/components/ui/toast";
+import { ExerciseInfoProvider } from "@/components/exercises/exercise-info";
 import { Analytics } from "@vercel/analytics/next";
 
 const inter = Inter({
@@ -47,7 +48,8 @@ export default function RootLayout({
         >
           <Providers>
             <ToastProvider>
-              {children}
+              {/* The "How to" sheet: any screen can open it for an exercise. */}
+              <ExerciseInfoProvider>{children}</ExerciseInfoProvider>
               <LandingGuard>
                 <FloatingNav />
                 <MobileNav />

@@ -20,11 +20,18 @@ type Row = {
   force: string | null;
   mechanic: string | null;
   instructions: string | null;
+  demoKey?: string | null;
+  videoUrl?: string | null;
 };
 
 const state = vi.hoisted(() => ({
   exercises: [] as Row[],
-  notes: [] as Array<{ userId: string; exerciseId: string; cue: string }>,
+  notes: [] as Array<{
+    userId: string;
+    exerciseId: string;
+    cue: string | null;
+    videoUrl?: string | null;
+  }>,
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -306,5 +313,126 @@ describe("/api/exercises/[id]/note", () => {
     expect(
       (await send(putNote, "their-secret", "PUT", { cue: "hi" })).status,
     ).toBe(404);
+  });
+});
+
+describe("exercise demos and videos", () => {
+  it("attaches a YouTube link to the user's own exercise, stored canonically", async () => {
+    const res = await send(patchExercise, "my-squat", "PATCH", {
+      videoUrl: "https://youtu.be/dQw4w9WgXcQ?t=42",
+    });
+    expect(res.status).toBe(200);
+    expect(state.exercises.find((e) => e.id === "my-squat")!.videoUrl).toBe(
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s",
+    );
+  });
+
+  it("refuses anything that isn't a YouTube link", async () => {
+    const res = await send(patchExercise, "my-squat", "PATCH", {
+      videoUrl: "https://evil.example/video",
+    });
+    expect(res.status).toBe(400);
+    expect(state.exercises.find((e) => e.id === "my-squat")!.videoUrl).toBe(
+      undefined,
+    );
+  });
+
+  it("removes the link with null", async () => {
+    state.exercises.find((e) => e.id === "my-squat")!.videoUrl =
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    const res = await send(patchExercise, "my-squat", "PATCH", {
+      videoUrl: null,
+    });
+    expect(res.status).toBe(200);
+    expect(state.exercises.find((e) => e.id === "my-squat")!.videoUrl).toBe(
+      null,
+    );
+  });
+
+  it("can't attach a video to a library exercise", async () => {
+    const res = await send(patchExercise, "public-bench", "PATCH", {
+      videoUrl: "https://youtu.be/dQw4w9WgXcQ",
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("READ_ONLY");
+  });
+
+  it("a clone keeps the original's demo photos and video", async () => {
+    state.exercises.find((e) => e.id === "public-bench")!.demoKey =
+      "bench-press";
+    const res = await send(cloneExercise, "public-bench", "POST", {
+      name: "Tempo Bench",
+    });
+    expect(res.status).toBe(201);
+    const clone = state.exercises.find((e) => e.name === "Tempo Bench")!;
+    expect(clone).toMatchObject({ demoKey: "bench-press", isPublic: false });
+
+    state.exercises.find((e) => e.id === "my-squat")!.videoUrl =
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    await send(cloneExercise, "my-squat", "POST", { name: "Pin Squat" });
+    expect(state.exercises.find((e) => e.name === "Pin Squat")!.videoUrl).toBe(
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    );
+  });
+});
+
+describe("your own video for any exercise", () => {
+  const video = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+  const readNote = async (id: string) =>
+    (await send(getNote, id, "GET")).json();
+
+  it("saves your pick for a library exercise and keeps your cue", async () => {
+    await send(putNote, "public-bench", "PUT", { cue: "Tuck the elbows" });
+    const put = await send(putNote, "public-bench", "PUT", {
+      videoUrl: "https://youtu.be/dQw4w9WgXcQ",
+    });
+    expect(put.status).toBe(200);
+    expect(await readNote("public-bench")).toMatchObject({
+      cue: "Tuck the elbows",
+      videoUrl: video,
+    });
+  });
+
+  it("clearing the cue keeps the video; clearing both deletes the note", async () => {
+    await send(putNote, "public-bench", "PUT", {
+      cue: "Tuck the elbows",
+      videoUrl: video,
+    });
+    await send(putNote, "public-bench", "PUT", { cue: "" });
+    expect(await readNote("public-bench")).toMatchObject({
+      cue: null,
+      videoUrl: video,
+    });
+    await send(putNote, "public-bench", "PUT", { videoUrl: null });
+    expect(state.notes).toHaveLength(0);
+    expect(await readNote("public-bench")).toMatchObject({
+      cue: null,
+      videoUrl: null,
+    });
+  });
+
+  it("rejects anything but YouTube, and an empty update", async () => {
+    expect(
+      (
+        await send(putNote, "public-bench", "PUT", {
+          videoUrl: "https://evil.example/x",
+        })
+      ).status,
+    ).toBe(400);
+    expect((await send(putNote, "public-bench", "PUT", {})).status).toBe(400);
+    expect(state.notes).toHaveLength(0);
+  });
+
+  it("a clone carries your video over with your cue", async () => {
+    await send(putNote, "public-bench", "PUT", {
+      cue: "Tuck the elbows",
+      videoUrl: video,
+    });
+    await send(cloneExercise, "public-bench", "POST", { name: "Spoto Press" });
+    const clone = state.exercises.find((e) => e.name === "Spoto Press")!;
+    expect(state.notes.find((n) => n.exerciseId === clone.id)).toMatchObject({
+      cue: "Tuck the elbows",
+      videoUrl: video,
+    });
   });
 });

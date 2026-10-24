@@ -120,6 +120,11 @@ model Exercise {
   force              ExerciseForce?
   mechanic           ExerciseMechanic?
   instructions       String?
+  /// Which start/end photos and steps to show (src/lib/exercise-demos.ts).
+  /// Set on library rows; clones and imported copies inherit it.
+  demoKey            String?
+  /// A YouTube link the owner attached to their own exercise.
+  videoUrl           String?
   isPublic           Boolean            @default(false)
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
@@ -141,7 +146,9 @@ model ExerciseNote {
   id         String   @id @default(cuid())
   userId     String
   exerciseId String
-  cue        String
+  cue        String?
+  /// The user's own pick of video for this exercise; beats the curated one.
+  videoUrl   String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)

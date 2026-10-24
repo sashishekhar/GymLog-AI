@@ -6,6 +6,10 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Library, Pencil, Play, Share2 } from "lucide-react";
 
+import {
+  DemoThumb,
+  useExerciseInfo,
+} from "@/components/exercises/exercise-info";
 import { ExerciseSelector } from "@/components/exercises/exercise-selector";
 import { GlassSelect } from "@/components/ui/glass-select";
 import { LoadingDots } from "@/components/ui/loading-dots";
@@ -41,6 +45,9 @@ type Exercise = {
   equipment: string | null;
   instructions: string | null;
   isPublic: boolean;
+  secondaryMuscles?: string[];
+  demoKey?: string | null;
+  videoUrl?: string | null;
 };
 
 type TemplateExercise = {
@@ -131,6 +138,7 @@ export function WorkoutWorkspace() {
     null,
   );
   const toast = useToast();
+  const showExerciseInfo = useExerciseInfo();
 
   // The exercises/templates/sessions queries back every read on the page.
   // Sessions feeds the history timeline AND the resume banner (which finds the
@@ -910,9 +918,19 @@ export function WorkoutWorkspace() {
                     {template.templateExercises.map((item) => (
                       <li
                         key={item.id}
-                        className="flex items-baseline justify-between gap-3 rounded-lg bg-white/5 px-3 py-2 text-sm"
+                        className="flex items-center justify-between gap-3 rounded-lg bg-white/5 px-3 py-2 text-sm"
                       >
-                        <span className="min-w-0">{item.exercise.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => showExerciseInfo(item.exercise)}
+                          className="flex min-w-0 cursor-pointer items-center gap-2.5 text-left transition hover:text-[#eeff00]"
+                        >
+                          <DemoThumb
+                            exercise={item.exercise}
+                            className="size-8"
+                          />
+                          <span className="min-w-0">{item.exercise.name}</span>
+                        </button>
                         <span className="shrink-0 text-right text-xs text-[#94a3b8] tabular-nums">
                           {formatPrescription({
                             sets: item.targetSets,

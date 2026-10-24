@@ -6,6 +6,7 @@
 
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
+import { LIBRARY_DEMO_KEYS } from "@/lib/exercise-demos";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error("DATABASE_URL is not set");
@@ -869,6 +870,7 @@ async function main() {
       userId: null,
       secondaryMuscles: SECONDARY_MUSCLES[ex.name] ?? [],
       equipment: ex.equipment ?? null,
+      demoKey: LIBRARY_DEMO_KEYS[ex.name] ?? null,
     })),
   });
 

@@ -3,7 +3,11 @@
 import { useState, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { Copy, Pencil } from "lucide-react";
+import { CircleHelp, Copy, Pencil } from "lucide-react";
+import {
+  DemoThumb,
+  useExerciseInfo,
+} from "@/components/exercises/exercise-info";
 import { GlassSelect } from "@/components/ui/glass-select";
 import { SkeletonChart } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -22,6 +26,9 @@ interface Exercise {
   force: string | null;
   mechanic: string | null;
   isPublic: boolean;
+  secondaryMuscles?: string[];
+  demoKey?: string | null;
+  videoUrl?: string | null;
 }
 
 /** Which dialog is open, for which exercise. */
@@ -66,6 +73,7 @@ export function ExerciseLibrary() {
 
   const toast = useToast();
   const queryClient = useQueryClient();
+  const showExerciseInfo = useExerciseInfo();
   const [action, setAction] = useState<NameAction>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -212,8 +220,20 @@ export function ExerciseLibrary() {
                 key={ex.id}
                 className="flex flex-col rounded-2xl border border-white/10 bg-[#131921]/60 p-5 backdrop-blur-md"
               >
-                <div className="mb-3 flex items-start justify-between gap-2">
-                  <h3 className="font-heading min-w-0 text-lg font-bold tracking-tight break-words text-white">
+                <div className="mb-3 flex items-start gap-3">
+                  <button
+                    type="button"
+                    onClick={() => showExerciseInfo(ex)}
+                    aria-label={`How to do ${ex.name}`}
+                    className="shrink-0 cursor-pointer rounded-xl transition hover:opacity-80"
+                  >
+                    <DemoThumb
+                      exercise={ex}
+                      className="size-14 rounded-xl"
+                      videoBadge
+                    />
+                  </button>
+                  <h3 className="font-heading min-w-0 flex-1 pt-0.5 text-lg leading-snug font-bold tracking-tight break-words text-white">
                     {ex.name}
                   </h3>
                   {!ex.isPublic && (
@@ -245,7 +265,15 @@ export function ExerciseLibrary() {
                     </span>
                   )}
                 </div>
-                <div className="mt-auto flex gap-4 border-t border-white/5 pt-3">
+                <div className="mt-auto flex flex-wrap gap-x-4 gap-y-2 border-t border-white/5 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => showExerciseInfo(ex)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 text-sm text-[#94a3b8] transition hover:text-[#eeff00]"
+                  >
+                    <CircleHelp className="h-3.5 w-3.5" aria-hidden />
+                    How to
+                  </button>
                   <button
                     type="button"
                     onClick={() => openAction("clone", ex)}

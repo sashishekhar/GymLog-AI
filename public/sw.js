@@ -42,9 +42,15 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Production build assets have content hashes in their names, so a cached
-  // copy can never be stale — cache first. Not in dev: names there are stable.
-  if (url.pathname.startsWith("/_next/static/") && !DEV_HOST) {
+  // Cache first, but only where a URL's content can never change:
+  // - production build assets have content hashes in their names;
+  // - exercise demo photos live in a versioned folder (/exercise-media/v1/),
+  //   bumped whenever the photos change.
+  // Not on a dev server, where chunk names are stable across edits.
+  const immutable =
+    url.pathname.startsWith("/_next/static/") ||
+    url.pathname.startsWith("/exercise-media/");
+  if (immutable && !DEV_HOST) {
     event.respondWith(
       caches.match(request).then(
         (cached) =>

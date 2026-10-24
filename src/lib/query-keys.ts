@@ -46,6 +46,8 @@ export const queryKeys = {
   injuries: ["injuries"] as const,
   /** Current and upcoming deload weeks. */
   deloads: ["deloads"] as const,
+  /** Step-by-step text for every exercise demo (a lazily loaded chunk). */
+  demoSteps: ["demoSteps"] as const,
   /** The Programs page "never include" exercise list (on the account). */
   excludedExercises: ["excludedExercises"] as const,
   /** The user's saved "regular meals" (composer chips + autocomplete). */

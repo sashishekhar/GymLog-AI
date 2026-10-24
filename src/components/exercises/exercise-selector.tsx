@@ -4,6 +4,7 @@ import { useState, useMemo, useId } from "react";
 import { Popover } from "radix-ui";
 import { ChevronDown, Search } from "lucide-react";
 
+import { DemoThumb } from "@/components/exercises/exercise-info";
 import { cn } from "@/lib/utils";
 
 export interface ExerciseOption {
@@ -12,6 +13,7 @@ export interface ExerciseOption {
   primaryMuscleGroup: string;
   category: string;
   isPublic: boolean;
+  demoKey?: string | null;
 }
 
 interface ExerciseSelectorProps {
@@ -142,11 +144,15 @@ export function ExerciseSelector({
                             setSearch("");
                           }}
                           className={cn(
-                            "flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-left text-sm text-white transition hover:bg-white/5",
+                            "flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-2 text-left text-sm text-white transition hover:bg-white/5",
                             isSelected && "bg-white/10 font-medium",
                           )}
                         >
-                          <span className="min-w-0 truncate">{ex.name}</span>
+                          <span className="flex min-w-0 items-center gap-3">
+                            {/* A face for the name: beginners pick by picture. */}
+                            <DemoThumb exercise={ex} className="size-8" />
+                            <span className="truncate">{ex.name}</span>
+                          </span>
                           {!ex.isPublic && (
                             <span className="shrink-0 rounded-full border border-[#EEFF00]/20 bg-[#EEFF00]/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#EEFF00] uppercase">
                               Custom

@@ -12,7 +12,7 @@ import {
 /**
  * Copies an exercise (public or the user's own) into a new user-owned one,
  * e.g. "Bench Press" → "Tempo Bench Press". The copy keeps the muscles,
- * equipment and form cue but none of the history: it is a separate
+ * equipment, demo, video and form cue but none of the history: it is a separate
  * exerciseId, so its progress is tracked on its own.
  */
 export const POST = withApi(async (request, { params }) => {
@@ -43,17 +43,26 @@ export const POST = withApi(async (request, { params }) => {
         force: source.force,
         mechanic: source.mechanic,
         instructions: source.instructions,
+        // A variation shows the original's photos, steps and video.
+        demoKey: source.demoKey,
+        videoUrl: source.videoUrl,
       },
     });
 
-    // Carry the user's pinned cue over — a variation usually shares it.
+    // Carry the user's pinned cue and video over — a variation usually
+    // shares them.
     const note = await tx.exerciseNote.findUnique({
       where: { userId_exerciseId: { userId: user.id, exerciseId: id } },
-      select: { cue: true },
+      select: { cue: true, videoUrl: true },
     });
     if (note) {
       await tx.exerciseNote.create({
-        data: { userId: user.id, exerciseId: created.id, cue: note.cue },
+        data: {
+          userId: user.id,
+          exerciseId: created.id,
+          cue: note.cue,
+          videoUrl: note.videoUrl,
+        },
       });
     }
     return created;

@@ -6,7 +6,16 @@ import { exerciseNoteSchema } from "@/lib/schemas";
 import { withApi } from "@/lib/api-helpers";
 import { findUsableExercise } from "@/lib/exercise-ownership";
 
-/** The user's pinned form cue for an exercise, or `{ cue: null }`. */
+/**
+ * The user's own notes on an exercise: a pinned form cue and their pick of
+ * video (it beats the curated one). Personal: never shared or copied to
+ * anyone else.
+ */
+
+const EMPTY = { cue: null, videoUrl: null, updatedAt: null };
+const SELECT = { cue: true, videoUrl: true, updatedAt: true } as const;
+
+/** GET → { cue, videoUrl, updatedAt }, all null when there is no note. */
 export const GET = withApi(async (_request, { params }) => {
   const { id } = await params;
   const user = await getCurrentUser();
@@ -14,20 +23,22 @@ export const GET = withApi(async (_request, { params }) => {
 
   const note = await db.exerciseNote.findUnique({
     where: { userId_exerciseId: { userId: user.id, exerciseId: id } },
-    select: { cue: true, updatedAt: true },
+    select: SELECT,
   });
 
-  return NextResponse.json({
-    cue: note?.cue ?? null,
-    updatedAt: note?.updatedAt ?? null,
-  });
+  return NextResponse.json(note ?? EMPTY);
 });
 
-/** Sets the cue. An empty cue deletes it. */
+/**
+ * PUT { cue?, videoUrl? } — updates whichever is sent and keeps the other.
+ * When both end up empty the note is deleted.
+ */
 export const PUT = withApi(async (request, { params }) => {
   const { id } = await params;
   const user = await getCurrentUser();
-  const parsed = exerciseNoteSchema.safeParse(await request.json());
+  const parsed = exerciseNoteSchema.safeParse(
+    await request.json().catch(() => null),
+  );
 
   if (!parsed.success) {
     return NextResponse.json(
@@ -38,19 +49,32 @@ export const PUT = withApi(async (request, { params }) => {
 
   await findUsableExercise(user.id, id);
   const key = { userId_exerciseId: { userId: user.id, exerciseId: id } };
+  const existing = await db.exerciseNote.findUnique({
+    where: key,
+    select: SELECT,
+  });
 
-  if (parsed.data.cue === "") {
+  const cue =
+    parsed.data.cue !== undefined
+      ? parsed.data.cue || null
+      : (existing?.cue ?? null);
+  const videoUrl =
+    parsed.data.videoUrl !== undefined
+      ? parsed.data.videoUrl
+      : (existing?.videoUrl ?? null);
+
+  if (!cue && !videoUrl) {
     await db.exerciseNote.deleteMany({
       where: { userId: user.id, exerciseId: id },
     });
-    return NextResponse.json({ cue: null, updatedAt: null });
+    return NextResponse.json(EMPTY);
   }
 
   const note = await db.exerciseNote.upsert({
     where: key,
-    create: { userId: user.id, exerciseId: id, cue: parsed.data.cue },
-    update: { cue: parsed.data.cue },
-    select: { cue: true, updatedAt: true },
+    create: { userId: user.id, exerciseId: id, cue, videoUrl },
+    update: { cue, videoUrl },
+    select: SELECT,
   });
 
   return NextResponse.json(note);
