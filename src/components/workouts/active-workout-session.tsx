@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useIsMutating,
   useMutation,
@@ -8,6 +8,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { motion } from "framer-motion";
 import {
   Check,
   ChevronDown,
@@ -15,6 +16,7 @@ import {
   CloudOff,
   Flag,
   Loader2,
+  Menu,
   Pause,
   Pencil,
   Play,
@@ -43,6 +45,7 @@ import {
   type LoggedValues,
 } from "@/lib/workout-logging";
 import { useExerciseInfo } from "@/components/exercises/exercise-info";
+import { useMobileNav } from "@/components/navigation/mobile-nav";
 import { FormCue } from "@/components/workouts/form-cue";
 import { RpePicker } from "@/components/workouts/rpe-picker";
 import { NextSetSuggestion } from "@/components/workouts/next-set-suggestion";
@@ -181,6 +184,10 @@ export function ActiveWorkoutSession({
   const [pendingRpe, setPendingRpe] = useState<number | null>(null);
   const [pendingNotes, setPendingNotes] = useState("");
   const [showNote, setShowNote] = useState(false);
+  // After "Log set", bring the next set's editor to the middle of the screen.
+  // Done after the re-render (the new done row pushes the editor down).
+  const currentSetRef = useRef<HTMLLIElement>(null);
+  const centerNextSet = useRef(false);
   const [addOpen, setAddOpen] = useState(session.workoutExercises.length === 0);
   const [selectedExerciseToAddId, setSelectedExerciseToAddId] = useState("");
   const [editingSetId, setEditingSetId] = useState<string | null>(null);
@@ -197,6 +204,7 @@ export function ActiveWorkoutSession({
 
   const rest = useRestTimer(session.id);
   const showExerciseInfo = useExerciseInfo();
+  const { open: menuOpen, setOpen: setMenuOpen } = useMobileNav();
 
   // Warm the cache with today's demo photos, so "How to" opens instantly
   // mid-set even on a weak gym signal (the service worker keeps them).
@@ -298,6 +306,46 @@ export function ActiveWorkoutSession({
   const selectedExercise = workoutExercises.find(
     (e) => e.id === selectedExerciseId,
   );
+
+  // The switcher lists what's left first; an exercise moves to the end once
+  // its planned sets are done. Original order within each group, and an
+  // exercise without a set target never counts as done.
+  const sliderOrder = useMemo(() => {
+    const complete = (we: (typeof workoutExercises)[number]) =>
+      Boolean(we.targetSets) && we.sets.length >= we.targetSets!;
+    return [
+      ...workoutExercises.filter((we) => !complete(we)),
+      ...workoutExercises.filter(complete),
+    ];
+  }, [workoutExercises]);
+  const sliderKey = sliderOrder.map((we) => we.id).join(",");
+
+  // Keep the selected chip in view when it moves (finishing the current
+  // exercise sends it to the end). Scrolls only the slider, never the page,
+  // so it can't interrupt the scroll to the next set.
+  const sliderRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const slider = sliderRef.current;
+    const chip = slider?.querySelector<HTMLElement>(
+      `[data-exercise-id="${selectedExerciseId}"]`,
+    );
+    if (!slider || !chip) return;
+    const left = chip.offsetLeft;
+    const right = left + chip.offsetWidth;
+    if (
+      left >= slider.scrollLeft &&
+      right <= slider.scrollLeft + slider.clientWidth
+    ) {
+      return;
+    }
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    slider.scrollTo({
+      left: Math.max(0, left - 16),
+      behavior: reduceMotion ? "auto" : "smooth",
+    });
+  }, [selectedExerciseId, sliderKey]);
 
   const { data: previousPerformance } = useQuery<PreviousPerformance>({
     queryKey: queryKeys.previousPerformance(
@@ -469,6 +517,7 @@ export function ActiveWorkoutSession({
     setPendingNotes("");
     setShowNote(false);
     rest.start(selectedExercise.exercise.id, selectedExercise.exercise.name);
+    centerNextSet.current = true;
 
     logSetMutation.mutate({
       workoutExerciseId: selectedExercise.id,
@@ -619,6 +668,20 @@ export function ActiveWorkoutSession({
     previous: previousValues,
   });
   const nextSetNumber = (selectedExercise?.sets.length ?? 0) + 1;
+
+  // Runs once the logged set is on screen (the optimistic row bumps the
+  // count), so the scroll lands on the editor's new position.
+  useEffect(() => {
+    if (!centerNextSet.current) return;
+    centerNextSet.current = false;
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    currentSetRef.current?.scrollIntoView({
+      behavior: reduceMotion ? "auto" : "smooth",
+      block: "center",
+    });
+  }, [nextSetNumber]);
   const plannedDone =
     selectedExercise?.targetSets != null &&
     selectedExercise.sets.length >= selectedExercise.targetSets;
@@ -632,59 +695,72 @@ export function ActiveWorkoutSession({
   return (
     <div className="mb-28 space-y-4">
       {/* ── Pinned bar: workout + exercise switcher (any order) ── */}
+      {/* Full width, with the phone menu button inside it (this page hides
+          the floating one, which used to sit on the bar's border). */}
       <div className="sticky top-2 z-30 rounded-2xl border border-white/10 bg-[#0a0c10]/95 px-4 pt-3 pb-2 shadow-2xl backdrop-blur-xl sm:top-3">
-        {/* The right 56px stays clear on phones: the floating menu button sits
-            there once this bar is pinned to the top. Everything is
-            left-aligned so nothing ends up floating in that gap. */}
-        <div className="min-w-0 pr-14 sm:pr-0">
-          <h2 className="font-heading truncate text-lg font-bold tracking-tight text-white">
-            {session.name}
-          </h2>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#94a3b8]">
-            {elapsed !== null && (
-              <span className="font-semibold text-white tabular-nums">
-                {formatElapsed(elapsed)}
-              </span>
-            )}
-            {session.status === "PAUSED" && (
-              <span className="text-amber-300">Paused</span>
-            )}
-            {wake.supported && (
-              <button
-                type="button"
-                onClick={() => wake.setEnabled(!wake.enabled)}
-                aria-pressed={wake.enabled}
-                title={wake.enabled ? "Screen stays on" : "Screen can sleep"}
-                className={cn(
-                  "inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition",
-                  wake.enabled
-                    ? "border-[#eeff00]/30 bg-[#eeff00]/10 text-[#eeff00]"
-                    : "border-white/10 bg-white/5 text-[#94a3b8]",
-                )}
-              >
-                <Sun className="h-3 w-3" aria-hidden />
-                {wake.enabled ? "Screen on" : "Screen off"}
-              </button>
-            )}
-            {syncing > 0 && (
-              <span className="inline-flex items-center gap-1 text-[#eeff00]">
-                {online ? (
-                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
-                ) : (
-                  <CloudOff className="h-3 w-3" aria-hidden />
-                )}
-                {online
-                  ? `Saving ${syncing} set${syncing === 1 ? "" : "s"}`
-                  : `${syncing} set${syncing === 1 ? "" : "s"} will sync when online`}
-              </span>
-            )}
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="font-heading truncate text-lg font-bold tracking-tight text-white">
+              {session.name}
+            </h2>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#94a3b8]">
+              {elapsed !== null && (
+                <span className="font-semibold text-white tabular-nums">
+                  {formatElapsed(elapsed)}
+                </span>
+              )}
+              {session.status === "PAUSED" && (
+                <span className="text-amber-300">Paused</span>
+              )}
+              {wake.supported && (
+                <button
+                  type="button"
+                  onClick={() => wake.setEnabled(!wake.enabled)}
+                  aria-pressed={wake.enabled}
+                  title={wake.enabled ? "Screen stays on" : "Screen can sleep"}
+                  className={cn(
+                    "inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition",
+                    wake.enabled
+                      ? "border-[#eeff00]/30 bg-[#eeff00]/10 text-[#eeff00]"
+                      : "border-white/10 bg-white/5 text-[#94a3b8]",
+                  )}
+                >
+                  <Sun className="h-3 w-3" aria-hidden />
+                  {wake.enabled ? "Screen on" : "Screen off"}
+                </button>
+              )}
+              {syncing > 0 && (
+                <span className="inline-flex items-center gap-1 text-[#eeff00]">
+                  {online ? (
+                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
+                  ) : (
+                    <CloudOff className="h-3 w-3" aria-hidden />
+                  )}
+                  {online
+                    ? `Saving ${syncing} set${syncing === 1 ? "" : "s"}`
+                    : `${syncing} set${syncing === 1 ? "" : "s"} will sync when online`}
+                </span>
+              )}
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-label="Open navigation menu"
+            aria-expanded={menuOpen}
+            className="-mt-0.5 -mr-1 flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-white/5 text-white transition hover:bg-white/10 sm:hidden"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
         </div>
 
         {/* Exercise switcher: swipe sideways, no visible scrollbar (it sat
             right under the pills), right edge fades to show there's more. */}
-        <div className="no-scrollbar fade-x mt-3 flex snap-x gap-2 overflow-x-auto pt-0.5 pb-1.5">
-          {workoutExercises.map((exercise) => {
+        <div
+          ref={sliderRef}
+          className="no-scrollbar fade-x relative mt-3 flex snap-x gap-2 overflow-x-auto pt-0.5 pb-1.5"
+        >
+          {sliderOrder.map((exercise) => {
             const done = exercise.sets.length;
             const target = exercise.targetSets;
             const complete = target ? done >= target : false;
@@ -695,13 +771,20 @@ export function ActiveWorkoutSession({
                 ? `${done}/${target}`
                 : done || null;
             return (
-              <button
+              // `layout` slides a chip to its new place when it moves to the
+              // end. transition-colors (not `transition`): a CSS transform
+              // transition would fight the layout animation.
+              <motion.button
                 key={exercise.id}
+                layout="position"
+                transition={{ type: "spring", stiffness: 500, damping: 40 }}
+                whileTap={{ scale: 0.95 }}
+                data-exercise-id={exercise.id}
                 type="button"
                 onClick={() => setSelectedExerciseId(exercise.id)}
                 aria-pressed={selected}
                 className={cn(
-                  "inline-flex shrink-0 cursor-pointer snap-start items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm whitespace-nowrap transition active:scale-95",
+                  "inline-flex shrink-0 cursor-pointer snap-start items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm whitespace-nowrap transition-colors",
                   selected
                     ? "border-[#eeff00] bg-[#eeff00] font-semibold text-[#0a0c10]"
                     : complete
@@ -724,7 +807,7 @@ export function ActiveWorkoutSession({
                     {count}
                   </span>
                 )}
-              </button>
+              </motion.button>
             );
           })}
           <button
@@ -795,7 +878,7 @@ export function ActiveWorkoutSession({
       {selectedExercise ? (
         <section
           aria-labelledby="current-exercise"
-          className="space-y-4 rounded-2xl border border-white/10 bg-[#131921]/60 p-4 backdrop-blur-md"
+          className="space-y-4 rounded-2xl border border-white/10 bg-[#131921]/60 p-3 backdrop-blur-md sm:p-4"
         >
           <div className="flex items-start gap-2">
             <h3
@@ -870,7 +953,7 @@ export function ActiveWorkoutSession({
           )}
 
           {/* ── Set checklist: done → current → planned ── */}
-          <ol className="space-y-2">
+          <ol className="space-y-2.5">
             {selectedExercise.sets.map((set, index) => (
               <li
                 key={set.id}
@@ -986,7 +1069,10 @@ export function ActiveWorkoutSession({
             ))}
 
             {/* Current set — pre-filled, one tap to log */}
-            <li className="space-y-3 rounded-2xl border-2 border-[#eeff00]/50 bg-[#eeff00]/5 p-3">
+            <li
+              ref={currentSetRef}
+              className="space-y-4 rounded-2xl border border-[#eeff00]/40 bg-[#eeff00]/[0.04] p-3.5 sm:p-4"
+            >
               <p className="text-xs font-semibold tracking-wider text-[#eeff00] uppercase">
                 {plannedDone
                   ? `Extra set ${nextSetNumber}`

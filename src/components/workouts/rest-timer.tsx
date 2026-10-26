@@ -168,9 +168,10 @@ export function RestTimerBar({
 
   if (!timer) return null;
 
-  const progress = 1 - left / timer.duration;
+  // Time left as a share of the rest, for the bar along the bottom edge.
+  const remaining = timer.duration > 0 ? left / timer.duration : 0;
   const chip =
-    "cursor-pointer rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white transition active:scale-95";
+    "cursor-pointer rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-white tabular-nums transition hover:bg-white/10 active:scale-95";
 
   return (
     <div
@@ -189,29 +190,22 @@ export function RestTimerBar({
             "relative overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl",
             done
               ? "border-[#eeff00] bg-[#eeff00] text-[#0a0c10]"
-              : "border-white/12 bg-[#131921]/95 text-white",
+              : "border-white/10 bg-[#131921]/95 text-white",
           )}
         >
-          {!done && (
-            <div
-              className="absolute inset-y-0 left-0 bg-[#eeff00]/10 transition-[width] duration-300"
-              style={{ width: `${Math.min(100, progress * 100)}%` }}
-              aria-hidden
-            />
-          )}
-          <div className="relative flex items-center gap-3 px-4 py-3">
+          <div className="flex items-center gap-3 px-4 py-2.5">
             {done ? (
               <BellRing className="h-5 w-5 shrink-0" aria-hidden />
             ) : (
               <Timer className="h-5 w-5 shrink-0 text-[#eeff00]" aria-hidden />
             )}
             <div className="min-w-0 flex-1">
-              <p className="font-heading text-2xl leading-none font-bold tabular-nums">
+              <p className="font-heading text-xl leading-tight font-bold tabular-nums">
                 {done ? "Rest over" : formatClock(left)}
               </p>
               <p
                 className={cn(
-                  "mt-1 truncate text-xs",
+                  "truncate text-xs",
                   done ? "text-[#0a0c10]/70" : "text-[#94a3b8]",
                 )}
               >
@@ -221,14 +215,14 @@ export function RestTimerBar({
               </p>
             </div>
             {!done && (
-              <>
+              <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
                   className={chip}
                   onClick={() => onAdjust(-15)}
                   aria-label="15 seconds less"
                 >
-                  −15
+                  −15s
                 </button>
                 <button
                   type="button"
@@ -236,22 +230,36 @@ export function RestTimerBar({
                   onClick={() => onAdjust(15)}
                   aria-label="15 seconds more"
                 >
-                  +15
+                  +15s
                 </button>
-              </>
+              </div>
             )}
             <button
               type="button"
               onClick={onStop}
               aria-label={done ? "Dismiss" : "Skip rest"}
               className={cn(
-                "cursor-pointer rounded-lg p-2 transition",
-                done ? "hover:bg-black/10" : "text-[#94a3b8] hover:text-white",
+                "-mr-1.5 shrink-0 cursor-pointer rounded-lg p-1.5 transition",
+                done
+                  ? "hover:bg-black/10"
+                  : "text-[#94a3b8] hover:bg-white/5 hover:text-white",
               )}
             >
               <X className="h-5 w-5" />
             </button>
           </div>
+          {/* Thin bar along the bottom that shrinks as the rest runs out
+              (it used to be a full-height tint with a hard edge). */}
+          {!done && (
+            <div aria-hidden className="h-1 bg-white/5">
+              <div
+                className="h-full rounded-r-full bg-[#eeff00] transition-[width] duration-300 ease-linear"
+                style={{
+                  width: `${Math.max(0, Math.min(100, remaining * 100))}%`,
+                }}
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>

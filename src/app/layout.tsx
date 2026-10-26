@@ -5,7 +5,10 @@ import "./globals.css";
 import { Providers } from "./providers";
 import { SwRegister } from "@/components/common/sw-register";
 import { FloatingNav } from "@/components/navigation/floating-nav";
-import { MobileNav } from "@/components/navigation/mobile-nav";
+import {
+  MobileNav,
+  MobileNavProvider,
+} from "@/components/navigation/mobile-nav";
 import { LandingGuard } from "@/components/navigation/landing-guard";
 import { ToastProvider } from "@/components/ui/toast";
 import { ExerciseInfoProvider } from "@/components/exercises/exercise-info";
@@ -48,12 +51,14 @@ export default function RootLayout({
         >
           <Providers>
             <ToastProvider>
-              {/* The "How to" sheet: any screen can open it for an exercise. */}
-              <ExerciseInfoProvider>{children}</ExerciseInfoProvider>
-              <LandingGuard>
-                <FloatingNav />
-                <MobileNav />
-              </LandingGuard>
+              <MobileNavProvider>
+                {/* The "How to" sheet: any screen can open it for an exercise. */}
+                <ExerciseInfoProvider>{children}</ExerciseInfoProvider>
+                <LandingGuard>
+                  <FloatingNav />
+                  <MobileNav />
+                </LandingGuard>
+              </MobileNavProvider>
             </ToastProvider>
           </Providers>
           <SwRegister />

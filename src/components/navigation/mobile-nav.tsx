@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -28,10 +28,39 @@ const tabs = [
   { id: "more", label: "More", icon: MoreHorizontal, href: "/exercises" },
 ];
 
+/**
+ * The phone menu's open state, shared so a page with its own top bar (the
+ * active workout) can put the menu button inside that bar instead of having
+ * the floating one sit on top of it.
+ */
+const MobileNavContext = createContext<{
+  open: boolean;
+  setOpen: (open: boolean) => void;
+} | null>(null);
+
+export function MobileNavProvider({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <MobileNavContext.Provider value={{ open, setOpen }}>
+      {children}
+    </MobileNavContext.Provider>
+  );
+}
+
+export function useMobileNav() {
+  const context = useContext(MobileNavContext);
+  if (!context) throw new Error("useMobileNav needs <MobileNavProvider>");
+  return context;
+}
+
+/** Pages that render their own menu button (see useMobileNav). */
+const PAGES_WITH_OWN_MENU_BUTTON = ["/workouts/active"];
+
 export function MobileNav() {
   const pathname = usePathname();
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const { open, setOpen } = useMobileNav();
+  const ownButton = PAGES_WITH_OWN_MENU_BUTTON.includes(pathname);
 
   const isActive = (href: string) => {
     if (href === "/dashboard") return pathname === "/dashboard";
@@ -59,16 +88,18 @@ export function MobileNav() {
         )}
       </AnimatePresence>
 
-      {/* Hamburger button */}
-      <button
-        type="button"
-        onClick={() => setOpen((current) => !current)}
-        aria-label={open ? "Close navigation menu" : "Open navigation menu"}
-        aria-expanded={open}
-        className="glass-nav absolute top-3 right-3 z-50 flex size-11 cursor-pointer items-center justify-center rounded-full text-white shadow-2xl transition hover:bg-white/10"
-      >
-        {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-      </button>
+      {/* Hamburger button (pages with their own top bar render it there) */}
+      {ownButton ? null : (
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          aria-label={open ? "Close navigation menu" : "Open navigation menu"}
+          aria-expanded={open}
+          className="glass-nav absolute top-3 right-3 z-50 flex size-11 cursor-pointer items-center justify-center rounded-full text-white shadow-2xl transition hover:bg-white/10"
+        >
+          {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+        </button>
+      )}
 
       {/* Dropdown menu */}
       <AnimatePresence>

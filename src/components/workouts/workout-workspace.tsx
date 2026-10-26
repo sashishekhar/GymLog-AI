@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Library, Pencil, Play, Share2 } from "lucide-react";
+import { ChevronDown, Copy, Library, Pencil, Play, Share2 } from "lucide-react";
 
 import {
   DemoThumb,
@@ -13,6 +13,7 @@ import {
 import { ExerciseSelector } from "@/components/exercises/exercise-selector";
 import { GlassSelect } from "@/components/ui/glass-select";
 import { LoadingDots } from "@/components/ui/loading-dots";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -20,7 +21,7 @@ import { ShareLinkDialog } from "@/components/workouts/share-link-dialog";
 import { api, getApiErrorMessage } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 import { RPE_VALUES } from "@/lib/training";
-import { enumLabel, toLocalDateKey, tzOffset } from "@/lib/utils";
+import { cn, enumLabel, toLocalDateKey, tzOffset } from "@/lib/utils";
 import { formatPrescription } from "@/lib/programs";
 
 /** Number inputs: blank means "not set", never 0 (which the API rejects). */
@@ -138,7 +139,15 @@ export function WorkoutWorkspace() {
     null,
   );
   const toast = useToast();
-  const showExerciseInfo = useExerciseInfo();
+  // Template cards start folded: name, buttons and a one-line summary.
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const toggleExpanded = (id: string) =>
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   // The exercises/templates/sessions queries back every read on the page.
   // Sessions feeds the history timeline AND the resume banner (which finds the
@@ -148,11 +157,15 @@ export function WorkoutWorkspace() {
     queryKey: queryKeys.exercises,
     queryFn: () => api.get<Exercise[]>("/api/exercises"),
   });
-  const { data: templates = [] } = useQuery<WorkoutTemplate[]>({
+  const { data: templates = [], isLoading: templatesLoading } = useQuery<
+    WorkoutTemplate[]
+  >({
     queryKey: queryKeys.templates,
     queryFn: () => api.get<WorkoutTemplate[]>("/api/templates"),
   });
-  const { data: sessions = [] } = useQuery<WorkoutSession[]>({
+  const { data: sessions = [], isLoading: sessionsLoading } = useQuery<
+    WorkoutSession[]
+  >({
     queryKey: queryKeys.sessions,
     queryFn: () => api.get<WorkoutSession[]>("/api/workouts/sessions"),
     // Always re-fetch on entry. Set-level mutations on /workouts/active only
@@ -824,7 +837,22 @@ export function WorkoutWorkspace() {
             </button>
           </div>
 
-          {templates.length === 0 ? (
+          {templatesLoading ? (
+            <div className="space-y-4" aria-busy aria-label="Loading templates">
+              {[0, 1].map((i) => (
+                <div key={i} className="rounded-xl border border-white/10 p-4">
+                  <Skeleton className="h-6 w-44" />
+                  <Skeleton className="mt-2 h-4 w-64 max-w-full" />
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Skeleton className="h-10 w-32" />
+                    <Skeleton className="h-10 w-20" />
+                    <Skeleton className="h-10 w-24" />
+                  </div>
+                  <Skeleton className="mt-4 h-11 w-full" />
+                </div>
+              ))}
+            </div>
+          ) : templates.length === 0 ? (
             <EmptyState
               title="No templates yet"
               message="Start from a ready-made program, or build your own with the form above."
@@ -914,37 +942,11 @@ export function WorkoutWorkspace() {
                       </button>
                     </div>
                   </div>
-                  <ul className="mt-4 space-y-2">
-                    {template.templateExercises.map((item) => (
-                      <li
-                        key={item.id}
-                        className="flex items-center justify-between gap-3 rounded-lg bg-white/5 px-3 py-2 text-sm"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => showExerciseInfo(item.exercise)}
-                          className="flex min-w-0 cursor-pointer items-center gap-2.5 text-left transition hover:text-[#eeff00]"
-                        >
-                          <DemoThumb
-                            exercise={item.exercise}
-                            className="size-8"
-                          />
-                          <span className="min-w-0">{item.exercise.name}</span>
-                        </button>
-                        <span className="shrink-0 text-right text-xs text-[#94a3b8] tabular-nums">
-                          {formatPrescription({
-                            sets: item.targetSets,
-                            reps: [item.targetRepsMin, item.targetRepsMax],
-                            rpe:
-                              item.targetRpe != null
-                                ? Number(item.targetRpe)
-                                : null,
-                            percent1RM: item.targetPercent1RM,
-                          })}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                  <TemplateExercises
+                    template={template}
+                    open={expanded.has(template.id)}
+                    onToggle={() => toggleExpanded(template.id)}
+                  />
                 </div>
               ))}
             </div>
@@ -964,7 +966,18 @@ export function WorkoutWorkspace() {
             </p>
           </div>
 
-          {sessions.length === 0 ? (
+          {sessionsLoading ? (
+            <div className="space-y-4" aria-busy aria-label="Loading history">
+              {[0, 1].map((i) => (
+                <div key={i} className="rounded-xl border border-white/10 p-4">
+                  <Skeleton className="h-4 w-28" />
+                  <div className="mt-3 ml-3 border-l border-white/10 pl-4">
+                    <Skeleton className="h-20 w-full" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : sessions.length === 0 ? (
             <div className="rounded-xl border border-dashed border-white/10 p-6 text-sm text-[#94a3b8]">
               No workout history yet. Start your first session to build
               momentum.
@@ -1078,5 +1091,90 @@ export function WorkoutWorkspace() {
         />
       </div>
     </main>
+  );
+}
+
+/**
+ * A template's exercises, folded to a one-line summary ("6 exercises · Bench
+ * Press, …") until tapped. Animates height by moving the grid row from 0fr to
+ * 1fr; `inert` keeps folded rows out of the tab order.
+ */
+function TemplateExercises({
+  template,
+  open,
+  onToggle,
+}: {
+  template: WorkoutTemplate;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const showExerciseInfo = useExerciseInfo();
+  const names = template.templateExercises.map((item) => item.exercise.name);
+  const count = names.length;
+  const listId = `template-${template.id}-exercises`;
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        aria-controls={listId}
+        className="mt-4 flex w-full cursor-pointer items-center gap-3 rounded-lg bg-white/5 px-3 py-2.5 text-left text-sm transition hover:bg-white/10"
+      >
+        <span className="shrink-0 font-semibold text-white">
+          {count} {count === 1 ? "exercise" : "exercises"}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[#94a3b8]">
+          {open
+            ? ""
+            : names.slice(0, 3).join(", ") +
+              (count > 3 ? ` +${count - 3}` : "")}
+        </span>
+        <ChevronDown
+          aria-hidden
+          className={cn(
+            "h-4 w-4 shrink-0 text-[#94a3b8] transition-transform duration-300",
+            open && "rotate-180",
+          )}
+        />
+      </button>
+      <div
+        id={listId}
+        inert={!open || undefined}
+        className={cn(
+          "grid transition-[grid-template-rows] duration-300 ease-out",
+          open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+        )}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <ul className="space-y-2 pt-2">
+            {template.templateExercises.map((item) => (
+              <li
+                key={item.id}
+                className="flex items-center justify-between gap-3 rounded-lg bg-white/5 px-3 py-2 text-sm"
+              >
+                <button
+                  type="button"
+                  onClick={() => showExerciseInfo(item.exercise)}
+                  className="flex min-w-0 cursor-pointer items-center gap-2.5 text-left transition hover:text-[#eeff00]"
+                >
+                  <DemoThumb exercise={item.exercise} className="size-8" />
+                  <span className="min-w-0">{item.exercise.name}</span>
+                </button>
+                <span className="shrink-0 text-right text-xs text-[#94a3b8] tabular-nums">
+                  {formatPrescription({
+                    sets: item.targetSets,
+                    reps: [item.targetRepsMin, item.targetRepsMax],
+                    rpe: item.targetRpe != null ? Number(item.targetRpe) : null,
+                    percent1RM: item.targetPercent1RM,
+                  })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </>
   );
 }
