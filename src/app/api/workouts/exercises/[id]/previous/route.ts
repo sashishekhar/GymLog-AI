@@ -7,11 +7,15 @@ import { withApi } from "@/lib/api-helpers";
 /**
  * GET /api/workouts/exercises/[id]/previous
  *
- * The most recent COMPLETED session's sets for this exercise — powers the
- * "Last session: 60kg × 8 · 60kg × 8 · 62.5kg × 6" line in the active
- * workout panel. Ownership-scoped: only the current user's completed
- * sessions are considered, so a foreign exerciseId simply yields an empty
- * set (no data is exposed).
+ * The work sets from the most recent COMPLETED session in which this
+ * exercise had any — powers the "Last time: 60kg × 8 · 60kg × 8 · 62.5kg × 6"
+ * line in the active workout panel. Ownership-scoped: only the current
+ * user's completed sessions are considered, so a foreign exerciseId simply
+ * yields an empty set (no data is exposed).
+ *
+ * A session where the exercise was added but skipped (no work sets) is passed
+ * over; picking it would hide all earlier history until the exercise is
+ * logged again.
  *
  * Response:
  *   { sets: Array<{ weightKg, reps, order }>, sessionName, completedAt }
@@ -26,14 +30,21 @@ export const GET = withApi(async (_request, { params }) => {
     where: {
       userId: user.id,
       status: "COMPLETED",
-      workoutExercises: { some: { exerciseId: id } },
+      workoutExercises: {
+        some: { exerciseId: id, sets: { some: { isWarmup: false } } },
+      },
     },
-    orderBy: { completedAt: "desc" },
+    // startedAt, not completedAt: it is always set, while completedAt is null
+    // on sessions an older PATCH bug cleared, and Postgres sorts those NULLs
+    // first in a descending order. Only one workout can be live at a time, so
+    // start order is finish order.
+    orderBy: { startedAt: "desc" },
     select: {
       name: true,
       completedAt: true,
       workoutExercises: {
         where: { exerciseId: id },
+        orderBy: { order: "asc" },
         select: {
           sets: {
             // Work sets only — warmup sets are noise when the user is picking
@@ -55,11 +66,14 @@ export const GET = withApi(async (_request, { params }) => {
     });
   }
 
-  // `some` guarantees ≥1 matching workoutExercise, so the first is the one.
-  const exerciseEntry = session.workoutExercises[0];
+  // The exercise can appear more than once in a session (added again by
+  // hand), so join every entry's sets, renumbered in workout order.
+  const sets = session.workoutExercises
+    .flatMap((entry) => entry.sets)
+    .map((set, index) => ({ ...set, order: index + 1 }));
 
   return NextResponse.json({
-    sets: exerciseEntry?.sets ?? [],
+    sets,
     sessionName: session.name,
     completedAt: session.completedAt,
   });
