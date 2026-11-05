@@ -26,6 +26,7 @@ import {
   X,
 } from "lucide-react";
 
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { GlassSelectSearchable } from "@/components/ui/glass-select-searchable";
 import { LoadingDots } from "@/components/ui/loading-dots";
 import { useToast } from "@/components/ui/toast";
@@ -198,6 +199,9 @@ export function ActiveWorkoutSession({
   const [pendingDeleteSetId, setPendingDeleteSetId] = useState<string | null>(
     null,
   );
+  // Removing an exercise with logged sets asks first; an empty one goes
+  // straight away (usually a mis-tap in the picker).
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
   const [sessionNotes, setSessionNotes] = useState(session.notes ?? "");
   const [online, setOnline] = useState(true);
   const [now, setNow] = useState(() => Date.now());
@@ -576,6 +580,29 @@ export function ActiveWorkoutSession({
       toast.error(getApiErrorMessage(error, "Could not delete that set.")),
   });
 
+  const removeExerciseMutation = useMutation({
+    mutationFn: (workoutExerciseId: string) =>
+      api.del(`/api/workouts/exercises/${workoutExerciseId}`),
+    onSuccess: (_data, workoutExerciseId) => {
+      const removed = session.workoutExercises.find(
+        (e) => e.id === workoutExerciseId,
+      );
+      if (removed) toast.success(`Removed ${removed.exercise.name}.`);
+      refreshSession();
+    },
+    onError: (error) =>
+      toast.error(getApiErrorMessage(error, "Could not remove that exercise.")),
+  });
+
+  const removeSelectedExercise = () => {
+    if (!selectedExercise) return;
+    if (selectedExercise.sets.length > 0) {
+      setConfirmRemoveOpen(true);
+    } else {
+      removeExerciseMutation.mutate(selectedExercise.id);
+    }
+  };
+
   const updateStatusMutation = useMutation({
     mutationFn: (nextStatus: "PAUSED" | "IN_PROGRESS") =>
       api.patch(`/api/workouts/sessions/${session.id}`, { status: nextStatus }),
@@ -906,6 +933,25 @@ export function ActiveWorkoutSession({
                 : ""}{" "}
               sets
             </span>
+            <button
+              type="button"
+              onClick={removeSelectedExercise}
+              // Not while a set for it is still syncing: the set would be
+              // posted to an entry that no longer exists.
+              disabled={
+                removeExerciseMutation.isPending ||
+                selectedExercise.sets.some((set) => set.pending)
+              }
+              aria-label={`Remove ${selectedExercise.exercise.name} from this workout`}
+              title="Remove from workout"
+              className="shrink-0 cursor-pointer rounded-full p-1.5 text-[#94a3b8] transition hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {removeExerciseMutation.isPending ? (
+                <LoadingDots />
+              ) : (
+                <Trash2 className="h-4 w-4" />
+              )}
+            </button>
           </div>
 
           {selectedExercise.swappedFromName && (
@@ -1269,6 +1315,20 @@ export function ActiveWorkoutSession({
           </>
         )}
       </button>
+
+      <ConfirmDialog
+        open={confirmRemoveOpen}
+        onOpenChange={setConfirmRemoveOpen}
+        title={`Remove ${selectedExercise?.exercise.name ?? "this exercise"}?`}
+        description={`This deletes the ${selectedExercise?.sets.length ?? 0} set${selectedExercise?.sets.length === 1 ? "" : "s"} you logged for it in this workout.`}
+        confirmLabel="Remove"
+        destructive
+        onConfirm={() => {
+          if (selectedExercise)
+            removeExerciseMutation.mutate(selectedExercise.id);
+          setConfirmRemoveOpen(false);
+        }}
+      />
 
       <RestTimerBar
         timer={rest.timer}
