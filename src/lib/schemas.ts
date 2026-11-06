@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { birthYearRange } from "@/lib/nutrition/targets";
 
 import { RPE_VALUES } from "@/lib/training";
 import { INJURY_REGIONS } from "@/lib/injuries";
@@ -306,6 +307,37 @@ export const updateMealSchema = z.object({
   eatenAt: isoDateTime.optional(),
   description: mealDescriptionSchema.optional(),
   items: mealItemsSchema.optional(),
+});
+
+/** PUT /api/nutrition/targets — what daily targets are worked out from. */
+export const nutritionProfileSchema = z.object({
+  sex: z.enum(["MALE", "FEMALE"]),
+  birthYear: z
+    .number()
+    .int()
+    .refine(
+      (year) => {
+        const { min, max } = birthYearRange();
+        return year >= min && year <= max;
+      },
+      { message: "Enter a birth year for an age between 13 and 100" },
+    ),
+  heightCm: z
+    .number()
+    .min(120, "Height must be at least 120 cm")
+    .max(230, "Height must be at most 230 cm"),
+  weightKg: z
+    .number()
+    .min(30, "Weight must be at least 30 kg")
+    .max(300, "Weight must be at most 300 kg"),
+  activityLevel: z.enum([
+    "SEDENTARY",
+    "LIGHT",
+    "MODERATE",
+    "ACTIVE",
+    "VERY_ACTIVE",
+  ]),
+  goal: z.enum(["CUT", "MAINTAIN", "BULK"]),
 });
 
 /** POST /api/nutrition/saved-meals — save a logged meal as a regular one. */

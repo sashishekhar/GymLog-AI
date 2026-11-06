@@ -21,6 +21,12 @@ import {
   mealDescription,
   type Meal,
 } from "@/components/nutrition/meal-card";
+import {
+  TargetsDialog,
+  TargetsPanel,
+  type NutritionProfileValues,
+  type TargetsData,
+} from "@/components/nutrition/nutrition-targets";
 import { api, getApiErrorMessage } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 import { tzOffset } from "@/lib/utils";
@@ -52,12 +58,35 @@ export function NutritionDashboard({
   const [savedToDelete, setSavedToDelete] = useState<SavedMeal | null>(null);
   const [mealToSave, setMealToSave] = useState<Meal | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [targetsOpen, setTargetsOpen] = useState(false);
+  const [targetsError, setTargetsError] = useState<string | null>(null);
 
   const { data: meals = [] } = useQuery<Meal[]>({
     queryKey: queryKeys.meals(selectedDate),
     queryFn: () =>
       api.get<Meal[]>(
         `/api/nutrition/meals?date=${selectedDate}&tz=${tzOffset()}`,
+      ),
+  });
+
+  const { data: targetsData } = useQuery<TargetsData>({
+    queryKey: queryKeys.nutritionTargets,
+    queryFn: () => api.get<TargetsData>("/api/nutrition/targets"),
+  });
+
+  const saveTargets = useMutation({
+    mutationFn: (values: NutritionProfileValues) =>
+      api.put<TargetsData>("/api/nutrition/targets", values),
+    onSuccess: (data) => {
+      queryClient.setQueryData(queryKeys.nutritionTargets, data);
+      setTargetsOpen(false);
+      toast.success(
+        `Targets saved: ${data.targets?.calories.toLocaleString() ?? "—"} kcal a day.`,
+      );
+    },
+    onError: (error) =>
+      setTargetsError(
+        getApiErrorMessage(error, "Could not save your targets."),
       ),
   });
 
@@ -253,6 +282,17 @@ export function NutritionDashboard({
           />
         </div>
 
+        <div className="mt-4">
+          <TargetsPanel
+            data={targetsData}
+            consumed={summary}
+            onEdit={() => {
+              setTargetsError(null);
+              setTargetsOpen(true);
+            }}
+          />
+        </div>
+
         <div className="mt-6 space-y-3">
           {meals.length === 0 ? (
             <EmptyState
@@ -315,6 +355,18 @@ export function NutritionDashboard({
         onConfirm={() => {
           if (savedToDelete) deleteSaved.mutate(savedToDelete.id);
           setSavedToDelete(null);
+        }}
+      />
+
+      <TargetsDialog
+        open={targetsOpen}
+        onOpenChange={setTargetsOpen}
+        data={targetsData}
+        pending={saveTargets.isPending}
+        error={targetsError}
+        onSubmit={(values) => {
+          setTargetsError(null);
+          saveTargets.mutate(values);
         }}
       />
 

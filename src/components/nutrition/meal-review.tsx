@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { AlertTriangle, Minus, Plus, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -8,6 +9,8 @@ import {
   draftTotals,
   gramStep,
   macrosFor,
+  missingNumbersProblem,
+  per100gFromEntry,
   portionHint,
 } from "@/lib/nutrition/engine";
 import type { DraftItem, ItemSource } from "@/lib/nutrition/types";
@@ -38,6 +41,101 @@ const SOURCE_BADGE: Record<
       "Not in any database. These numbers are an AI estimate, so check them",
   },
 };
+
+type MacroField = "protein" | "carbs" | "fat";
+
+/**
+ * For a food we found no numbers for: the user types what's on the label or
+ * their best guess for the portion on screen. Calories are required; protein,
+ * carbs and fat are optional and any calories they don't cover count as
+ * carbs, so the numbers always add up.
+ */
+function NumbersEntry({
+  item,
+  onChange,
+  disabled,
+}: {
+  item: DraftItem;
+  onChange: (per100g: DraftItem["per100g"]) => void;
+  disabled: boolean;
+}) {
+  // Carbs and fat the user typed themselves (not the auto-filled remainder).
+  const [typed, setTyped] = useState<Record<MacroField, boolean>>({
+    protein: false,
+    carbs: false,
+    fat: false,
+  });
+  const portion = macrosFor(item.per100g, item.grams);
+  const values = {
+    calories: portion.calories,
+    protein: Math.round(portion.protein),
+    carbs: Math.round(portion.carbs),
+    fat: Math.round(portion.fat),
+  };
+  const problem = missingNumbersProblem(item);
+
+  const set = (field: "calories" | MacroField, raw: string) => {
+    const value = raw === "" ? 0 : Number(raw);
+    if (!Number.isFinite(value) || value < 0) return;
+    const nextTyped =
+      field === "calories" ? typed : { ...typed, [field]: true };
+    if (field !== "calories") setTyped(nextTyped);
+    const next = { ...values, [field]: value };
+    onChange(
+      per100gFromEntry(
+        {
+          calories: next.calories,
+          protein: next.protein,
+          fat: nextTyped.fat ? next.fat : 0,
+          carbs: nextTyped.carbs ? next.carbs : null,
+        },
+        item.grams,
+      ),
+    );
+  };
+
+  const fields: Array<["calories" | MacroField, string]> = [
+    ["calories", "kcal"],
+    ["protein", "Protein g"],
+    ["carbs", "Carbs g"],
+    ["fat", "Fat g"],
+  ];
+
+  return (
+    <div className="mt-3 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3">
+      <p className="text-xs text-amber-200">
+        No nutrition found. Enter it for these {item.grams} g (from the label,
+        or your best guess).
+      </p>
+      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {fields.map(([field, label]) => (
+          <label key={field} className="text-xs text-[#94a3b8]">
+            {label}
+            {field === "calories" && <span className="text-amber-300"> *</span>}
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              value={
+                values[field] === 0 && field === "calories" ? "" : values[field]
+              }
+              disabled={disabled || !item.enabled}
+              onChange={(event) => set(field, event.target.value)}
+              aria-label={`${label} for ${item.name}`}
+              aria-invalid={field === "calories" && Boolean(problem)}
+              className="mt-1 h-8 w-full rounded-lg border border-white/10 bg-[#0a0c10]/60 px-2 text-sm text-white outline-none focus:border-[#eeff00]"
+            />
+          </label>
+        ))}
+      </div>
+      {problem && item.enabled && (
+        <p role="alert" className="mt-2 text-xs text-amber-300">
+          {problem}
+        </p>
+      )}
+    </div>
+  );
+}
 
 /**
  * The review step between "Analyze" and "Log meal". Every line shows where
@@ -217,6 +315,13 @@ export function MealReview({
                   <span className="text-[#94a3b8]"> g protein</span>
                 </p>
               </div>
+              {item.needsNumbers && (
+                <NumbersEntry
+                  item={item}
+                  disabled={disabled}
+                  onChange={(per100g) => update(item.key, { per100g })}
+                />
+              )}
             </li>
           );
         })}

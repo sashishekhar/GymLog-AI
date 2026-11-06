@@ -1,14 +1,16 @@
 import { db } from "@/lib/db";
+import { ValidationError } from "@/lib/api-helpers";
 import { aiCacheHash } from "@/lib/ai-cache";
 import { curatedByKey, COOKING_OIL_KEY, type Per100g } from "./food-table";
 import {
-  HIDDEN_FAT_GRAMS_PER_ITEM,
   HIDDEN_FAT_MAX_GRAMS,
+  hiddenFatGrams,
   impliesCookingFat,
   isPlausiblePer100g,
   matchCurated,
   normalizeFoodName,
   toGrams,
+  unitGrams,
 } from "./engine";
 import { parseMealDescription, type ParsedItem } from "./parse";
 import { searchUsda } from "./usda";
@@ -95,7 +97,12 @@ async function resolveItem(userId: string, raw: ParsedItem): Promise<Resolved> {
     return {
       item: {
         ...base,
-        grams: toGrams({ ...raw, serving: curated.serving }),
+        grams: toGrams({
+          ...raw,
+          serving: curated.serving,
+          units: unitGrams(curated),
+          volumeIsServing: curated.volumeIsServing,
+        }),
         source: "CURATED",
         sourceKey: `curated:${curated.key}`,
         matchedAs: curated.name,
@@ -146,6 +153,9 @@ async function resolveItem(userId: string, raw: ParsedItem): Promise<Resolved> {
       matchedAs: null,
       per100g: estimate ?? ZERO,
       serving: null,
+      // No numbers anywhere: the user must enter calories (or drop the line)
+      // before saving, so it can't slip in as a silent 0 kcal.
+      ...(estimate ? {} : { needsNumbers: true }),
     },
     // An estimate for "fried X" is for the fried food, fat included.
     includesFat: true,
@@ -157,20 +167,25 @@ async function resolveItem(userId: string, raw: ParsedItem): Promise<Resolved> {
 /**
  * The hidden-calorie check: if anything was fried / sautéed / tempered and
  * neither the food's own numbers nor an explicit oil/ghee/butter line already
- * account for the fat, add a "Cooking oil" line (1 tbsp per such item, max 2)
- * that the user can switch off in one tap.
+ * account for the fat, add a "Cooking oil" line (scaled to each portion, a
+ * teaspoon to a tablespoon, max 2 tbsp) that the user can switch off in one
+ * tap.
  */
 function hiddenFatItem(
   resolved: Array<Resolved & { fatCooked: boolean }>,
 ): DraftItem | null {
   if (resolved.some((r) => r.isFat)) return null;
-  const needing = resolved.filter((r) => r.fatCooked && !r.includesFat).length;
-  if (needing === 0) return null;
+  const needing = resolved.filter((r) => r.fatCooked && !r.includesFat);
+  if (needing.length === 0) return null;
+  const grams = needing.reduce(
+    (sum, r) => sum + hiddenFatGrams(r.item.grams),
+    0,
+  );
   const oil = curatedByKey(COOKING_OIL_KEY)!;
   return {
     key: crypto.randomUUID(),
     name: "Cooking oil",
-    grams: Math.min(HIDDEN_FAT_MAX_GRAMS, needing * HIDDEN_FAT_GRAMS_PER_ITEM),
+    grams: Math.min(HIDDEN_FAT_MAX_GRAMS, grams),
     source: "CURATED",
     sourceKey: `curated:${oil.key}`,
     matchedAs: oil.name,
@@ -193,8 +208,7 @@ export async function buildMealDraft(
   const resolved = await Promise.all(
     parsed.map(async (raw) => ({
       ...(await resolveItem(userId, raw)),
-      fatCooked:
-        impliesCookingFat(raw.cookingMethod) || impliesCookingFat(raw.name),
+      fatCooked: impliesCookingFat(raw.cookingMethod, raw.name),
     })),
   );
 
@@ -221,14 +235,30 @@ export async function buildMealDraft(
     .map((r) => r.item.name);
   if (unknown.length) {
     warnings.push(
-      `Couldn't find nutrition for ${unknown.join(", ")}, so it counts as 0 kcal. Try describing it differently.`,
+      `Couldn't find nutrition for ${unknown.join(", ")}. Enter the calories below, or remove it.`,
     );
   }
   if (oil) {
     warnings.push(
-      "Fried or sautéed food usually has oil you don't see. We added 1 tbsp per dish. Switch it off if none was used.",
+      "Fried or sautéed food usually has oil you don't see. We added about a teaspoon to a tablespoon per dish, by portion. Switch it off if none was used.",
     );
   }
 
   return { description: description.trim(), items, warnings, parsedBy };
+}
+
+/**
+ * For saves that skip the review screen (quick log, re-parsing an edited
+ * description): refuse a draft with a food we found no numbers for, instead
+ * of saving it as 0 kcal.
+ */
+export function assertDraftComplete(items: DraftItem[]): DraftItem[] {
+  const missing = items.filter((item) => item.enabled && item.needsNumbers);
+  if (missing.length > 0) {
+    throw new ValidationError(
+      `Couldn't find nutrition for ${missing.map((i) => i.name).join(", ")}. Review the meal and enter its calories.`,
+      "NEEDS_REVIEW",
+    );
+  }
+  return items;
 }

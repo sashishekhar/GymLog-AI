@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { withApi, NotFoundError } from "@/lib/api-helpers";
 import { mealSchema, updateMealSchema } from "@/lib/schemas";
 import { withRateLimit, MEALS_RATE_LIMIT } from "@/lib/rate-limit";
-import { buildMealDraft } from "@/lib/nutrition/resolve";
+import { assertDraftComplete, buildMealDraft } from "@/lib/nutrition/resolve";
 import { dayKey, dayWindow, parseDateKey, requestTz } from "@/lib/user-time";
 import {
   mealNotes,
@@ -83,7 +83,8 @@ export const POST = withApi(async (request: Request) => {
   const { type, eatenAt, description, savedMealId } = parsed.data;
 
   const items =
-    parsed.data.items ?? (await buildMealDraft(user.id, description)).items;
+    parsed.data.items ??
+    assertDraftComplete((await buildMealDraft(user.id, description)).items);
   const prepared = await prepareMealItems(user.id, items);
 
   const meal = await db.$transaction(async (tx) => {
@@ -181,7 +182,9 @@ export const PATCH = withApi(async (request: Request) => {
 
   const items =
     parsed.data.items ??
-    (description ? (await buildMealDraft(user.id, description)).items : null);
+    (description
+      ? assertDraftComplete((await buildMealDraft(user.id, description)).items)
+      : null);
   const prepared = items ? await prepareMealItems(user.id, items) : null;
 
   const meal = await db.$transaction(async (tx) => {

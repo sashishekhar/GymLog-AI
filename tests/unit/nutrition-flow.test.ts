@@ -137,7 +137,7 @@ describe("buildMealDraft", () => {
     expect(draft.warnings).toEqual([]);
   });
 
-  it("adds 1 tbsp hidden oil for fried food whose numbers don't include fat", async () => {
+  it("adds portion-scaled hidden oil for fried food whose numbers don't include fat", async () => {
     state.parsed = [
       { name: "fried fish", cookingMethod: "fried", quantity: 150, unit: "g" },
       { name: "dal", quantity: 1, unit: "bowl" },
@@ -145,9 +145,10 @@ describe("buildMealDraft", () => {
     const draft = await buildMealDraft("me", "fried fish and dal");
     const oil = draft.items.find((i) => i.hiddenFat);
 
+    // ~5 % of the fish (150 g → 8 g), not a flat tablespoon.
     expect(oil).toMatchObject({
       sourceKey: "curated:oil",
-      grams: 14,
+      grams: 8,
       enabled: true,
     });
     expect(draft.warnings.some((w) => w.includes("oil"))).toBe(true);
@@ -173,14 +174,47 @@ describe("buildMealDraft", () => {
   });
 
   it("caps hidden oil at 2 tbsp", async () => {
-    state.parsed = ["fried fish", "fried potato", "fried egg"].map((name) => ({
+    state.parsed = ["fried fish", "fried potato", "fried rice"].map((name) => ({
       name,
       cookingMethod: "fried",
+      quantity: 300,
+      unit: "g",
     }));
     const oil = (await buildMealDraft("me", "fry-up")).items.find(
       (i) => i.hiddenFat,
     );
     expect(oil?.grams).toBe(28);
+  });
+
+  it("scales oil from a teaspoon to a tablespoon by portion", async () => {
+    state.parsed = [
+      { name: "fried rice", cookingMethod: "fried", quantity: 50, unit: "g" },
+    ];
+    const small = (await buildMealDraft("me", "a little fried rice")).items;
+    expect(small.find((i) => i.hiddenFat)?.grams).toBe(5);
+
+    state.parsed = [
+      { name: "fried rice", cookingMethod: "fried", quantity: 400, unit: "g" },
+    ];
+    const big = (await buildMealDraft("me", "a plate of fried rice")).items;
+    expect(big.find((i) => i.hiddenFat)?.grams).toBe(14);
+  });
+
+  it("adds no oil for roasted, air-fried, oil-free food or peanut butter", async () => {
+    for (const parsed of [
+      [{ name: "roasted chicken breast", cookingMethod: "roasted" }],
+      [{ name: "air fried chicken breast", cookingMethod: "fried" }],
+      [{ name: "fried rice", cookingMethod: "fried no oil" }],
+      [{ name: "peanut butter", quantity: 1, unit: "tbsp" }],
+      [{ name: "fried egg", cookingMethod: "fried" }],
+    ]) {
+      state.parsed = parsed;
+      const draft = await buildMealDraft("me", parsed[0].name);
+      expect(
+        draft.items.some((i) => i.hiddenFat),
+        parsed[0].name,
+      ).toBe(false);
+    }
   });
 
   it("uses USDA when the table misses, then a labelled estimate", async () => {
@@ -214,9 +248,21 @@ describe("buildMealDraft", () => {
     state.parsed = [{ name: "zzz unknown thing" }];
     const draft = await buildMealDraft("me", "zzz");
     expect(draft.items[0].per100g.calories).toBe(0);
+    expect(draft.items[0].needsNumbers).toBe(true);
     expect(draft.warnings.some((w) => w.startsWith("Couldn't find"))).toBe(
       true,
     );
+  });
+
+  it("doesn't flag a real zero-calorie estimate", async () => {
+    state.parsed = [
+      {
+        name: "water",
+        estimatePer100g: { calories: 0, protein: 0, carbs: 0, fat: 0 },
+      },
+    ];
+    const draft = await buildMealDraft("me", "water");
+    expect(draft.items[0].needsNumbers).toBeUndefined();
   });
 
   it("prefers the user's own weight-based food", async () => {
@@ -380,6 +426,25 @@ describe("POST /api/nutrition/meals", () => {
       grams: 80,
       label: "Wheat roti",
     });
+  });
+
+  it("refuses a quick log with a food it found no numbers for", async () => {
+    state.parsed = [{ name: "zzz unknown thing", quantity: 1 }];
+    const res = await logMeal(
+      new Request("http://localhost/api/nutrition/meals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "SNACK",
+          eatenAt: "2026-10-08T07:00:00.000Z",
+          description: "zzz",
+        }),
+      }),
+      { params: Promise.resolve({}) },
+    );
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("NEEDS_REVIEW");
+    expect(state.meals).toHaveLength(0);
   });
 
   it("quick-logs without items by parsing server-side", async () => {

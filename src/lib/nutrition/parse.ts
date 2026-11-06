@@ -59,7 +59,10 @@ Rules:
 - quantity + unit = exactly what the user said: "2 roti" → 2, "piece"; "1 bowl dal" → 1, "bowl"; "150g rice" → 150, "g"; "a glass of milk" → 1, "glass". If no amount is given use 1 and "serving".
 - estimatedGrams = your best estimate of the total grams eaten, using typical Indian home portions when no weight is given (1 roti ≈ 40 g, 1 katori/bowl dal ≈ 200 g, 1 cup cooked rice ≈ 160 g, 1 egg ≈ 50 g).
 - searchName = a short generic English name in USDA style, stating raw or cooked (e.g. "rice white cooked", "egg whole boiled").
-- cookingMethod = how it was cooked if the user said or it is implied by the dish name (fried, sauteed, grilled, boiled, baked, tadka), else null.
+- If the user weighed food before cooking ("raw", "uncooked", "dry"), keep that word in name and searchName ("200g raw chicken breast" → name "raw chicken breast").
+- cookingMethod = how it was cooked if the user said or it is implied by the dish name (fried, sauteed, grilled, boiled, baked, tadka, air fried), else null. Air fryer food is "air fried", never "fried".
+- "cottage cheese": in Indian meals (bhurji, tikka, curry, sabzi) it means paneer — use searchName "paneer". The Western tub kind (with fruit, on toast, low fat) gets searchName "western cottage cheese".
+- A protein shake is one item named "protein shake"; quantity + unit as said ("500 ml", "1 scoop"). Milk or fruit blended in are separate items.
 - estimatePer100g = typical nutrition per 100 g of the food as eaten.
 - Do NOT add foods the user did not mention. Do NOT add cooking oil unless the user mentioned oil, ghee or butter.
 - Escape any double quotes inside strings with a backslash.`;
@@ -75,7 +78,7 @@ export async function parseMealDescription(
   description: string,
 ): Promise<ParseResult> {
   const cacheKey = aiCacheKey(
-    "meal-parse-v2",
+    "meal-parse-v3",
     userId,
     aiCacheHash(description.trim().toLowerCase()),
   );
@@ -122,7 +125,8 @@ export function basicParse(description: string): ParsedItem[] {
       return {
         name: m[3].trim(),
         quantity: Number(m[1]),
-        unit: (m[2] ?? "serving").toLowerCase(),
+        // A number with no unit is a count ("2 roti", "10 almonds").
+        unit: (m[2] ?? "").toLowerCase(),
       };
     });
 }

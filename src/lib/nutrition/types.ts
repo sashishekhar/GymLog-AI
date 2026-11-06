@@ -28,6 +28,8 @@ export interface DraftItem {
   hiddenFat?: boolean;
   /** Unchecked items (e.g. a switched-off oil toggle) are not logged. */
   enabled: boolean;
+  /** No nutrition found anywhere: calories must be entered before saving. */
+  needsNumbers?: boolean;
 }
 
 export interface MealDraft {
