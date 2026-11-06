@@ -1,16 +1,23 @@
 import { describe, it, expect } from "vitest";
-import { CURATED_FOODS, curatedByKey } from "@/lib/nutrition/food-table";
+import {
+  COOKED_KEYS,
+  CURATED_FOODS,
+  curatedByKey,
+} from "@/lib/nutrition/food-table";
 import {
   clampGrams,
-  foodNameKey,
+  exactFoodKey,
   draftTotals,
   gramStep,
   impliesCookingFat,
   isPlausiblePer100g,
   macrosFor,
   matchCurated,
+  normalizeUnit,
   portionHint,
+  saysRaw,
   toGrams,
+  unitGrams,
 } from "@/lib/nutrition/engine";
 import { basicParse } from "@/lib/nutrition/parse";
 import { extractPer100g, scoreMatch } from "@/lib/nutrition/usda";
@@ -31,12 +38,12 @@ describe("curated food table integrity", () => {
     },
   );
 
-  it("never maps one alias to two different foods", () => {
+  it("never maps one exact alias to two different foods", () => {
     const owner = new Map<string, string>();
     const clashes: string[] = [];
     for (const food of CURATED_FOODS) {
       for (const alias of [food.name, ...food.aliases]) {
-        const key = foodNameKey(alias);
+        const key = exactFoodKey(alias);
         const prev = owner.get(key);
         if (prev && prev !== food.key)
           clashes.push(`${alias} → ${prev} & ${food.key}`);
@@ -44,6 +51,21 @@ describe("curated food table integrity", () => {
       }
     }
     expect(clashes).toEqual([]);
+  });
+
+  it("finds every food by each of its aliases", () => {
+    const misrouted: string[] = [];
+    for (const food of CURATED_FOODS) {
+      for (const alias of food.aliases) {
+        const hit = matchCurated(alias)?.key;
+        if (hit !== food.key) misrouted.push(`${alias} → ${hit}`);
+      }
+    }
+    expect(misrouted).toEqual([]);
+  });
+
+  it("lists only real foods as cooked", () => {
+    for (const key of COOKED_KEYS) expect(curatedByKey(key)).toBeDefined();
   });
 });
 
@@ -108,6 +130,122 @@ describe("toGrams", () => {
     expect(clampGrams(100000)).toBe(3000);
     expect(clampGrams(0)).toBe(1);
     expect(clampGrams(Number.NaN)).toBe(100);
+  });
+});
+
+describe("raw vs cooked and preparation words", () => {
+  it("matches raw entries when the user says raw or uncooked", () => {
+    expect(matchCurated("raw chicken breast")?.key).toBe("chicken-breast-raw");
+    expect(matchCurated("Chicken breast, raw")?.key).toBe("chicken-breast-raw");
+    expect(matchCurated("uncooked basmati rice")?.key).toBe("white-rice-raw");
+    expect(matchCurated("raw toor dal")?.key).toBe("dal-raw");
+    expect(saysRaw("raw rice")).toBe(true);
+    expect(saysRaw("rice")).toBe(false);
+  });
+
+  it("never lands a raw description on a cooked food", () => {
+    // No raw mutton / raw salmon entry: fall through to USDA, not curry.
+    expect(matchCurated("raw mutton")).toBeNull();
+    expect(matchCurated("raw salmon")).toBeNull();
+    // Foods that are the same raw or not still match.
+    expect(matchCurated("raw paneer")?.key).toBe("paneer");
+    expect(matchCurated("raw egg")?.key).toBe("egg");
+  });
+
+  it("keeps words that change the numbers", () => {
+    expect(matchCurated("roasted chana")?.key).toBe("roasted-chana");
+    expect(matchCurated("chana")?.key).toBe("chickpeas-boiled");
+    expect(matchCurated("2 fried eggs")?.key).toBe("egg-fried");
+    expect(matchCurated("butter naan")?.key).toBe("butter-naan");
+    expect(matchCurated("roasted chicken breast")?.key).toBe("chicken-breast");
+  });
+
+  it("lets the parser decide what cottage cheese means", () => {
+    expect(matchCurated("cottage cheese")).toBeNull();
+    expect(matchCurated("cottage cheese", "paneer")?.key).toBe("paneer");
+    expect(matchCurated("cottage cheese", "western cottage cheese")?.key).toBe(
+      "cottage-cheese",
+    );
+  });
+});
+
+describe("units", () => {
+  it("normalizes unit words", () => {
+    expect(normalizeUnit("Katoris")).toBe("bowl");
+    expect(normalizeUnit("pcs.")).toBe("piece");
+    expect(normalizeUnit("tablespoons")).toBe("tbsp");
+    expect(normalizeUnit("rotis")).toBe("roti");
+    expect(normalizeUnit("nos")).toBe("");
+    expect(normalizeUnit(null)).toBe("");
+  });
+
+  it("derives grams per unit from the serving label", () => {
+    expect(unitGrams(curatedByKey("oats-dry")!)).toMatchObject({ cup: 80 });
+    expect(unitGrams(curatedByKey("roti")!)).toMatchObject({
+      roti: 40,
+      piece: 40,
+    });
+    expect(unitGrams(curatedByKey("hummus")!)).toMatchObject({ tbsp: 15 });
+    // A container is not a "piece".
+    expect(unitGrams(curatedByKey("dal")!).piece).toBeUndefined();
+    // Explicit units win.
+    expect(unitGrams(curatedByKey("peanuts")!).cup).toBe(146);
+  });
+
+  const forFood = (key: string) => {
+    const food = curatedByKey(key)!;
+    return {
+      serving: food.serving,
+      units: unitGrams(food),
+      volumeIsServing: food.volumeIsServing,
+    };
+  };
+
+  it("uses the food's own weight for a unit", () => {
+    expect(toGrams({ quantity: 1, unit: "cup", ...forFood("peanuts") })).toBe(
+      146,
+    );
+    expect(
+      toGrams({ quantity: 2, unit: "tbsp", ...forFood("peanut-butter") }),
+    ).toBe(32);
+    expect(toGrams({ quantity: 3, unit: "rotis", ...forFood("roti") })).toBe(
+      120,
+    );
+    expect(toGrams({ quantity: 2, unit: "pieces", ...forFood("paneer") })).toBe(
+      40,
+    );
+  });
+
+  it("counts a powder by the glass or ml as servings", () => {
+    const shake = forFood("protein-shake");
+    expect(toGrams({ quantity: 500, unit: "ml", ...shake })).toBe(30);
+    expect(toGrams({ quantity: 2, unit: "glass", ...shake })).toBe(60);
+    expect(toGrams({ quantity: 2, unit: "scoops", ...shake })).toBe(60);
+    // A real liquid by ml is grams.
+    expect(toGrams({ quantity: 300, unit: "ml", ...forFood("milk") })).toBe(
+      300,
+    );
+  });
+
+  it("counts a bare number as pieces when the food has a piece weight", () => {
+    expect(toGrams({ quantity: 10, unit: "", ...forFood("almonds") })).toBe(12);
+    expect(toGrams({ quantity: 2, unit: "", ...forFood("roti") })).toBe(80);
+    // "serving" is still a portion, and a bare count of an uncountable food too.
+    expect(
+      toGrams({ quantity: 1, unit: "serving", ...forFood("almonds") }),
+    ).toBe(28);
+    expect(toGrams({ quantity: 2, unit: "", ...forFood("dal") })).toBe(400);
+  });
+
+  it("prefers the parser's estimate over one portion for unknown units", () => {
+    expect(
+      toGrams({
+        quantity: 1,
+        unit: "plate",
+        estimatedGrams: 280,
+        ...forFood("white-rice"),
+      }),
+    ).toBe(280);
   });
 });
 
@@ -181,13 +319,30 @@ describe("impliesCookingFat", () => {
     expect(impliesCookingFat("boiled eggs")).toBe(false);
     expect(impliesCookingFat(null)).toBe(false);
   });
+
+  it("ignores roasting, air frying, 'no oil' and butters", () => {
+    for (const text of [
+      "roasted chicken",
+      "dry roasted peanuts",
+      "air fried chicken",
+      "air-fried fries",
+      "fried rice with no oil",
+      "oil free fry",
+      "peanut butter",
+      "buttermilk",
+    ]) {
+      expect(impliesCookingFat(text), text).toBe(false);
+    }
+    // Any text saying no oil wins over a cooking method that says fried.
+    expect(impliesCookingFat("fried", "air fried chicken")).toBe(false);
+  });
 });
 
 describe("basicParse (no-AI fallback)", () => {
   it("splits and reads leading amounts", () => {
     expect(basicParse("150g rice, 2 roti and dal + 1 glass milk")).toEqual([
       { name: "rice", quantity: 150, unit: "g" },
-      { name: "roti", quantity: 2, unit: "serving" },
+      { name: "roti", quantity: 2, unit: "" },
       { name: "dal", quantity: 1, unit: "serving" },
       { name: "milk", quantity: 1, unit: "glass" },
     ]);

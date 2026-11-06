@@ -17,6 +17,14 @@
  *   without a weight, and the step for the ± chips.
  * - `includesFat`: the recipe already contains its cooking oil/ghee (curries,
  *   sabzi, fried snacks), so no hidden-oil check is added for it.
+ * - `cooked`: the numbers are for the cooked food. A description that says
+ *   "raw" / "uncooked" never matches it (raw chicken or rice weighs very
+ *   differently); it needs a raw entry or falls through to USDA.
+ * - `units`: grams per unit for this food, on top of what the serving label
+ *   gives ("½ cup" of oats is 40 g, so a cup is 80 g). "1 cup peanuts" is
+ *   146 g, not one handful.
+ * - `volumeIsServing`: a powder logged by volume ("500 ml protein shake")
+ *   means one serving of powder, not 500 g of it.
  */
 
 export interface Per100g {
@@ -36,7 +44,18 @@ export interface CuratedFood {
   includesFat?: boolean;
   /** Cooking fats — used for the hidden-oil item and to detect an explicit one. */
   isFat?: boolean;
+  /** Numbers are for the cooked food; never matched by a "raw" description. */
+  cooked?: boolean;
+  /** Grams per unit ("cup", "tbsp", "piece") beyond the serving label's. */
+  units?: Record<string, number>;
+  /** A powder: a volume of it (ml, glass) is one serving, not grams. */
+  volumeIsServing?: boolean;
 }
+
+type Flags = Pick<
+  CuratedFood,
+  "includesFat" | "isFat" | "cooked" | "units" | "volumeIsServing"
+>;
 
 const f = (
   key: string,
@@ -44,7 +63,7 @@ const f = (
   aliases: string[],
   [calories, protein, carbs, fat]: [number, number, number, number],
   serving: [number, string],
-  flags: { includesFat?: boolean; isFat?: boolean } = {},
+  flags: Flags = {},
 ): CuratedFood => ({
   key,
   name,
@@ -54,7 +73,7 @@ const f = (
   ...flags,
 });
 
-export const CURATED_FOODS: CuratedFood[] = [
+const TABLE: CuratedFood[] = [
   // ── Breads & grains ─────────────────────────────────────────────────────
   f(
     "roti",
@@ -82,9 +101,17 @@ export const CURATED_FOODS: CuratedFood[] = [
   f(
     "naan",
     "Naan",
-    ["naan", "butter naan", "plain naan"],
+    ["naan", "plain naan"],
     [290, 9.6, 50, 5.7],
     [90, "1 naan"],
+  ),
+  f(
+    "butter-naan",
+    "Butter naan",
+    ["butter naan"],
+    [310, 8.5, 48, 9.5],
+    [90, "1 naan"],
+    { includesFat: true },
   ),
   f("puri", "Puri", ["puri", "poori"], [330, 6, 40, 16], [25, "1 puri"], {
     includesFat: true,
@@ -110,6 +137,27 @@ export const CURATED_FOODS: CuratedFood[] = [
     ["brown rice"],
     [123, 2.7, 25.6, 1],
     [160, "1 cup"],
+  ),
+  f(
+    "white-rice-raw",
+    "White rice (raw)",
+    [
+      "raw rice",
+      "uncooked rice",
+      "dry rice",
+      "raw white rice",
+      "raw basmati rice",
+      "uncooked basmati rice",
+    ],
+    [360, 6.6, 79, 0.6],
+    [185, "1 cup"],
+  ),
+  f(
+    "brown-rice-raw",
+    "Brown rice (raw)",
+    ["raw brown rice", "uncooked brown rice"],
+    [367, 7.5, 76, 2.7],
+    [190, "1 cup"],
   ),
   f(
     "jeera-rice",
@@ -309,11 +357,40 @@ export const CURATED_FOODS: CuratedFood[] = [
     [200, "1 cup"],
   ),
   f(
+    "dal-raw",
+    "Dal / lentils (raw)",
+    [
+      "raw dal",
+      "uncooked dal",
+      "dry dal",
+      "raw toor dal",
+      "raw moong dal",
+      "raw masoor dal",
+      "raw lentils",
+      "uncooked lentils",
+    ],
+    [345, 23, 58, 1.5],
+    [190, "1 cup"],
+  ),
+  f(
     "chickpeas-boiled",
     "Chickpeas (boiled)",
     ["chickpeas", "boiled chana", "kabuli chana", "chana"],
     [164, 8.9, 27.4, 2.6],
     [160, "1 cup"],
+  ),
+  f(
+    "roasted-chana",
+    "Roasted chana",
+    [
+      "roasted chana",
+      "bhuna chana",
+      "roasted chickpeas",
+      "roasted gram",
+      "roasted bengal gram",
+    ],
+    [369, 22.5, 58, 5.2],
+    [30, "1 handful"],
   ),
   f(
     "kidney-beans",
@@ -342,9 +419,23 @@ export const CURATED_FOODS: CuratedFood[] = [
   f(
     "paneer",
     "Paneer",
-    ["paneer", "cottage cheese"],
+    ["paneer"],
     [265, 18.3, 1.2, 20.8],
     [100, "1 serving"],
+    // A cube in tikka or a curry.
+    { units: { piece: 20, cube: 20 } },
+  ),
+  f(
+    "cottage-cheese",
+    "Cottage cheese (Western, tub)",
+    [
+      "western cottage cheese",
+      "cottage cheese tub",
+      "low fat cottage cheese",
+      "lowfat cottage cheese",
+    ],
+    [98, 11.1, 3.4, 4.3],
+    [113, "½ cup"],
   ),
   f(
     "palak-paneer",
@@ -375,6 +466,7 @@ export const CURATED_FOODS: CuratedFood[] = [
     ["curd", "dahi", "yogurt", "yoghurt", "plain yogurt"],
     [61, 3.5, 4.7, 3.3],
     [200, "1 bowl"],
+    { units: { cup: 245 } },
   ),
   f(
     "greek-yogurt",
@@ -386,9 +478,18 @@ export const CURATED_FOODS: CuratedFood[] = [
   f(
     "milk",
     "Milk (whole)",
-    ["milk", "whole milk", "full cream milk"],
+    ["milk", "whole milk"],
     [61, 3.2, 4.8, 3.3],
     [250, "1 glass"],
+    { units: { cup: 245 } },
+  ),
+  f(
+    "full-cream-milk",
+    "Milk (full cream, 6% fat)",
+    ["full cream milk", "full fat milk", "amul gold"],
+    [87, 3.3, 4.8, 6],
+    [250, "1 glass"],
+    { units: { cup: 245 } },
   ),
   f(
     "toned-milk",
@@ -396,6 +497,7 @@ export const CURATED_FOODS: CuratedFood[] = [
     ["toned milk", "low fat milk"],
     [58, 3.1, 4.7, 3],
     [250, "1 glass"],
+    { units: { cup: 245 } },
   ),
   f(
     "skim-milk",
@@ -403,6 +505,7 @@ export const CURATED_FOODS: CuratedFood[] = [
     ["skim milk", "skimmed milk", "double toned milk"],
     [34, 3.4, 5, 0.1],
     [250, "1 glass"],
+    { units: { cup: 245 } },
   ),
   f(
     "buttermilk",
@@ -410,6 +513,7 @@ export const CURATED_FOODS: CuratedFood[] = [
     ["buttermilk", "chaas", "chaach", "mattha"],
     [25, 1.2, 2, 1.2],
     [250, "1 glass"],
+    { units: { cup: 245 } },
   ),
   f(
     "lassi",
@@ -417,6 +521,7 @@ export const CURATED_FOODS: CuratedFood[] = [
     ["lassi", "sweet lassi"],
     [90, 3, 14, 2.5],
     [250, "1 glass"],
+    { units: { cup: 245 } },
   ),
   f(
     "cheese",
@@ -435,15 +540,20 @@ export const CURATED_FOODS: CuratedFood[] = [
   f(
     "whey",
     "Whey protein powder",
-    [
-      "whey",
-      "whey protein",
-      "protein powder",
-      "protein shake",
-      "protein scoop",
-    ],
+    ["whey", "whey protein", "protein powder", "protein scoop"],
     [400, 78, 8, 6],
     [30, "1 scoop"],
+    { volumeIsServing: true },
+  ),
+  f(
+    // Numbers are the powder's (water adds nothing); grams are powder grams,
+    // so "500 ml protein shake" is one 30 g scoop, not 500 g of whey.
+    "protein-shake",
+    "Protein shake (whey + water)",
+    ["protein shake", "whey shake", "protein drink"],
+    [400, 78, 8, 6],
+    [30, "1 scoop"],
+    { volumeIsServing: true },
   ),
 
   // ── Eggs, meat & fish ───────────────────────────────────────────────────
@@ -460,6 +570,14 @@ export const CURATED_FOODS: CuratedFood[] = [
     ["egg white", "egg whites"],
     [52, 10.9, 0.7, 0.2],
     [33, "1 white"],
+  ),
+  f(
+    "egg-fried",
+    "Egg (fried)",
+    ["fried egg", "egg fry", "sunny side up", "bullseye", "half fry"],
+    [196, 13.6, 0.8, 14.8],
+    [46, "1 egg"],
+    { includesFat: true },
   ),
   f(
     "omelette",
@@ -487,6 +605,25 @@ export const CURATED_FOODS: CuratedFood[] = [
     "Chicken thigh (cooked)",
     ["chicken thigh", "chicken leg"],
     [209, 26, 0, 10.9],
+    [150, "1 portion"],
+  ),
+  f(
+    "chicken-breast-raw",
+    "Chicken breast (raw, skinless)",
+    [
+      "raw chicken breast",
+      "raw chicken",
+      "uncooked chicken breast",
+      "uncooked chicken",
+    ],
+    [120, 22.5, 0, 2.6],
+    [150, "1 portion"],
+  ),
+  f(
+    "chicken-thigh-raw",
+    "Chicken thigh (raw, skinless)",
+    ["raw chicken thigh", "raw chicken leg", "uncooked chicken thigh"],
+    [121, 19.7, 0, 4.1],
     [150, "1 portion"],
   ),
   f(
@@ -642,7 +779,7 @@ export const CURATED_FOODS: CuratedFood[] = [
     [130, "1 medium"],
   ),
   f("papaya", "Papaya", ["papaya"], [43, 0.5, 10.8, 0.3], [150, "1 cup"]),
-  f("grapes", "Grapes", ["grapes"], [69, 0.7, 18.1, 0.2], [100, "1 cup"]),
+  f("grapes", "Grapes", ["grapes"], [69, 0.7, 18.1, 0.2], [150, "1 cup"]),
   f(
     "watermelon",
     "Watermelon",
@@ -657,6 +794,7 @@ export const CURATED_FOODS: CuratedFood[] = [
     ["dates", "date", "khajur"],
     [282, 2.5, 75, 0.4],
     [10, "1 date"],
+    { units: { cup: 147 } },
   ),
 
   // ── Nuts, snacks & sweets ───────────────────────────────────────────────
@@ -666,6 +804,7 @@ export const CURATED_FOODS: CuratedFood[] = [
     ["peanuts", "groundnuts", "moongphali"],
     [567, 25.8, 16.1, 49.2],
     [30, "1 handful"],
+    { units: { cup: 146 } },
   ),
   f(
     "almonds",
@@ -673,6 +812,7 @@ export const CURATED_FOODS: CuratedFood[] = [
     ["almonds", "badam"],
     [579, 21.2, 21.6, 49.9],
     [28, "1 handful"],
+    { units: { cup: 143, piece: 1.2 } },
   ),
   f(
     "peanut-butter",
@@ -759,6 +899,7 @@ export const CURATED_FOODS: CuratedFood[] = [
     ["orange juice", "juice"],
     [45, 0.7, 10.4, 0.2],
     [250, "1 glass"],
+    { units: { cup: 248 } },
   ),
 
   // ── Fats, sugar & condiments ────────────────────────────────────────────
@@ -815,6 +956,58 @@ export const CURATED_FOODS: CuratedFood[] = [
     [15, "1 tbsp"],
   ),
 ];
+
+/**
+ * Foods whose numbers are for the cooked state. A description that says raw
+ * or uncooked must not land on these: 100 g of raw rice is ~360 kcal, cooked
+ * ~130; raw chicken breast 120 vs 165 with a third more protein.
+ */
+export const COOKED_KEYS = new Set([
+  "white-rice",
+  "brown-rice",
+  "jeera-rice",
+  "veg-pulao",
+  "chicken-biryani",
+  "veg-biryani",
+  "khichdi",
+  "poha",
+  "upma",
+  "oats-cooked",
+  "pasta",
+  "quinoa",
+  "potato",
+  "sweet-potato",
+  "dal",
+  "dal-makhani",
+  "rajma",
+  "chole",
+  "sambar",
+  "lentils-boiled",
+  "chickpeas-boiled",
+  "kidney-beans",
+  "palak-paneer",
+  "paneer-butter-masala",
+  "omelette",
+  "egg-fried",
+  "chicken-breast",
+  "chicken-thigh",
+  "chicken-curry",
+  "butter-chicken",
+  "mutton-curry",
+  "fish",
+  "fish-curry",
+  "salmon",
+  "prawns",
+  "mixed-sabzi",
+  "aloo-sabzi",
+  "bhindi",
+  "spinach",
+  "broccoli",
+]);
+
+export const CURATED_FOODS: CuratedFood[] = TABLE.map((food) =>
+  COOKED_KEYS.has(food.key) ? { ...food, cooked: true } : food,
+);
 
 export const COOKING_OIL_KEY = "oil";
 

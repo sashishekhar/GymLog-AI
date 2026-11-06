@@ -53,6 +53,9 @@ export const queryKeys = {
   /** The user's saved "regular meals" (composer chips + autocomplete). */
   savedMeals: ["savedMeals"] as const,
   weight: ["weight"] as const,
+  /** Daily calorie / macro targets — they follow the latest weigh-in, so
+   *  weight mutations invalidate this too. */
+  nutritionTargets: ["nutritionTargets"] as const,
   /** Analytics aggregates sessions, meals, weight and measurements. Any
    *  mutation that changes those must invalidate `analytics.all` — the prefix
    *  matches every analytics query (each range/timezone variant included).

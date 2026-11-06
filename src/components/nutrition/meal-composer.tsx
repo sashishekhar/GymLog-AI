@@ -11,6 +11,7 @@ import { LoadingDots } from "@/components/ui/loading-dots";
 import { useToast } from "@/components/ui/toast";
 import { MealReview } from "@/components/nutrition/meal-review";
 import { api, getApiErrorMessage } from "@/lib/api";
+import { missingNumbersProblem } from "@/lib/nutrition/engine";
 import type { DraftItem, MealDraft } from "@/lib/nutrition/types";
 
 export type SavedMeal = {
@@ -141,6 +142,10 @@ export function MealComposer({
   };
 
   const busy = parse.isPending || submitting;
+  // Foods with no numbers must get calories (or be removed) before saving.
+  const incomplete = (draft?.items ?? []).filter(
+    (item) => missingNumbersProblem(item) !== null,
+  );
 
   return (
     <div className="space-y-4">
@@ -323,7 +328,11 @@ export function MealComposer({
             <button
               type="button"
               onClick={submit}
-              disabled={busy || draft.items.every((item) => !item.enabled)}
+              disabled={
+                busy ||
+                incomplete.length > 0 ||
+                draft.items.every((item) => !item.enabled)
+              }
               aria-busy={submitting}
               className="glass-button-lime inline-flex cursor-pointer items-center gap-2 px-6 py-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -346,6 +355,13 @@ export function MealComposer({
               </button>
             )}
           </div>
+          {incomplete.length > 0 && (
+            <p className="text-sm text-amber-300">
+              Enter the calories for{" "}
+              {incomplete.map((item) => item.name).join(", ")} (or remove it) to
+              log this meal.
+            </p>
+          )}
         </>
       )}
     </div>

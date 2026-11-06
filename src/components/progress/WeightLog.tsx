@@ -66,6 +66,7 @@ const WeightLog = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.weight });
       queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.nutritionTargets });
     },
   });
 
@@ -87,8 +88,9 @@ const WeightLog = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.weight });
-      // Latest weight feeds the analytics overview too.
+      // Latest weight feeds the analytics overview and the calorie targets.
       queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.nutritionTargets });
     },
   });
 

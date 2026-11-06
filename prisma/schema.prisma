@@ -94,6 +94,7 @@ model User {
   injuries          Injury[]
   deloads           Deload[]
   excludedExercises ExcludedExercise[]
+  nutritionProfile  NutritionProfile?
 }
 
 /// The "Never include" list on the Programs page: library exercise names whose
@@ -456,4 +457,40 @@ model BodyMeasurement {
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, loggedAt])
+}
+
+enum Sex {
+  MALE
+  FEMALE
+}
+
+enum ActivityLevel {
+  SEDENTARY
+  LIGHT
+  MODERATE
+  ACTIVE
+  VERY_ACTIVE
+}
+
+enum NutritionGoal {
+  CUT
+  MAINTAIN
+  BULK
+}
+
+/// What the daily calorie and macro targets are worked out from
+/// (src/lib/nutrition/targets.ts). Weight comes from the latest weigh-in when
+/// there is one; `weightKg` is the fallback for users who never log weight.
+model NutritionProfile {
+  id            String        @id @default(cuid())
+  userId        String        @unique
+  sex           Sex
+  birthYear     Int
+  heightCm      Decimal       @db.Decimal(5, 1)
+  weightKg      Decimal       @db.Decimal(6, 2)
+  activityLevel ActivityLevel
+  goal          NutritionGoal
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
