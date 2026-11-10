@@ -166,7 +166,7 @@ export function ExerciseLibrary() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search exercises..."
-              className="w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#eeff00]"
+              className="w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white transition outline-none focus:border-[#eeff00]"
             />
           </div>
           <div className="w-full sm:w-48">
@@ -218,7 +218,7 @@ export function ExerciseLibrary() {
             {filtered.map((ex) => (
               <div
                 key={ex.id}
-                className="flex flex-col rounded-2xl border border-white/10 bg-[#131921]/60 p-5 backdrop-blur-md"
+                className="flex flex-col rounded-2xl border border-white/10 bg-[#131921]/60 p-5"
               >
                 <div className="mb-3 flex items-start gap-3">
                   <button

@@ -82,7 +82,7 @@ export function ExerciseSelector({
           <button
             id={id}
             type="button"
-            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-left text-sm text-white backdrop-blur-md transition outline-none hover:bg-[#1a1f2b]/60 focus:border-[#EEFF00]"
+            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-left text-sm text-white transition outline-none hover:bg-[#1a1f2b]/60 focus:border-[#EEFF00]"
           >
             <span
               className={cn(

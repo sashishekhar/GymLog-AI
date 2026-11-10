@@ -34,7 +34,7 @@ export function GlassSelect({
         <button
           type="button"
           className={cn(
-            "flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-left text-sm backdrop-blur-md transition outline-none focus:border-[#eeff00]",
+            "flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-left text-sm transition outline-none focus:border-[#eeff00]",
             className,
           )}
         >

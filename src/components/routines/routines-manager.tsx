@@ -180,7 +180,7 @@ export function RoutinesManager() {
           {routines.map((routine) => (
             <div
               key={routine.id}
-              className="rounded-2xl border border-white/10 bg-[#131921]/60 p-5 backdrop-blur-md"
+              className="rounded-2xl border border-white/10 bg-[#131921]/60 p-5"
             >
               {/* Title gets the full width on phones; the buttons drop below
                   it instead of squeezing it into a narrow column. */}
@@ -381,7 +381,7 @@ function RoutineForm({
   return (
     <section
       id="routine-form"
-      className="scroll-mt-6 rounded-2xl border border-white/10 bg-[#131921]/60 p-6 backdrop-blur-md"
+      className="scroll-mt-6 rounded-2xl border border-white/10 bg-[#131921]/60 p-6"
     >
       <h2 className="font-heading text-xl font-bold tracking-tight text-white">
         {initial ? `Edit: ${initial.name}` : "Create new routine"}
@@ -402,7 +402,7 @@ function RoutineForm({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Upper/Lower Split"
-            className="w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#eeff00]"
+            className="w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white transition outline-none placeholder:text-[#475569] focus:border-[#eeff00]"
           />
         </div>
         <div>

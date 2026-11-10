@@ -31,7 +31,7 @@ export function RangeTabs({
       role="group"
       aria-label="Time range"
       className={cn(
-        "inline-flex rounded-xl border border-white/10 bg-[#131921]/60 p-1 backdrop-blur-md",
+        "inline-flex rounded-xl border border-white/10 bg-[#131921]/60 p-1",
         className,
       )}
     >

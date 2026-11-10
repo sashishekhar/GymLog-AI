@@ -505,7 +505,7 @@ export function WorkoutWorkspace() {
 
         <Link
           href="/workouts/programs"
-          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#131921]/60 p-4 backdrop-blur-md transition hover:border-[#eeff00]/30"
+          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#131921]/60 p-4 transition hover:border-[#eeff00]/30"
         >
           <div className="flex items-center gap-3">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#eeff00]/15 text-[#eeff00]">
@@ -542,7 +542,7 @@ export function WorkoutWorkspace() {
                   <input
                     value={exerciseName}
                     onChange={(event) => setExerciseName(event.target.value)}
-                    className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
+                    className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
                     placeholder="Bench press"
                   />
                 </label>
@@ -553,7 +553,7 @@ export function WorkoutWorkspace() {
                     onChange={(event) =>
                       setPrimaryMuscleGroup(event.target.value)
                     }
-                    className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
+                    className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
                     placeholder="Chest"
                   />
                 </label>
@@ -581,7 +581,7 @@ export function WorkoutWorkspace() {
                     onChange={(event) =>
                       setExerciseEquipment(event.target.value)
                     }
-                    className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
+                    className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
                     placeholder="Barbell"
                   />
                 </label>
@@ -631,7 +631,7 @@ export function WorkoutWorkspace() {
                 <input
                   value={templateName}
                   onChange={(event) => setTemplateName(event.target.value)}
-                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
+                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
                   placeholder="Upper body"
                 />
               </label>
@@ -642,7 +642,7 @@ export function WorkoutWorkspace() {
                   onChange={(event) =>
                     setTemplateDescription(event.target.value)
                   }
-                  className="mt-1 min-h-24 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
+                  className="mt-1 min-h-24 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
                   placeholder="A balanced upper body day"
                 />
               </label>
@@ -690,7 +690,7 @@ export function WorkoutWorkspace() {
                               optionalNumber(event.target.value),
                             )
                           }
-                          className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
+                          className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
                         />
                       </label>
                       <label className="text-sm font-medium text-white">
@@ -706,7 +706,7 @@ export function WorkoutWorkspace() {
                               optionalNumber(event.target.value),
                             )
                           }
-                          className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
+                          className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
                         />
                       </label>
                       <label className="text-sm font-medium text-white">
@@ -722,7 +722,7 @@ export function WorkoutWorkspace() {
                               optionalNumber(event.target.value),
                             )
                           }
-                          className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
+                          className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
                         />
                       </label>
                       <label className="text-sm font-medium text-white">
@@ -762,7 +762,7 @@ export function WorkoutWorkspace() {
                               optionalNumber(event.target.value),
                             )
                           }
-                          className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
+                          className="mt-1 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white transition outline-none placeholder:text-[#475569] focus:border-[#EEFF00]"
                         />
                         <span className="mt-1 block text-xs font-normal text-[#94a3b8]">
                           Turned into kg from your best lift of the last 8 weeks

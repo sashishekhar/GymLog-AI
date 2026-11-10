@@ -21,7 +21,7 @@ export function SkeletonCard({ className }: { className?: string }) {
     <div
       aria-hidden
       className={cn(
-        "rounded-2xl border border-white/10 bg-[#131921]/60 p-6 backdrop-blur-md",
+        "rounded-2xl border border-white/10 bg-[#131921]/60 p-6",
         className,
       )}
     >
@@ -38,7 +38,7 @@ export function SkeletonChart({ className }: { className?: string }) {
     <div
       aria-hidden
       className={cn(
-        "rounded-2xl border border-white/10 bg-[#131921]/60 p-6 backdrop-blur-md",
+        "rounded-2xl border border-white/10 bg-[#131921]/60 p-6",
         className,
       )}
     >

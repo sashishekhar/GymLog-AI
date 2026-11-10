@@ -905,7 +905,7 @@ export function ActiveWorkoutSession({
       {selectedExercise ? (
         <section
           aria-labelledby="current-exercise"
-          className="space-y-4 rounded-2xl border border-white/10 bg-[#131921]/60 p-3 backdrop-blur-md sm:p-4"
+          className="space-y-4 rounded-2xl border border-white/10 bg-[#131921]/60 p-3 sm:p-4"
         >
           <div className="flex items-start gap-2">
             <h3

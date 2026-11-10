@@ -107,7 +107,7 @@ const WeightLog = () => {
   });
 
   const inputClasses =
-    "w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#eeff00]";
+    "w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white transition outline-none placeholder:text-[#475569] focus:border-[#eeff00]";
 
   const onSubmit = (data: WeightLogFormValues) => {
     const validated = weightLogSchema.safeParse(data);
@@ -154,7 +154,7 @@ const WeightLog = () => {
         <form
           id="weight-log-form"
           onSubmit={handleSubmit(onSubmit)}
-          className="space-y-4 rounded-2xl border border-white/10 bg-[#131921]/60 p-5 backdrop-blur-md"
+          className="space-y-4 rounded-2xl border border-white/10 bg-[#131921]/60 p-5"
         >
           <div className="space-y-1">
             <h2 className="font-heading text-xl font-bold tracking-tight text-white">
@@ -241,7 +241,7 @@ const WeightLog = () => {
         <div className="space-y-4">
           {weightLogs && weightLogs.length > 0 ? (
             <>
-              <div className="rounded-2xl border border-white/10 bg-[#131921]/60 p-4 backdrop-blur-md">
+              <div className="rounded-2xl border border-white/10 bg-[#131921]/60 p-4">
                 <div className="mb-3">
                   <h3 className="font-heading text-lg font-bold tracking-tight text-white">
                     Weight trend
@@ -252,7 +252,7 @@ const WeightLog = () => {
                 </div>
                 <WeightChart data={weightLogs} />
               </div>
-              <div className="rounded-2xl border border-white/10 bg-[#131921]/60 p-4 backdrop-blur-md">
+              <div className="rounded-2xl border border-white/10 bg-[#131921]/60 p-4">
                 <div className="mb-3 flex items-center justify-between">
                   <div>
                     <h3 className="font-heading text-lg font-bold tracking-tight text-white">

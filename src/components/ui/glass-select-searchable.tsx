@@ -61,7 +61,7 @@ export function GlassSelectSearchable({
           type="button"
           onKeyDown={handleKeyDown}
           className={cn(
-            "flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-left text-sm backdrop-blur-md transition outline-none focus:border-[#eeff00]",
+            "flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-left text-sm transition outline-none focus:border-[#eeff00]",
             className,
           )}
         >
@@ -99,7 +99,7 @@ export function GlassSelectSearchable({
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="Search exercises..."
-              className="flex w-full rounded-xl border border-white/10 bg-white/5 py-2 pr-3 pl-9 text-sm text-white backdrop-blur-sm outline-none placeholder:text-[#64748b] focus:border-[#eeff00]"
+              className="flex w-full rounded-xl border border-white/10 bg-white/5 py-2 pr-3 pl-9 text-sm text-white outline-none placeholder:text-[#64748b] focus:border-[#eeff00]"
               autoFocus
             />
           </div>

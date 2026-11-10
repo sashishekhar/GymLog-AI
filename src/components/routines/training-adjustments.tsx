@@ -29,8 +29,7 @@ type Deload = {
   intensityCut: number;
 };
 
-const card =
-  "rounded-2xl border border-white/10 bg-[#131921]/60 p-6 backdrop-blur-md";
+const card = "rounded-2xl border border-white/10 bg-[#131921]/60 p-6";
 const fieldLabel = "text-sm font-medium text-white";
 
 /** "2026-10-12" → "Mon, Oct 12" without timezone drift. */

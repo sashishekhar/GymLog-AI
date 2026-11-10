@@ -25,7 +25,7 @@ export function GlassStat({
   hover = true,
 }: GlassStatProps) {
   const classes = cn(
-    "bg-[#131921]/65 backdrop-blur-xl border border-white/12 rounded-3xl shadow-2xl p-5",
+    "bg-[#131921]/65 border border-white/12 rounded-3xl shadow-2xl p-5",
     className,
   );
 

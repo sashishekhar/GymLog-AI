@@ -209,7 +209,7 @@ export function NutritionDashboard({
       {/* Log a meal */}
       <section
         id="log-meal-form"
-        className="rounded-2xl border border-white/10 bg-[#131921]/60 p-6 backdrop-blur-md"
+        className="rounded-2xl border border-white/10 bg-[#131921]/60 p-6"
       >
         <div className="mb-4">
           <h2 className="font-heading text-xl font-bold tracking-tight text-white">
@@ -255,7 +255,7 @@ export function NutritionDashboard({
       </section>
 
       {/* Daily overview */}
-      <section className="rounded-2xl border border-white/10 bg-[#131921]/60 p-6 backdrop-blur-md">
+      <section className="rounded-2xl border border-white/10 bg-[#131921]/60 p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-heading text-xl font-bold tracking-tight text-white">

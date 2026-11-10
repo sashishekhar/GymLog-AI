@@ -53,10 +53,13 @@ body {
    `rounded-full` on a lime button). Unlayered, these beat every Tailwind
    class and silently ignored them. */
 @layer components {
+  /* No backdrop-filter on cards: they sit on a flat colour, so blurring it
+     changed nothing visible, and on phones Chrome tiles a tall blurred
+     element — the tile seams showed up as lighter horizontal bands across
+     the Workouts page. Blur stays on things that float over moving content
+     (sticky bar, nav, dialogs, popovers, toasts, rest timer). */
   .glass-card {
     background: rgba(19, 25, 33, 0.65);
-    backdrop-filter: blur(16px) saturate(180%);
-    -webkit-backdrop-filter: blur(16px) saturate(180%);
     border: 1px solid var(--glass-border);
     box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
     border-radius: 1.5rem;
@@ -64,7 +67,6 @@ body {
 
   .glass-card-hover {
     background: rgba(19, 25, 33, 0.65);
-    backdrop-filter: blur(16px) saturate(180%);
     border: 1px solid var(--glass-border);
     border-radius: 1.5rem;
     transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
@@ -86,7 +88,6 @@ body {
   .glass-button-lime {
     background: rgba(238, 255, 0, 0.9);
     color: #0a0c10;
-    backdrop-filter: blur(100px);
     border: 1px solid rgba(238, 255, 0, 0.5);
     box-shadow: 0 0 20px rgba(238, 255, 0, 0.05);
     font-weight: 700;

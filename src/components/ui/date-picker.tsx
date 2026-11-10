@@ -128,7 +128,7 @@ export function DatePicker({
           id={id}
           type="button"
           className={cn(
-            "flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none focus:border-[#eeff00]",
+            "flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white transition outline-none focus:border-[#eeff00]",
             !selected && "text-[#94a3b8]",
             className,
           )}

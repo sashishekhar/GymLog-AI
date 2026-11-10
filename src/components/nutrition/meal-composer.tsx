@@ -239,7 +239,7 @@ export function MealComposer({
               value={description}
               onChange={(event) => setDescription(event.target.value)}
               disabled={busy}
-              className="mt-1 min-h-28 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white backdrop-blur-md transition outline-none placeholder:text-[#475569] focus:border-[#eeff00]"
+              className="mt-1 min-h-28 w-full rounded-xl border border-white/10 bg-[#131921]/60 px-4 py-3 text-sm text-white transition outline-none placeholder:text-[#475569] focus:border-[#eeff00]"
               placeholder='e.g. "3 roti, 1 bowl dal, bhindi sabzi, 1 glass buttermilk" or "150g grilled chicken, 1 cup rice"'
             />
             {suggestions.length > 0 && (
