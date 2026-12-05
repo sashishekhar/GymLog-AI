@@ -37,7 +37,7 @@ export interface PreparedItem {
  *  the meal transaction: a unique-violation inside an interactive Postgres
  *  transaction aborts the whole transaction, and these rows are idempotent
  *  (an unused one is harmless). */
-async function ensureReferenceFood(food: {
+export async function ensureReferenceFood(food: {
   sourceKey: string;
   source: FoodSource;
   name: string;

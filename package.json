@@ -20,7 +20,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:integration": "vitest run tests/integration",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "demo:cleanup": "tsx scripts/demo-cleanup.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "^6.39.6",

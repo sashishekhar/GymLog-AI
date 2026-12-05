@@ -12,6 +12,7 @@ import {
 import { LandingGuard } from "@/components/navigation/landing-guard";
 import { ToastProvider } from "@/components/ui/toast";
 import { ExerciseInfoProvider } from "@/components/exercises/exercise-info";
+import { DemoBanner } from "@/components/demo/demo-banner";
 import { Analytics } from "@vercel/analytics/next";
 
 const inter = Inter({
@@ -52,6 +53,10 @@ export default function RootLayout({
           <Providers>
             <ToastProvider>
               <MobileNavProvider>
+                {/* Demo mode strip — renders nothing outside a demo. */}
+                <LandingGuard>
+                  <DemoBanner />
+                </LandingGuard>
                 {/* The "How to" sheet: any screen can open it for an exercise. */}
                 <ExerciseInfoProvider>{children}</ExerciseInfoProvider>
                 <LandingGuard>

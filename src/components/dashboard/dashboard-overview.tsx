@@ -29,6 +29,7 @@ import { computeStreak } from "@/lib/streak";
 import { api } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 import { enumLabel, toLocalDateKey, tzOffset } from "@/lib/utils";
+import { useIsDemo } from "@/components/demo/use-demo-status";
 
 /* ── Types ── */
 interface WorkoutSession {
@@ -215,7 +216,18 @@ export function DashboardOverview() {
     { href: "/analytics", label: "Analytics", icon: Trophy },
   ];
 
+  const isDemo = useIsDemo();
+
+  // A demo visitor has no Clerk session to sign out of: ending the demo
+  // revokes it server-side instead (full page load, nothing left cached).
   const handleLogout = () => {
+    if (isDemo) {
+      void api
+        .post("/api/demo/end")
+        .catch(() => {})
+        .finally(() => window.location.assign("/"));
+      return;
+    }
     void signOut({ redirectUrl: "/" });
   };
 
@@ -261,7 +273,8 @@ export function DashboardOverview() {
             <button
               type="button"
               onClick={handleLogout}
-              aria-label="Log out"
+              aria-label={isDemo ? "End demo" : "Log out"}
+              title={isDemo ? "End demo" : "Log out"}
               className="flex size-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#94a3b8] transition hover:border-white/20 hover:text-white"
             >
               <LogOut className="h-4 w-4" />

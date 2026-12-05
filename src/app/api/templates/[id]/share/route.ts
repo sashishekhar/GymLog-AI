@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { withApi, isUniqueViolation, NotFoundError } from "@/lib/api-helpers";
+import { assertNotDemo } from "@/lib/demo/restrictions";
 import { newShareCode } from "@/lib/template-import";
 
 /**
@@ -12,6 +13,7 @@ import { newShareCode } from "@/lib/template-import";
 export const POST = withApi(async (_request, { params }) => {
   const { id } = await params;
   const user = await getCurrentUser();
+  assertNotDemo(user);
 
   const template = await db.workoutTemplate.findFirst({
     where: { id, userId: user.id },

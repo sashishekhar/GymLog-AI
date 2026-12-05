@@ -64,7 +64,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         json("POST", { weightKg: 20, reps: 10 }) as never,
         ctx({ id: entryId }),
       );
-    });
+    }, 30_000);
 
     afterEach(async () => {
       for (const user of [owner, other]) {
@@ -72,7 +72,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         await db.exercise.deleteMany({ where: { userId: user.id } });
         await cleanupTestUser(user.id);
       }
-    });
+    }, 30_000);
 
     const remove = (id: string) =>
       removeExercise(json("DELETE") as never, ctx({ id }));

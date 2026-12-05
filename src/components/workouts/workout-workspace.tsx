@@ -23,6 +23,7 @@ import { queryKeys } from "@/lib/query-keys";
 import { RPE_VALUES } from "@/lib/training";
 import { cn, enumLabel, toLocalDateKey, tzOffset } from "@/lib/utils";
 import { formatPrescription } from "@/lib/programs";
+import { useIsDemo } from "@/components/demo/use-demo-status";
 
 /** Number inputs: blank means "not set", never 0 (which the API rejects). */
 const optionalNumber = (value: string): number | undefined =>
@@ -131,6 +132,7 @@ export function WorkoutWorkspace() {
     useState<WorkoutTemplate | null>(null);
   // An id, not a copy: the dialog reads the template from the query so the
   // link state updates in place when sharing is turned on or off.
+  const isDemo = useIsDemo();
   const [templateToShareId, setTemplateToShareId] = useState<string | null>(
     null,
   );
@@ -924,15 +926,18 @@ export function WorkoutWorkspace() {
                           </>
                         )}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setTemplateToShareId(template.id)}
-                        aria-label="Share template"
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/10"
-                      >
-                        <Share2 className="h-4 w-4" />
-                        {template.shareCode ? "Shared" : "Share"}
-                      </button>
+                      {/* Share links are off in the demo (the API refuses too). */}
+                      {!isDemo && (
+                        <button
+                          type="button"
+                          onClick={() => setTemplateToShareId(template.id)}
+                          aria-label="Share template"
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/10"
+                        >
+                          <Share2 className="h-4 w-4" />
+                          {template.shareCode ? "Shared" : "Share"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setTemplateToDelete(template)}

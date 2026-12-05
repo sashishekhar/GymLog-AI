@@ -100,6 +100,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     if (typeof errBody?.error === "string" && errBody.error.length > 0) {
       message = errBody.error;
     }
+    // The visitor's demo session is over (expired, idle, ended in another
+    // tab): leave for the "demo ended" page instead of showing a broken
+    // screen. Full page load, so no demo data stays cached in this tab.
+    if (
+      response.status === 401 &&
+      errBody?.code === "DEMO_EXPIRED" &&
+      typeof window !== "undefined" &&
+      window.location.pathname !== "/demo/ended"
+    ) {
+      window.location.assign("/demo/ended");
+    }
     throw new ApiError(message, response.status, errBody?.code, body);
   }
 

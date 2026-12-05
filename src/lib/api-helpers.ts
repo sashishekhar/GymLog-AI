@@ -24,6 +24,26 @@ export class UnauthorizedError extends AppError {
   }
 }
 
+/**
+ * The request carried a demo cookie, but its session is missing, expired,
+ * revoked or idle too long. A 401 like any unauthenticated request; the
+ * distinct code lets the client show "your demo has ended" instead of a
+ * sign-in prompt. Deliberately says nothing about WHY (no session details).
+ */
+export class DemoExpiredError extends AppError {
+  constructor(message = "Your demo session has ended.") {
+    super(message, 401, "DEMO_EXPIRED");
+    this.name = "DemoExpiredError";
+  }
+}
+
+export class ForbiddenError extends AppError {
+  constructor(message = "Not allowed", code = "FORBIDDEN") {
+    super(message, 403, code);
+    this.name = "ForbiddenError";
+  }
+}
+
 export class NotFoundError extends AppError {
   constructor(message = "Not found") {
     super(message, 404, "NOT_FOUND");
