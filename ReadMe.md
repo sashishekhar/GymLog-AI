@@ -303,6 +303,7 @@ your host's encrypted environment (e.g. Vercel project env), not a plaintext fil
 | `GEMINI_MODEL`                                                | No                | Override default `gemini-2.5-flash`                    |
 | `UPSTASH_REDIS_REST_URL` / `_REST_TOKEN`                      | Recommended       | AI rate limiting + response cache (fail-open if unset) |
 | `SEED_MIGRATION_ENABLED`                                      | Dev only          | Demo seed-user data migration; auto-disabled in prod   |
+| `DEMO_ENABLED`, `CRON_SECRET`, `DEMO_*`                       | For "Try demo"    | Disposable demo mode — see `docs/DEMO.md` §2           |
 | `SENTRY_DSN`                                                  | Optional          | Enables error monitoring (off when unset)              |
 | `SENTRY_*` sample rates                                       | Optional          | Tune free-tier event volume                            |
 
@@ -378,6 +379,9 @@ and edge-compatible pieces deploy without changes).
    for monitoring.
 3. Run `npm run db:deploy` (or let your migration step apply) against production
    Postgres before the first deploy that needs the schema.
+   For the disposable demo ("Try live demo"), also set `CRON_SECRET` and
+   `DEMO_ENABLED` — the daily cleanup cron is declared in `vercel.json`; see
+   `docs/DEMO.md` §4 for the full rollout.
 4. Deploy. The PWA manifest (`/manifest.webmanifest`) and service worker
    (`/sw.js`) are served as static assets and excluded from Clerk auth by the
    middleware matcher.
@@ -385,7 +389,9 @@ and edge-compatible pieces deploy without changes).
 ### Security posture (summary)
 
 - AuthN at the edge; authZ (ownership) enforced in every handler.
-- No raw SQL; Prisma-parameterized everywhere.
+- Prisma-parameterized everywhere; the only raw SQL (demo reset/cleanup row
+  locking) uses Prisma's parameterized tagged templates.
+- Demo visitors get isolated, expiring workspaces (`docs/DEMO.md`).
 - No XSS sinks; all dynamic text is escaped by React.
 - AI routes: rate-limited, cached, validated, fail-safe.
 - Sentry off unless `SENTRY_DSN` is set.

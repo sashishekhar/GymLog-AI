@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { withApi, isUniqueViolation, NotFoundError } from "@/lib/api-helpers";
+import { assertNotDemo } from "@/lib/demo/restrictions";
 import {
   newShareCode,
   routineProgram,
@@ -38,6 +39,7 @@ export const GET = withApi(async (_request, { params }) => {
 export const POST = withApi(async (_request, { params }) => {
   const { id } = await params;
   const user = await getCurrentUser();
+  assertNotDemo(user);
 
   const { routine, program } = await findOwnRoutine(id, user.id);
   if (routine.shareCode) {

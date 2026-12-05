@@ -1,22 +1,33 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { db } from "@/lib/db";
-import { UnauthorizedError, isUniqueViolation } from "@/lib/api-helpers";
+import { isUniqueViolation } from "@/lib/api-helpers";
+import { requireDemoUser } from "@/lib/demo/session";
 
 /**
- * Gets the currently authenticated user from the local database.
+ * Gets the currently authenticated user from the local database. Every API
+ * route resolves its identity here, so this is the one authorization
+ * decision in the app:
  *
+ * 1. Signed in with Clerk → that account's user. Unchanged by demo mode, and
+ *    it wins if a demo cookie is also present: a real account must never see
+ *    (or write into) a demo workspace because of a leftover cookie.
+ * 2. Otherwise, a valid demo session → its demo workspace user
+ *    (src/lib/demo/session.ts). A demo user has no Clerk id, so step 1 can
+ *    never resolve to one.
+ * 3. Neither → `UnauthorizedError` (or `DemoExpiredError` for a dead demo
+ *    cookie) — middleware handles redirect for pages; API routes map it to a
+ *    401 via `withApi`.
+ *
+ * Clerk path details:
  * - Fast path: looks up existing user by Clerk externalId
  * - First sign-in: creates a local User record synced from Clerk profile data
  * - Seed migration (dev only): transfers data from the demo seed user
- *
- * Throws `UnauthorizedError` if unauthenticated — middleware handles redirect
- * for pages; API routes map it to a 401 via `withApi`.
  */
 export async function getCurrentUser() {
   const { userId: clerkUserId } = await auth();
 
   if (!clerkUserId) {
-    throw new UnauthorizedError();
+    return requireDemoUser();
   }
 
   // Fast path — existing user

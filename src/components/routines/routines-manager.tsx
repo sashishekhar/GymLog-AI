@@ -14,6 +14,7 @@ import { api, getApiErrorMessage } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 import { useToast } from "@/components/ui/toast";
 import { ShareLinkDialog } from "@/components/workouts/share-link-dialog";
+import { useIsDemo } from "@/components/demo/use-demo-status";
 
 /* -------------------------------------------------------------------------- */
 /*  Types                                                                     */
@@ -73,6 +74,7 @@ export function RoutinesManager() {
   const [routineToDelete, setRoutineToDelete] = useState<Routine | null>(null);
   // An id, not a copy: the dialog reads the routine from the query so the
   // link state updates in place.
+  const isDemo = useIsDemo();
   const [routineToShareId, setRoutineToShareId] = useState<string | null>(null);
   // saveRoutine is a plain async function (not a mutation), so it drives its
   // own pending flag to light up the form's submit button loader.
@@ -243,14 +245,17 @@ export function RoutinesManager() {
                     <Pencil className="h-3 w-3" />
                     Edit
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setRoutineToShareId(routine.id)}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/10"
-                  >
-                    <Share2 className="h-3 w-3" />
-                    {routine.shareCode ? "Shared" : "Share"}
-                  </button>
+                  {/* Share links are off in the demo (the API refuses too). */}
+                  {!isDemo && (
+                    <button
+                      type="button"
+                      onClick={() => setRoutineToShareId(routine.id)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/10"
+                    >
+                      <Share2 className="h-3 w-3" />
+                      {routine.shareCode ? "Shared" : "Share"}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setRoutineToDelete(routine)}

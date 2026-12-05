@@ -79,6 +79,12 @@ model User {
   email             String             @unique
   name              String?
   imageUrl          String?
+  /// A disposable demo visitor's workspace (docs/DEMO.md), not a person:
+  /// no Clerk account (externalId is always null — enforced by a CHECK
+  /// constraint), created by /api/demo/start and deleted by demo cleanup.
+  /// Any query over "all users" must filter these out.
+  isDemo            Boolean            @default(false)
+  demoSession       DemoSession?
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
   exercises         Exercise[]
@@ -493,4 +499,47 @@ model NutritionProfile {
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
   user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum DemoSessionStatus {
+  ACTIVE
+  /// Past its absolute lifetime or inactivity timeout.
+  EXPIRED
+  /// Ended by the visitor ("End demo").
+  REVOKED
+}
+
+/// One disposable demo visit (docs/DEMO.md). The browser holds a random
+/// bearer token in an HttpOnly cookie; only its SHA-256 hash is stored here.
+/// The session's workspace is its demo `User` (isDemo = true) — every
+/// existing user-scoped query then isolates demo data with no changes.
+///
+/// After cleanup deletes the demo user, the row stays briefly as a tombstone
+/// (userId null, cleanedAt set) for retry bookkeeping, then is pruned.
+model DemoSession {
+  id               String            @id @default(cuid())
+  tokenHash        String            @unique
+  /// The workspace. Null once cleanup has deleted it.
+  userId           String?           @unique
+  user             User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  status           DemoSessionStatus @default(ACTIVE)
+  createdAt        DateTime          @default(now())
+  /// Last accepted request; bumped at most once a minute. Never moves
+  /// `expiresAt`.
+  lastActiveAt     DateTime          @default(now())
+  /// Absolute end of the session, fixed at creation.
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  /// Cleanup lease: a worker that claims this row owns it until this time.
+  /// A crashed worker's claim simply lapses and the next run retries.
+  cleanupAt        DateTime?
+  /// When the workspace was deleted. Null = still to clean up.
+  cleanedAt        DateTime?
+  cleanupAttempts  Int               @default(0)
+  /// Last failure's error class/code (never user content or tokens).
+  lastCleanupError String?
+
+  @@index([status, expiresAt])
+  @@index([status, lastActiveAt])
+  @@index([cleanedAt])
 }

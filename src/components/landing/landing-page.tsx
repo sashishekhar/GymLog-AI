@@ -9,6 +9,10 @@ import {
 } from "framer-motion";
 import { useCallback, useEffect, useState } from "react";
 import {
+  DEMO_NOTICE,
+  StartDemoButton,
+} from "@/components/demo/start-demo-button";
+import {
   Dumbbell,
   Brain,
   BarChart3,
@@ -444,13 +448,23 @@ function Hero({ scrollTo }: { scrollTo: (id: string) => void }) {
             Get started free
             <ArrowRight className="h-4 w-4" />
           </Link>
+          <StartDemoButton />
+        </motion.div>
+
+        <motion.p
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.5, delay: 0.35 }}
+          className="max-w-md text-xs leading-relaxed text-[#94a3b8]"
+        >
+          {DEMO_NOTICE}{" "}
           <button
             onClick={() => scrollTo("how-it-works")}
-            className="inline-flex items-center gap-2 rounded-2xl border border-white/12 bg-white/5 px-8 py-4 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/10"
+            className="cursor-pointer font-semibold text-white underline-offset-4 hover:underline"
           >
             See how it works
           </button>
-        </motion.div>
+        </motion.p>
 
         <motion.div
           initial={{ opacity: 0 }}

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { demoCookieName, isWellFormedDemoToken } from "@/lib/demo/edge";
+
 /**
  * Sliding-window rate limiting for the Gemini-backed routes (AI coach + meal
  * parsing). Keyed on the Clerk user id — the cheapest authenticated identity
@@ -61,10 +63,79 @@ export function ipFromRequest(request: Request): string {
   );
 }
 
+export type RateLimitOutcome =
+  { allowed: true } | { allowed: false; retryAfterSeconds: number };
+
+/**
+ * Consumes one request from `identifier`'s sliding window under `prefix`.
+ *
+ * By default it fails OPEN (an unconfigured limiter or an Upstash outage
+ * allows the request) — right for the AI routes, where an outage should cost
+ * a little spend, not take features down. With `failClosed`, an Upstash error
+ * denies, and so does a missing configuration in production; dev and tests
+ * without Upstash still allow. Use it where unlimited access is the bigger
+ * risk (demo session creation).
+ */
+export async function consumeRateLimit(options: {
+  prefix: string;
+  identifier: string;
+  limit: number;
+  windowSeconds: number;
+  failClosed?: boolean;
+}): Promise<RateLimitOutcome> {
+  const { prefix, identifier, limit, windowSeconds, failClosed } = options;
+  const denied = { allowed: false as const, retryAfterSeconds: windowSeconds };
+
+  if (!isRateLimitConfigured()) {
+    return failClosed && process.env.NODE_ENV === "production"
+      ? denied
+      : { allowed: true };
+  }
+
+  if (!redisModule) redisModule = await import("@upstash/redis");
+  if (!ratelimitModule) ratelimitModule = await import("@upstash/ratelimit");
+
+  const ratelimit = new ratelimitModule.Ratelimit({
+    redis: redisModule.Redis.fromEnv(),
+    limiter: ratelimitModule.Ratelimit.slidingWindow(
+      limit,
+      `${windowSeconds} s`,
+    ),
+    prefix,
+  });
+
+  try {
+    const { success, reset } = await ratelimit.limit(identifier);
+    if (success) return { allowed: true };
+
+    const resetAt =
+      typeof reset === "number" ? reset : Date.now() + windowSeconds * 1000;
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, Math.ceil((resetAt - Date.now()) / 1000)),
+    };
+  } catch (error) {
+    console.error("[RATE_LIMIT]", error);
+    return failClosed ? denied : { allowed: true };
+  }
+}
+
+/** The 429 every limited route returns. */
+export function rateLimitedResponse(retryAfterSeconds: number): NextResponse {
+  return NextResponse.json(
+    {
+      error: "Too many requests. Please try again shortly.",
+      code: "RATE_LIMITED",
+    },
+    { status: 429, headers: { "Retry-After": String(retryAfterSeconds) } },
+  );
+}
+
 /**
  * Checks the sliding window for the caller. Returns `null` when the request is
  * allowed (or rate limiting is not configured), or a 429 `NextResponse` when
- * the caller has exceeded the window.
+ * the caller has exceeded the window. Fails open on an Upstash outage: the
+ * worst case is slightly elevated AI spend for the duration.
  *
  * @param prefix Redis key prefix — one per route, e.g. `ai:coach:plateaus`.
  * @param limit Requests allowed per window (default `AI_RATE_LIMIT`).
@@ -84,43 +155,112 @@ export async function withRateLimit(
     windowSeconds = DEFAULT_WINDOW_SECONDS,
   } = options;
 
+  // Demo visitors (a demo cookie, no Clerk session) are limited per demo
+  // session, with extra caps on AI. A signed-in account with a leftover demo
+  // cookie takes the normal path, as it does in getCurrentUser.
+  const demoToken = demoTokenFrom(request);
+  if (demoToken && !(await getClerkUserId())) {
+    return demoRateLimit(demoToken, { prefix, limit, windowSeconds });
+  }
+
   if (!isRateLimitConfigured()) return null;
 
   const identifier = (await getClerkUserId()) ?? ipFromRequest(request);
-
-  if (!redisModule) redisModule = await import("@upstash/redis");
-  if (!ratelimitModule) ratelimitModule = await import("@upstash/ratelimit");
-
-  const ratelimit = new ratelimitModule.Ratelimit({
-    redis: redisModule.Redis.fromEnv(),
-    limiter: ratelimitModule.Ratelimit.slidingWindow(
-      limit,
-      `${windowSeconds} s`,
-    ),
+  const outcome = await consumeRateLimit({
     prefix,
+    identifier,
+    limit,
+    windowSeconds,
   });
+  return outcome.allowed
+    ? null
+    : rateLimitedResponse(outcome.retryAfterSeconds);
+}
 
-  try {
-    const { success, reset } = await ratelimit.limit(identifier);
-    if (success) return null;
-
-    const resetAt =
-      typeof reset === "number" ? reset : Date.now() + windowSeconds * 1000;
-    const retryAfterSeconds = Math.max(
-      1,
-      Math.ceil((resetAt - Date.now()) / 1000),
-    );
-    return NextResponse.json(
-      {
-        error: "Too many requests. Please try again shortly.",
-        code: "RATE_LIMITED",
-      },
-      { status: 429, headers: { "Retry-After": String(retryAfterSeconds) } },
-    );
-  } catch (error) {
-    // Fail open: an Upstash outage must not take the AI routes down with it —
-    // the worst case is slightly elevated spend for the duration.
-    console.error("[RATE_LIMIT]", error);
-    return null;
+/** The demo cookie's value, if the request carries a well-formed one. Parsed
+ *  from the header so this works without Next's request scope. */
+function demoTokenFrom(request: Request): string | null {
+  const name = demoCookieName();
+  for (const part of (request.headers.get("cookie") ?? "").split(";")) {
+    const eq = part.indexOf("=");
+    if (eq !== -1 && part.slice(0, eq).trim() === name) {
+      const value = part.slice(eq + 1).trim();
+      return isWellFormedDemoToken(value) ? value : null;
+    }
   }
+  return null;
+}
+
+/**
+ * Limits for a demo visitor, keyed on the validated session (not the IP:
+ * many recruiters share an office network). On top of the route's normal
+ * window, Gemini-backed routes (prefix `ai:`) spend from two quotas:
+ * - per session, for its whole lifetime (DEMO_AI_SESSION_LIMIT);
+ * - across ALL demo sessions per day (DEMO_AI_DAILY_LIMIT), so demo traffic
+ *   can never exhaust the owner's Gemini quota.
+ * Demo limits fail CLOSED: without a working limiter in production, demo AI
+ * is simply off.
+ *
+ * An invalid cookie spends nothing — the session is validated first (one
+ * indexed lookup) and the route's getCurrentUser() then rejects it — so
+ * forged cookies can't drain the shared daily quota.
+ */
+async function demoRateLimit(
+  token: string,
+  route: { prefix: string; limit: number; windowSeconds: number },
+): Promise<NextResponse | null> {
+  const [{ resolveDemoToken }, { getDemoConfig }] = await Promise.all([
+    import("@/lib/demo/session"),
+    import("@/lib/demo/config"),
+  ]);
+  const config = getDemoConfig();
+  if (!config.enabled) return null;
+  const result = await resolveDemoToken(token, { touch: false, config });
+  if (!result.ok) return null;
+  const { sessionId } = result.context;
+
+  const routeWindow = await consumeRateLimit({
+    prefix: route.prefix,
+    identifier: `demo:${sessionId}`,
+    limit: route.limit,
+    windowSeconds: route.windowSeconds,
+    failClosed: true,
+  });
+  if (!routeWindow.allowed) {
+    return rateLimitedResponse(routeWindow.retryAfterSeconds);
+  }
+
+  if (!route.prefix.startsWith("ai:")) return null;
+
+  const quotas = [
+    {
+      prefix: "demo:ai:session",
+      identifier: sessionId,
+      limit: config.aiSessionLimit,
+      windowSeconds: Math.ceil(config.maxLifetimeMs / 1000),
+    },
+    {
+      prefix: "demo:ai:day",
+      identifier: "all-demo-sessions",
+      limit: config.aiDailyLimit,
+      windowSeconds: 86_400,
+    },
+  ];
+  for (const quota of quotas) {
+    const outcome = await consumeRateLimit({ ...quota, failClosed: true });
+    if (!outcome.allowed) {
+      return NextResponse.json(
+        {
+          error:
+            "You've used the demo's AI allowance. Create a free account to keep using the AI coach.",
+          code: "DEMO_AI_LIMIT",
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(outcome.retryAfterSeconds) },
+        },
+      );
+    }
+  }
+  return null;
 }

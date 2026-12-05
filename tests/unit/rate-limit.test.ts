@@ -1,4 +1,12 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 // rate-limit.ts lazy-imports @upstash/redis, @upstash/ratelimit and
 // @clerk/nextjs/server only when Upstash is configured, so by default none of
@@ -31,7 +39,15 @@ vi.mock("@upstash/redis", () => ({ Redis: { fromEnv: redisFromEnv } }));
 vi.mock("@upstash/ratelimit", () => ({ Ratelimit: MockRatelimit }));
 vi.mock("@clerk/nextjs/server", () => ({ auth: clerkAuth }));
 
-import { ipFromRequest, withRateLimit } from "@/lib/rate-limit";
+// The demo path validates the session via a lazy import; stub it here.
+const resolveDemoToken = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/demo/session", () => ({ resolveDemoToken }));
+
+import {
+  consumeRateLimit,
+  ipFromRequest,
+  withRateLimit,
+} from "@/lib/rate-limit";
 
 describe("withRateLimit — unconfigured (no-op path)", () => {
   beforeEach(() => {
@@ -157,6 +173,153 @@ describe("withRateLimit — configured", () => {
     );
 
     expect(res).toBeNull();
+  });
+});
+
+describe("consumeRateLimit — failClosed (demo session creation)", () => {
+  const opts = {
+    prefix: "demo:create",
+    identifier: "1.2.3.4",
+    limit: 5,
+    windowSeconds: 900,
+    failClosed: true,
+  };
+
+  beforeEach(() => {
+    mockLimit.mockReset();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  });
+
+  it("denies in production when Upstash is not configured", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    await expect(consumeRateLimit(opts)).resolves.toEqual({
+      allowed: false,
+      retryAfterSeconds: 900,
+    });
+  });
+
+  it("allows in dev/test when Upstash is not configured", async () => {
+    vi.stubEnv("NODE_ENV", "test");
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    await expect(consumeRateLimit(opts)).resolves.toEqual({ allowed: true });
+  });
+
+  it("denies when Upstash throws (fail closed)", async () => {
+    process.env.UPSTASH_REDIS_REST_URL = "https://example.upstash.io";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "token";
+    mockLimit.mockRejectedValueOnce(new Error("upstash down"));
+    const outcome = await consumeRateLimit(opts);
+    expect(outcome.allowed).toBe(false);
+  });
+
+  it("keys the window on the given identifier", async () => {
+    process.env.UPSTASH_REDIS_REST_URL = "https://example.upstash.io";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "token";
+    mockLimit.mockResolvedValueOnce({ success: true, reset: Date.now() });
+    await expect(consumeRateLimit(opts)).resolves.toEqual({ allowed: true });
+    expect(mockLimit).toHaveBeenCalledWith("1.2.3.4");
+  });
+});
+
+describe("withRateLimit — demo visitors", () => {
+  const TOKEN = "a".repeat(43);
+  const demoRequest = (cookie = `gymlog-demo=${TOKEN}`) =>
+    new Request("http://localhost/api/ai/coach/plateaus", {
+      headers: { cookie, "x-forwarded-for": "9.9.9.9" },
+    });
+  const allow = { success: true, reset: Date.now() + 1000 };
+  const deny = { success: false, reset: Date.now() + 30_000 };
+
+  beforeEach(() => {
+    process.env.UPSTASH_REDIS_REST_URL = "https://example.upstash.io";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "token";
+    vi.stubEnv("DEMO_ENABLED", "true");
+    vi.stubEnv("DEMO_AI_SESSION_LIMIT", "15");
+    mockLimit.mockReset();
+    clerkAuth.mockResolvedValue({ userId: null });
+    resolveDemoToken.mockReset();
+    resolveDemoToken.mockResolvedValue({
+      ok: true,
+      context: { sessionId: "sess_1" },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    clerkAuth.mockResolvedValue({ userId: "user_test_123" });
+  });
+
+  it("keys the route window on the demo session, not the shared IP", async () => {
+    mockLimit.mockResolvedValue(allow);
+    const res = await withRateLimit(demoRequest(), {
+      prefix: "templates:import",
+    });
+    expect(res).toBeNull();
+    expect(mockLimit).toHaveBeenCalledTimes(1);
+    expect(mockLimit).toHaveBeenCalledWith("demo:sess_1");
+  });
+
+  it("charges AI routes to the session quota and the global daily quota", async () => {
+    mockLimit.mockResolvedValue(allow);
+    const res = await withRateLimit(demoRequest(), {
+      prefix: "ai:coach:plateaus",
+    });
+    expect(res).toBeNull();
+    expect(mockLimit.mock.calls.map((call) => call[0])).toEqual([
+      "demo:sess_1",
+      "sess_1",
+      "all-demo-sessions",
+    ]);
+  });
+
+  it.each([
+    ["per-session", [allow, deny]],
+    ["global daily", [allow, allow, deny]],
+  ])("returns DEMO_AI_LIMIT when the %s AI quota is spent", async (_l, seq) => {
+    for (const outcome of seq) mockLimit.mockResolvedValueOnce(outcome);
+    const res = await withRateLimit(demoRequest(), {
+      prefix: "ai:meals:parse",
+    });
+    expect(res!.status).toBe(429);
+    expect((await res!.json()).code).toBe("DEMO_AI_LIMIT");
+  });
+
+  it("spends nothing for an invalid or forged demo cookie", async () => {
+    resolveDemoToken.mockResolvedValue({ ok: false, reason: "unknown" });
+    const res = await withRateLimit(demoRequest(), {
+      prefix: "ai:coach:plateaus",
+    });
+    expect(res).toBeNull(); // the route's getCurrentUser() rejects it next
+    expect(mockLimit).not.toHaveBeenCalled();
+  });
+
+  it("turns demo AI off in production when Upstash is missing (fail closed)", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    const res = await withRateLimit(
+      demoRequest("__Host-gymlog-demo=" + TOKEN),
+      {
+        prefix: "ai:coach:plateaus",
+      },
+    );
+    expect(res!.status).toBe(429);
+  });
+
+  it("uses the normal Clerk path for a signed-in account with a stray demo cookie", async () => {
+    clerkAuth.mockResolvedValue({ userId: "user_real" });
+    mockLimit.mockResolvedValue(allow);
+    await withRateLimit(demoRequest(), { prefix: "ai:coach:plateaus" });
+    expect(resolveDemoToken).not.toHaveBeenCalled();
+    expect(mockLimit).toHaveBeenCalledWith("user_real");
   });
 });
 
