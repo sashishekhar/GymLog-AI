@@ -86,7 +86,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * One tap of the weight stepper: the smallest real jump for the equipment
- * (2.5 kg barbell, 1/2.5 kg dumbbells, 5 kg machines). Never below 0 —
+ * (5 kg barbell — 2.5 a side, 1/2.5 kg dumbbells, 5 kg machines). Never below 0 —
  * assisted (negative) loads are typed, not stepped into.
  */
 export function stepWeight(

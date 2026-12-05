@@ -14,7 +14,6 @@ import {
 } from "@/components/demo/start-demo-button";
 import {
   Dumbbell,
-  Brain,
   BarChart3,
   Sparkles,
   CalendarDays,
@@ -28,7 +27,6 @@ import {
   Menu,
   X,
   Quote,
-  Star,
   Zap,
   Trophy,
   Timer,
@@ -41,201 +39,251 @@ import {
   Apple,
   Gauge,
   Heart,
+  Weight,
+  Sun,
+  WifiOff,
+  Shuffle,
+  PlayCircle,
+  Share2,
+  Clock,
+  ListChecks,
+  Library,
 } from "lucide-react";
+import type { LandingFacts } from "@/lib/landing-facts";
 
 /* ──────────────────────────────────────────────────────────────────────────
    Data
    ────────────────────────────────────────────────────────────────────────── */
 
-const features = [
+// Program and exercise counts arrive as props (see getLandingFacts), so the
+// page can't drift out of date when programs or exercises are added.
+const AI_TOOL_COUNT = 7;
+
+const featureList = (programCount: number) => [
   {
     icon: Dumbbell,
-    title: "Workout tracking",
+    title: "Logging in seconds",
     description:
-      "Log sets, reps, and weights with ease. Build reusable templates and start sessions in seconds — your entire training history in your pocket.",
+      "Every set is pre-filled from last time. Big steppers that know your plates, one-tap effort ratings and a rest timer that starts itself — so logging never slows your workout down.",
     accent: "lime" as const,
   },
   {
-    icon: Brain,
-    title: "AI nutrition analysis",
+    icon: Apple,
+    title: "Nutrition you can trust",
     description:
-      "Describe your meal in plain text and Gemini instantly parses macros — calories, protein, carbs, and fat — no barcode scanning required.",
+      "Describe a meal in plain words. AI reads what you ate; the numbers come from a reviewed food table and USDA data, with every gram adjustable before you save. Daily calorie and macro targets come from your profile.",
     accent: "purple" as const,
+  },
+  {
+    icon: CalendarDays,
+    title: "Programs & routines",
+    description: `Start from ${programCount} ready-made programs or build your own templates and weekly routine. Open the app and today's workout is waiting.`,
+    accent: "lime" as const,
+  },
+  {
+    icon: TrendingUp,
+    title: "Smart weight suggestions",
+    description:
+      "Rate how hard a set felt and get the next set's weight — rounded to plates you can actually load. Plan by % of your max, schedule deload weeks and swap lifts around injuries.",
+    accent: "purple" as const,
+  },
+  {
+    icon: PlayCircle,
+    title: "Know every exercise",
+    description:
+      "Start and end photos, step-by-step instructions and short form videos for the exercise library — one tap from your workout. Pin your own form cues.",
+    accent: "lime" as const,
   },
   {
     icon: BarChart3,
     title: "Analytics & PRs",
     description:
-      "Track volume trends, exercise frequency, and personal records. See exactly where your strength is moving with interactive charts.",
-    accent: "lime" as const,
-  },
-  {
-    icon: Sparkles,
-    title: "AI coaching",
-    description:
-      "Get weekly analysis, progressive overload suggestions, plateau detection, and deload advice — like having a coach that never forgets.",
+      "Strength trends and estimated maxes, weekly volume, muscle balance, consistency, body composition and nutrition — each with plain-language takeaways.",
     accent: "purple" as const,
   },
+];
+
+/** The gym-floor details: what makes logging fast mid-workout. */
+const gymFloor = [
   {
-    icon: CalendarDays,
-    title: "Weekly routines",
+    icon: ClipboardList,
+    title: "Pre-filled sets",
     description:
-      "Set up a weekly schedule with templates assigned to each day. Open the app and know exactly what to train — no more guesswork.",
-    accent: "lime" as const,
+      "Weight and reps carry over from your last set or last session. A repeat is one tap.",
   },
   {
-    icon: TrendingUp,
-    title: "Progress tracking",
+    icon: Weight,
+    title: "Real plate maths",
     description:
-      "Log body weight and measurements, then watch the trend lines move over time. Proof your hard work is paying off.",
-    accent: "purple" as const,
+      "Steps match what you can load: 2.5 kg a side on a barbell, one plate on a stack.",
+  },
+  {
+    icon: Timer,
+    title: "Rest timer",
+    description:
+      "Starts when you log a set, vibrates and beeps when it's time, and remembers your rest for each exercise.",
+  },
+  {
+    icon: Shuffle,
+    title: "Any order",
+    description:
+      "Rack taken? Switch exercises anytime. Finished ones slide out of the way.",
+  },
+  {
+    icon: Sun,
+    title: "Screen stays on",
+    description:
+      "No unlocking your phone between sets while you're working out.",
+  },
+  {
+    icon: WifiOff,
+    title: "Works offline",
+    description:
+      "No signal in the basement gym? Keep logging — sets sync the moment you're back online.",
   },
 ];
 
 const steps = [
   {
     icon: ClipboardList,
-    title: "Set up your routine",
+    title: "Pick your plan",
     description:
-      "Create workout templates, assign them to days of the week, and build your perfect training split — all in a few taps.",
+      "Choose a ready-made program or build your own templates, then set your weekly routine.",
   },
   {
     icon: Activity,
     title: "Train & log",
     description:
-      "Open the app on workout days to see exactly what's programmed. Log sets, reps, and weights as you go, rep by rep.",
+      "Today's workout is on your dashboard. Log each set in a tap, rest on the timer, check form anytime.",
   },
   {
     icon: LineChart,
     title: "Track progress",
     description:
-      "Watch your volume trends, body measurements, and personal records grow over time with beautiful interactive charts.",
+      "Watch strength, volume, body measurements and nutrition move — with PRs called out.",
   },
   {
     icon: Bot,
     title: "Get AI insights",
     description:
-      "Receive weekly analysis, progressive overload suggestions, and plateau detection — a coach that lives in your pocket.",
+      "Daily and weekly analysis, overload targets and plateau checks — grounded in your own numbers.",
   },
 ];
 
 const coachingHighlights = [
   {
+    icon: Zap,
+    title: "Daily analysis",
+    description:
+      "Strengths, focus areas and recovery notes for each training day.",
+  },
+  {
     icon: Gauge,
     title: "Weekly analysis",
-    description: "Consistency score, volume trend, and intensity assessment.",
+    description: "Consistency score, volume trend and intensity assessment.",
   },
   {
     icon: TrendingUp,
     title: "Progressive overload",
     description:
-      "Smart next-weight & rep targets for every exercise you train.",
+      "Next weight and rep targets for every exercise you train regularly.",
   },
   {
     icon: Target,
     title: "Plateau detection",
-    description:
-      "Spots stalled lifts early and tells you how to break through.",
+    description: "Spots stalled lifts early and suggests how to break through.",
   },
   {
     icon: Timer,
     title: "Deload advice",
-    description:
-      "Know when to back off before burnout — with a clear protocol.",
+    description: "Tells you when to back off, and how to run the deload week.",
   },
   {
     icon: Sparkles,
     title: "Next workout",
-    description: "An AI-suggested session built from your recent history.",
+    description: "A suggested session built from your recent history.",
   },
   {
     icon: Trophy,
     title: "Monthly summary",
-    description: "A full report on training, nutrition, and body changes.",
+    description: "A full report on training, nutrition and body changes.",
   },
 ];
 
-const testimonials = [
-  {
-    name: "Marcus T.",
-    role: "Intermediate lifter",
-    quote:
-      "I used to keep workouts in Notes and forget everything. GymLog AI remembers every set — and the AI coach actually caught a plateau I'd been stuck on for months.",
-    rating: 5,
-  },
-  {
-    name: "Priya S.",
-    role: "Recomping",
-    quote:
-      "The nutrition parsing is wild. I type 'chicken salad with avocado' and it just knows the macros. I'm finally hitting my protein target consistently.",
-    rating: 5,
-  },
-  {
-    name: "Devon R.",
-    role: "Powerlifter",
-    quote:
-      "PR tracking and volume analytics alone are worth it. The weekly routine means I walk in knowing the plan instead of winging it.",
-    rating: 5,
-  },
-];
+// Draft — the founder should edit this to their own words.
+const founderNote = {
+  quote:
+    "I built GymLog because my tracker was slowing my workouts down. Every feature here started as something that annoyed me mid-session — re-typing the same weights, doing plate maths in my head, losing track of rest. I train with it five days a week on the Founder's Split, which you'll find in the program library.",
+  name: "Founder, GymLog AI",
+  role: "Trains 5 days a week",
+};
 
-const faqs = [
+const faqList = (programCount: number) => [
   {
     q: "Is GymLog AI free to use?",
-    a: "Yes. Core tracking — workouts, nutrition, routines, progress, and analytics — is free. AI coaching features require a configured Gemini API key, which is included at no extra cost in your own deployment.",
+    a: "Yes. Every feature — workouts, programs, nutrition, analytics and AI coaching — is free. No trial period, no card, no locked features. AI tools have fair-use limits so they stay fast for everyone.",
   },
   {
-    q: "Do I need to scan barcodes to log food?",
-    a: "No. Just describe your meal in plain language and the AI estimates the calories and macros for you. You can also save custom foods to your library for one-tap logging.",
+    q: "Can I try it without signing up?",
+    a: "Yes. Start the live demo and you get a private, temporary workspace to click around in. No account needed; it's deleted automatically when the session ends.",
+  },
+  {
+    q: "How accurate is the nutrition tracking?",
+    a: "AI only reads your meal description — it doesn't invent the numbers. Calories and macros come from a reviewed food table (including many home-cooked dishes) and USDA data, and you can adjust every item's grams before saving. Anything it has to estimate is clearly marked.",
+  },
+  {
+    q: "Do I have to do exercises in a fixed order?",
+    a: "No. Gyms get busy, so you can switch to any exercise at any time. Finished exercises move aside and nothing is lost.",
   },
   {
     q: "Will my data stay private?",
-    a: "Your data is your data. Everything is stored under your account and only you can see it. We never sell or share your training or nutrition history.",
+    a: "Your training, nutrition and body data is tied to your account and never shown to other users. Sharing a workout or routine is always your choice, and the link shares only the plan — never your history or body stats. AI features send the numbers they need to Google's Gemini to write your advice.",
   },
   {
-    q: "Does it work on mobile?",
-    a: "Absolutely. GymLog AI is mobile-first and installs as a Progressive Web App — add it to your home screen and it works like a native app, even offline for previously loaded pages.",
+    q: "Does it work on my phone and offline?",
+    a: "Yes. GymLog AI is built for phones and installs to your home screen like an app. Lose signal mid-workout and you can keep logging — your sets sync as soon as you're back online.",
   },
   {
     q: "How does the AI coaching work?",
-    a: "It analyzes your historical workout and nutrition data to surface patterns: consistency, volume trends, stalled lifts, and smart next-step suggestions — all grounded in your own numbers.",
+    a: "It reads your own training and nutrition history and turns it into plain advice: how consistent you've been, which lifts are stalling, what to try next session and when a deload would help.",
   },
   {
     q: "Can beginners use it?",
-    a: "Yes. Whether you're on your first workout or chasing a new PR, the routine builder and AI guidance scale to where you are. No coaching experience required.",
+    a: `Yes. Start with a beginner program, and library exercises come with photos, step-by-step instructions and form videos, so you know what a move looks like before you try it. ${programCount} programs cover full-gym, dumbbell-only, machine-only and no-equipment training.`,
   },
 ];
 
 const navItems = [
   { id: "features", label: "Features" },
-  { id: "how-it-works", label: "How it works" },
+  { id: "programs", label: "Programs" },
   { id: "coaching", label: "AI coaching" },
   { id: "pricing", label: "Pricing" },
   { id: "faq", label: "FAQ" },
 ];
 
-const stats = [
-  { value: "13", label: "Muscle groups tracked" },
-  { value: "6", label: "AI coaching tools" },
-  { value: "100%", label: "Your data, your control" },
-  { value: "0", label: "Setup headaches" },
+const statList = (facts: LandingFacts) => [
+  { value: String(facts.programCount), label: "Ready-made programs" },
+  { value: String(facts.exerciseCount), label: "Exercises in the library" },
+  { value: String(AI_TOOL_COUNT), label: "AI coaching tools" },
+  { value: "1 tap", label: "To log a repeat set" },
 ];
 
-const plans = [
+const planList = (facts: LandingFacts) => [
   {
     name: "Free",
     price: "$0",
-    period: "limited launch offer",
+    period: "everything included",
     description:
-      "During our launch window, every GymLog AI feature is unlocked — completely free. No card, no catch.",
+      "Every GymLog AI feature, free. No trial period, no card, no locked features.",
     features: [
-      "Unlimited workout sessions & templates",
-      "Weekly routine builder",
-      "AI nutrition analysis & meal logging",
-      "Weekly AI coaching & progress reports",
-      "Volume, PR & body-measurement analytics",
-      "Exercise library (800+ exercises)",
-      "Mobile PWA — train anywhere",
+      "Unlimited workouts, templates & weekly routines",
+      `${facts.programCount} ready-made programs, plus share your own`,
+      "Smart weight suggestions, deloads & injury swaps",
+      "Nutrition logging with daily calorie & macro targets",
+      `${facts.exerciseCount}-exercise library, most with photos & form videos`,
+      `${AI_TOOL_COUNT} AI coaching tools`,
+      "Strength, volume, body & nutrition analytics",
+      "Installs on your phone, keeps logging through bad signal",
     ],
     cta: "Get started free",
     highlighted: true,
@@ -378,7 +426,13 @@ function Navbar({ scrollTo }: { scrollTo: (id: string) => void }) {
    Hero
    ────────────────────────────────────────────────────────────────────────── */
 
-function Hero({ scrollTo }: { scrollTo: (id: string) => void }) {
+function Hero({
+  scrollTo,
+  facts,
+}: {
+  scrollTo: (id: string) => void;
+  facts: LandingFacts;
+}) {
   const { scrollY } = useScroll();
   const y1 = useTransform(scrollY, [0, 600], [0, 80]);
   const y2 = useTransform(scrollY, [0, 600], [0, -60]);
@@ -430,9 +484,9 @@ function Hero({ scrollTo }: { scrollTo: (id: string) => void }) {
           transition={{ duration: 0.5, delay: 0.2 }}
           className="max-w-2xl text-base leading-relaxed text-[#94a3b8] sm:text-lg"
         >
-          Track workouts, log nutrition, and get intelligent coaching — all in
-          one place. GymLog AI learns your history so you can stop guessing and
-          start getting stronger.
+          Log sets in seconds, follow a proven program, track nutrition you can
+          trust and get coaching grounded in your own numbers — all in one app
+          built for the gym floor.
         </motion.p>
 
         <motion.div
@@ -472,13 +526,15 @@ function Hero({ scrollTo }: { scrollTo: (id: string) => void }) {
           transition={{ duration: 0.5, delay: 0.4 }}
           className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-[#94a3b8]"
         >
-          {["No credit card", "Free to use", "Your data, your control"].map(
-            (text) => (
-              <span key={text} className="inline-flex items-center gap-1.5">
-                <Check className="h-4 w-4 text-[#eeff00]" /> {text}
-              </span>
-            ),
-          )}
+          {[
+            "Free, everything included",
+            "No credit card",
+            "Demo without signing up",
+          ].map((text) => (
+            <span key={text} className="inline-flex items-center gap-1.5">
+              <Check className="h-4 w-4 text-[#eeff00]" /> {text}
+            </span>
+          ))}
         </motion.div>
 
         {/* Product preview mockup */}
@@ -497,7 +553,7 @@ function Hero({ scrollTo }: { scrollTo: (id: string) => void }) {
                     Today&apos;s workout
                   </p>
                   <p className="font-heading mt-1 text-xl font-bold text-white">
-                    Push Day A
+                    Upper A
                   </p>
                 </div>
                 <span className="flex items-center gap-1.5 rounded-full border border-[#eeff00]/20 bg-[#eeff00]/10 px-3 py-1 text-xs font-medium text-[#eeff00]">
@@ -507,10 +563,14 @@ function Hero({ scrollTo }: { scrollTo: (id: string) => void }) {
               {/* fake exercise rows */}
               <div className="space-y-2.5">
                 {[
-                  { name: "Bench Press", sets: "4 × 8", done: true },
-                  { name: "Overhead Press", sets: "3 × 10", done: true },
-                  { name: "Incline Dumbbell", sets: "3 × 12", done: false },
-                  { name: "Tricep Pushdown", sets: "3 × 15", done: false },
+                  { name: "Bench Press", sets: "4 × 5–8 @ RPE 8", done: true },
+                  { name: "Barbell Row", sets: "4 × 6–8 @ RPE 8", done: true },
+                  {
+                    name: "Overhead Press",
+                    sets: "3 × 6–10 @ RPE 8",
+                    done: false,
+                  },
+                  { name: "Lat Pulldown", sets: "3 × 8–12", done: false },
                 ].map((ex, i) => (
                   <div
                     key={i}
@@ -531,6 +591,15 @@ function Hero({ scrollTo }: { scrollTo: (id: string) => void }) {
                     <span className="text-xs text-[#94a3b8]">{ex.sets}</span>
                   </div>
                 ))}
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#eeff00]/25 bg-[#eeff00]/5 px-4 py-3">
+                <span className="text-sm text-white">
+                  Next set:{" "}
+                  <span className="font-semibold">60 kg × 8 @ RPE 8</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#eeff00]">
+                  <Timer className="h-3.5 w-3.5" /> Rest 1:25
+                </span>
               </div>
               <div className="mt-5 grid grid-cols-3 gap-3">
                 <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-center">
@@ -560,7 +629,7 @@ function Hero({ scrollTo }: { scrollTo: (id: string) => void }) {
       {/* Stats strip */}
       <div className="relative w-full border-t border-white/10 bg-[#0a0c10]/60">
         <div className="mx-auto grid max-w-6xl grid-cols-2 gap-px sm:grid-cols-4">
-          {stats.map((s, i) => (
+          {statList(facts).map((s, i) => (
             <motion.div
               key={s.label}
               initial={{ opacity: 0, y: 16 }}
@@ -618,18 +687,18 @@ function SectionHeading({
    Features
    ────────────────────────────────────────────────────────────────────────── */
 
-function Features() {
+function Features({ programCount }: { programCount: number }) {
   return (
     <section id="features" className="border-b border-white/10 py-20 sm:py-28">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <SectionHeading
           eyebrow="Features"
           title="Everything you need to train smarter"
-          subtitle="From logging your first set to reviewing a monthly progress report — GymLog AI covers the full training lifecycle."
+          subtitle="From your first logged set to a monthly progress report — training, nutrition and coaching in one place."
         />
 
         <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {features.map((feature, i) => {
+          {featureList(programCount).map((feature, i) => {
             const Icon = feature.icon;
             const isLime = feature.accent === "lime";
             return (
@@ -684,8 +753,8 @@ function HowItWorks() {
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <SectionHeading
           eyebrow="How it works"
-          title="Four steps to transform your training"
-          subtitle="Get up and running in minutes. No setup headaches, no configuration — just consistent progress."
+          title="From first workout to steady progress"
+          subtitle="Up and running in minutes: pick a program, start training, and let your history do the coaching."
         />
 
         <div className="relative mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -734,18 +803,18 @@ function HowItWorks() {
           <div className="grid gap-0 sm:grid-cols-3">
             {[
               {
-                label: "Create routine",
+                label: "Pick a program",
                 desc: "Mon: Push • Wed: Pull • Fri: Legs",
                 icon: CalendarDays,
               },
               {
                 label: "Train",
-                desc: "Follow your daily plan • Log every set",
+                desc: "Today's workout ready • A tap per set",
                 icon: Activity,
               },
               {
                 label: "Improve",
-                desc: "AI analyses your progress weekly",
+                desc: "Next-set targets • Daily & weekly analysis",
                 icon: Bot,
               },
             ].map((item, i) => {
@@ -778,6 +847,153 @@ function HowItWorks() {
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
+   Built for the gym floor
+   ────────────────────────────────────────────────────────────────────────── */
+
+function GymFloor() {
+  return (
+    <section id="gym-floor" className="border-b border-white/10 py-20 sm:py-28">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <SectionHeading
+          eyebrow="Built for the gym floor"
+          title="Spend your time lifting, not typing"
+          subtitle="The details that make logging fast between sets, when your hands are full and the gym is busy."
+        />
+
+        <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {gymFloor.map((item, i) => {
+            const Icon = item.icon;
+            return (
+              <motion.div
+                key={item.title}
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.4, delay: i * 0.06 }}
+                className="glass-card-hover flex items-start gap-4 p-5"
+              >
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#eeff00]/10 text-[#eeff00]">
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="font-heading text-base font-bold text-white">
+                    {item.title}
+                  </h3>
+                  <p className="mt-1 text-sm leading-relaxed text-[#94a3b8]">
+                    {item.description}
+                  </p>
+                </div>
+              </motion.div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Programs
+   ────────────────────────────────────────────────────────────────────────── */
+
+function ProgramsShowcase({ facts }: { facts: LandingFacts }) {
+  return (
+    <section id="programs" className="border-b border-white/10 py-20 sm:py-28">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <SectionHeading
+          eyebrow="Programs"
+          title={`${facts.programCount} ready-made programs`}
+          subtitle="Full gym, dumbbells only, machines or no equipment at all. Filter by days, time per workout and level — and hide any program with an exercise you never do."
+        />
+
+        <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {facts.featuredPrograms.map((program, i) => (
+            <motion.div
+              key={program.slug}
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.4, delay: i * 0.06 }}
+              className="glass-card-hover flex flex-col p-5"
+            >
+              <div className="flex flex-wrap gap-2">
+                <span className="rounded-full border border-[#eeff00]/30 bg-[#eeff00]/10 px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-[#eeff00] uppercase">
+                  {program.days} days / week
+                </span>
+                <span className="rounded-full border border-white/10 px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-[#94a3b8] uppercase">
+                  {program.level}
+                </span>
+              </div>
+              <h3 className="font-heading mt-3 text-lg font-bold text-white">
+                {program.name}
+              </h3>
+              <p className="mt-1 flex-1 text-sm leading-relaxed text-[#94a3b8]">
+                {program.summary}
+              </p>
+              <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#cbd5e1]">
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5 text-[#94a3b8]" />≈{" "}
+                  {program.minutes} min
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <ListChecks className="h-3.5 w-3.5 text-[#94a3b8]" />
+                  {program.exercises}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Dumbbell className="h-3.5 w-3.5 text-[#94a3b8]" />
+                  {program.equipment}
+                </span>
+              </p>
+            </motion.div>
+          ))}
+        </div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ delay: 0.2 }}
+          className="glass-card mt-6 grid gap-0 overflow-hidden sm:grid-cols-2"
+        >
+          {[
+            {
+              icon: Library,
+              title: "Make it yours",
+              desc: "Adding a program gives you ordinary templates — swap any exercise, set or day.",
+            },
+            {
+              icon: Share2,
+              title: "Share with friends",
+              desc: "Send any workout or weekly routine as a link. They get their own copy.",
+            },
+          ].map((item, i) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className={`flex items-start gap-4 p-6 ${
+                  i === 0
+                    ? "border-b border-white/10 sm:border-r sm:border-b-0"
+                    : ""
+                }`}
+              >
+                <Icon className="mt-0.5 h-5 w-5 shrink-0 text-[#eeff00]" />
+                <div>
+                  <p className="font-heading text-base font-bold text-white">
+                    {item.title}
+                  </p>
+                  <p className="mt-1 text-sm text-[#94a3b8]">{item.desc}</p>
+                </div>
+              </div>
+            );
+          })}
+        </motion.div>
+      </div>
+    </section>
+  );
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
    AI Coaching showcase
    ────────────────────────────────────────────────────────────────────────── */
 
@@ -790,7 +1006,7 @@ function CoachingShowcase({ scrollTo }: { scrollTo: (id: string) => void }) {
             <SectionHeading
               eyebrow="AI coaching"
               title="A coach that studies your numbers"
-              subtitle="Every tool below is grounded in your own training and nutrition history — not generic advice."
+              subtitle={`${AI_TOOL_COUNT} tools, each grounded in your own training and nutrition history — not generic advice.`}
             />
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
               <Link
@@ -838,7 +1054,7 @@ function CoachingShowcase({ scrollTo }: { scrollTo: (id: string) => void }) {
                   Strong week — consistency at{" "}
                   <span className="text-[#eeff00]">92%</span>. Volume is
                   trending up and intensity looks healthy. Keep the
-                  push/pull/legs split; add 2.5 kg to bench next session.
+                  push/pull/legs split; add 5 kg to bench next session.
                 </p>
               </div>
 
@@ -883,7 +1099,7 @@ function CoachingShowcase({ scrollTo }: { scrollTo: (id: string) => void }) {
         </div>
 
         {/* Highlight grid */}
-        <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {coachingHighlights.map((c, i) => {
             const Icon = c.icon;
             return (
@@ -916,53 +1132,45 @@ function CoachingShowcase({ scrollTo }: { scrollTo: (id: string) => void }) {
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
-   Testimonials
+   Founder note
    ────────────────────────────────────────────────────────────────────────── */
 
-function Testimonials() {
+function FounderNote() {
   return (
     <section className="border-b border-white/10 py-20 sm:py-28">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
         <SectionHeading
-          eyebrow="Loved by lifters"
-          title="Trainers and beginners alike"
-          subtitle="Real people using GymLog AI to stay consistent and get stronger."
+          eyebrow="Why GymLog"
+          title="Built by a lifter, for the gym floor"
+          subtitle="Not a feature checklist — a tool made to stay out of the way while you train."
         />
 
-        <div className="mt-14 grid gap-5 md:grid-cols-3">
-          {testimonials.map((t, i) => (
-            <motion.div
-              key={t.name}
-              initial={{ opacity: 0, y: 24 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.4, delay: i * 0.1 }}
-              className="glass-card-hover flex flex-col p-6"
-            >
-              <Quote className="mb-4 h-7 w-7 text-[#eeff00]/60" />
-              <p className="flex-1 text-sm leading-relaxed text-white/90">
-                {t.quote}
-              </p>
-              <div className="mt-5 flex items-center gap-1">
-                {Array.from({ length: t.rating }).map((_, s) => (
-                  <Star
-                    key={s}
-                    className="h-4 w-4 fill-[#eeff00] text-[#eeff00]"
-                  />
-                ))}
+        <motion.figure
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.4 }}
+          className="glass-card relative mt-12 overflow-hidden p-7 sm:p-9"
+        >
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(238,255,0,0.06),transparent_55%)]" />
+          <div className="relative">
+            <Quote className="mb-5 h-8 w-8 text-[#eeff00]/60" />
+            <blockquote className="text-base leading-relaxed text-white/90 sm:text-lg">
+              {founderNote.quote}
+            </blockquote>
+            <figcaption className="mt-6 flex items-center gap-3">
+              <span className="font-heading flex size-10 items-center justify-center rounded-full bg-[#eeff00]/10 text-[#eeff00]">
+                <Dumbbell className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-white">
+                  {founderNote.name}
+                </p>
+                <p className="text-xs text-[#94a3b8]">{founderNote.role}</p>
               </div>
-              <div className="mt-3 flex items-center gap-3">
-                <span className="font-heading flex size-9 items-center justify-center rounded-full bg-[#eeff00]/10 text-sm font-bold text-[#eeff00]">
-                  {t.name.charAt(0)}
-                </span>
-                <div>
-                  <p className="text-sm font-semibold text-white">{t.name}</p>
-                  <p className="text-xs text-[#94a3b8]">{t.role}</p>
-                </div>
-              </div>
-            </motion.div>
-          ))}
-        </div>
+            </figcaption>
+          </div>
+        </motion.figure>
       </div>
     </section>
   );
@@ -972,18 +1180,18 @@ function Testimonials() {
    Pricing
    ────────────────────────────────────────────────────────────────────────── */
 
-function Pricing() {
+function Pricing({ facts }: { facts: LandingFacts }) {
   return (
     <section id="pricing" className="border-b border-white/10 py-20 sm:py-28">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <SectionHeading
           eyebrow="Pricing"
-          title="Free during launch — everything included"
-          subtitle="For a limited time, every GymLog AI feature is unlocked at no cost. Start training today and keep your progress forever."
+          title="Free — everything included"
+          subtitle="One plan with every feature. Start training today and keep your progress."
         />
 
         <div className="mx-auto mt-14 grid max-w-xl gap-6">
-          {plans.map((plan, i) => (
+          {planList(facts).map((plan, i) => (
             <motion.div
               key={plan.name}
               initial={{ opacity: 0, y: 24 }}
@@ -998,7 +1206,7 @@ function Pricing() {
             >
               {plan.highlighted && (
                 <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-[#eeff00] px-3 py-1 text-xs font-bold whitespace-nowrap text-[#0a0c10]">
-                  FREE FOR A LIMITED TIME
+                  EVERYTHING INCLUDED
                 </span>
               )}
               <h3 className="font-heading text-lg font-bold text-white">
@@ -1047,7 +1255,7 @@ function Pricing() {
    FAQ (accordion)
    ────────────────────────────────────────────────────────────────────────── */
 
-function Faq() {
+function Faq({ programCount }: { programCount: number }) {
   const [open, setOpen] = useState<number | null>(0);
 
   return (
@@ -1060,7 +1268,7 @@ function Faq() {
         />
 
         <div className="mt-12 space-y-3">
-          {faqs.map((item, i) => {
+          {faqList(programCount).map((item, i) => {
             const isOpen = open === i;
             return (
               <motion.div
@@ -1132,16 +1340,19 @@ function FinalCta() {
             </h2>
             <p className="mx-auto mt-4 max-w-lg text-base leading-relaxed text-[#94a3b8]">
               Join GymLog AI and start logging, tracking, and improving today.
-              No credit card. Your data stays yours.
+              No credit card, no locked features.
             </p>
 
-            <Link
-              href="/sign-up"
-              className="glass-button-lime mt-8 inline-flex items-center justify-center gap-2 rounded-2xl px-8 py-4 text-sm font-bold"
-            >
-              Get started
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
+              <Link
+                href="/sign-up"
+                className="glass-button-lime inline-flex items-center justify-center gap-2 rounded-2xl px-8 py-4 text-sm font-bold"
+              >
+                Get started free
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <StartDemoButton />
+            </div>
           </div>
         </motion.div>
       </div>
@@ -1161,8 +1372,9 @@ function Footer({ scrollTo }: { scrollTo: (id: string) => void }) {
       title: "Product",
       links: [
         { label: "Features", id: "features" },
-        { label: "How it works", id: "how-it-works" },
+        { label: "Programs", id: "programs" },
         { label: "AI coaching", id: "coaching" },
+        { label: "How it works", id: "how-it-works" },
         { label: "Pricing", id: "pricing" },
       ],
     },
@@ -1170,6 +1382,7 @@ function Footer({ scrollTo }: { scrollTo: (id: string) => void }) {
       title: "Track",
       links: [
         { label: "Workouts", href: "/workouts" },
+        { label: "Program library", href: "/workouts/programs" },
         { label: "Nutrition", href: "/nutrition" },
         { label: "Routines", href: "/routines" },
         { label: "Progress", href: "/progress" },
@@ -1271,7 +1484,7 @@ function Footer({ scrollTo }: { scrollTo: (id: string) => void }) {
    Page
    ────────────────────────────────────────────────────────────────────────── */
 
-export function LandingPage() {
+export function LandingPage({ facts }: { facts: LandingFacts }) {
   const scrollTo = useCallback((id: string) => {
     const el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1280,13 +1493,15 @@ export function LandingPage() {
   return (
     <div className="flex min-h-dvh flex-col bg-[#0a0c10]">
       <Navbar scrollTo={scrollTo} />
-      <Hero scrollTo={scrollTo} />
-      <Features />
-      <HowItWorks />
+      <Hero scrollTo={scrollTo} facts={facts} />
+      <Features programCount={facts.programCount} />
+      <GymFloor />
+      <ProgramsShowcase facts={facts} />
       <CoachingShowcase scrollTo={scrollTo} />
-      <Testimonials />
-      <Pricing />
-      <Faq />
+      <HowItWorks />
+      <FounderNote />
+      <Pricing facts={facts} />
+      <Faq programCount={facts.programCount} />
       <FinalCta />
       <Footer scrollTo={scrollTo} />
     </div>

@@ -1,5 +1,6 @@
-import { LandingPage } from '@/components/landing/landing-page';
+import { LandingPage } from "@/components/landing/landing-page";
+import { getLandingFacts } from "@/lib/landing-facts";
 
 export default function Home() {
-  return <LandingPage />;
+  return <LandingPage facts={getLandingFacts()} />;
 }
