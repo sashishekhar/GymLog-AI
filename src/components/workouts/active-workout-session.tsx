@@ -1,13 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  useIsMutating,
-  useMutation,
-  useMutationState,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
   Check,
@@ -30,8 +24,19 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { GlassSelectSearchable } from "@/components/ui/glass-select-searchable";
 import { LoadingDots } from "@/components/ui/loading-dots";
 import { useToast } from "@/components/ui/toast";
-import { ApiError, api, getApiErrorMessage } from "@/lib/api";
+import { api, getApiErrorMessage } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
+import {
+  addToOutbox,
+  clearInFlight,
+  isRetryableSyncError,
+  markInFlight,
+  outboxBody,
+  outboxIdle,
+  removeFromOutbox,
+  useOutbox,
+  type OutboxEntry,
+} from "@/lib/set-outbox";
 import { demoFrameUrl, demoKeyFor, hasDemoPhotos } from "@/lib/exercise-demos";
 import { buildSetUpdatePayload } from "@/lib/training";
 import { cn, toLocalDateKey } from "@/lib/utils";
@@ -52,6 +57,7 @@ import { RpePicker } from "@/components/workouts/rpe-picker";
 import { NextSetSuggestion } from "@/components/workouts/next-set-suggestion";
 import { NumberStepper } from "@/components/workouts/number-stepper";
 import { RestTimerBar, useRestTimer } from "@/components/workouts/rest-timer";
+import { useOutboxOwner } from "@/components/workouts/set-outbox-sync";
 import { useWakeLock } from "@/components/workouts/use-wake-lock";
 import {
   decideForInjuries,
@@ -140,21 +146,6 @@ type PreviousPerformance = {
   completedAt: string | null;
 };
 
-/** Network trouble or a server hiccup is worth retrying; a 4xx is not. */
-const isRetryable = (error: unknown) =>
-  error instanceof ApiError
-    ? error.status === 0 || error.status === 429 || error.status >= 500
-    : true;
-
-type LogPayload = {
-  workoutExerciseId: string;
-  clientId: string;
-  weightKg?: number;
-  reps?: number;
-  notes?: string;
-  rpe?: number;
-};
-
 const toValues = (
   sets: Array<{ weightKg: Num; reps: number | null }>,
 ): LoggedValues[] =>
@@ -225,7 +216,15 @@ export function ActiveWorkoutSession({
     }
   }, [demoKeys]);
   const wake = useWakeLock(session.status === "IN_PROGRESS");
-  const syncing = useIsMutating({ mutationKey: logKey });
+  // Sets not yet confirmed by the server, kept on the phone (see
+  // set-outbox.ts) so closing the app with no signal can't lose them.
+  const outboxOwner = useOutboxOwner();
+  const outbox = useOutbox();
+  const unsynced = useMemo(
+    () => outbox.filter((e) => e.sessionId === session.id),
+    [outbox, session.id],
+  );
+  const syncing = unsynced.length;
 
   // Sync the server's saved notes into the draft only when the saved value
   // changes (a refetch must not wipe notes being typed).
@@ -263,13 +262,10 @@ export function ActiveWorkoutSession({
     };
   }, []);
 
-  // Sets still waiting to sync, straight from the mutation queue. Merged into
-  // whatever the server last returned, so a refetch while offline can't make
-  // a logged set vanish from the screen (matched by clientId, never doubled).
-  const pendingLogs = useMutationState({
-    filters: { mutationKey: logKey, status: "pending" },
-    select: (mutation) => mutation.state.variables as LogPayload | undefined,
-  });
+  // Sets still waiting to sync, from the outbox. Merged into whatever the
+  // server last returned, so a refetch while offline — or reopening the app
+  // later — can't make a logged set vanish (matched by clientId, never
+  // doubled).
   const workoutExercises = useMemo(
     () =>
       session.workoutExercises.map((we) => {
@@ -279,11 +275,9 @@ export function ActiveWorkoutSession({
             s.clientId ? `temp:${s.clientId}` : "",
           ]),
         );
-        const missing = pendingLogs.filter(
-          (p): p is LogPayload =>
-            Boolean(p) &&
-            p!.workoutExerciseId === we.id &&
-            !known.has(`temp:${p!.clientId}`),
+        const missing = unsynced.filter(
+          (p) =>
+            p.workoutExerciseId === we.id && !known.has(`temp:${p.clientId}`),
         );
         if (missing.length === 0) return we;
         const maxOrder = Math.max(0, ...we.sets.map((s) => s.order));
@@ -304,7 +298,7 @@ export function ActiveWorkoutSession({
           ],
         };
       }),
-    [session.workoutExercises, pendingLogs],
+    [session.workoutExercises, unsynced],
   );
 
   const selectedExercise = workoutExercises.find(
@@ -452,18 +446,25 @@ export function ActiveWorkoutSession({
    * in order; on a bad connection they retry with backoff, and while offline
    * they wait and resume when the phone is back online. The clientId makes a
    * retry after a lost reply return the saved set instead of a duplicate.
+   *
+   * The tap also wrote the set to the outbox, which outlives this screen: if
+   * the app is closed first, <SetOutboxSync /> sends it on the next visit.
    */
   const logSetMutation = useMutation({
     mutationKey: logKey,
     scope: { id: `log-sets-${session.id}` },
     networkMode: "offlineFirst",
-    retry: (failureCount, error) => failureCount < 6 && isRetryable(error),
+    retry: (failureCount, error) =>
+      failureCount < 6 && isRetryableSyncError(error),
     retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 15_000),
-    mutationFn: ({ workoutExerciseId, ...body }: LogPayload) =>
-      api.post<WorkoutSet>(
-        `/api/workouts/exercises/${workoutExerciseId}/sets`,
-        body,
-      ),
+    mutationFn: async (entry: OutboxEntry) => {
+      // Sets left over from an earlier visit go first, so the order holds.
+      await outboxIdle();
+      return api.post<WorkoutSet>(
+        `/api/workouts/exercises/${entry.workoutExerciseId}/sets`,
+        outboxBody(entry),
+      );
+    },
     onSuccess: (saved, payload) => {
       patchExerciseSets(payload.workoutExerciseId, (sets) => {
         const tempId = `temp:${payload.clientId}`;
@@ -473,8 +474,17 @@ export function ActiveWorkoutSession({
         // A refetch dropped the temp row meanwhile; add the real one once.
         return sets.some((s) => s.id === saved.id) ? sets : [...sets, saved];
       });
+      removeFromOutbox(payload.clientId);
     },
     onError: (error, payload) => {
+      if (isRetryableSyncError(error)) {
+        // Still on the phone: the outbox keeps trying in the background.
+        toast.error(
+          "Couldn't reach the server. The set is saved on this phone and will sync automatically.",
+        );
+        return;
+      }
+      removeFromOutbox(payload.clientId);
       patchExerciseSets(payload.workoutExerciseId, (sets) =>
         sets.filter((s) => s.id !== `temp:${payload.clientId}`),
       );
@@ -482,6 +492,7 @@ export function ActiveWorkoutSession({
         getApiErrorMessage(error, "A set couldn't be saved. Log it again."),
       );
     },
+    onSettled: (_data, _error, payload) => clearInFlight(payload.clientId),
   });
 
   const logSet = () => {
@@ -523,14 +534,21 @@ export function ActiveWorkoutSession({
     rest.start(selectedExercise.exercise.id, selectedExercise.exercise.name);
     centerNextSet.current = true;
 
-    logSetMutation.mutate({
-      workoutExerciseId: selectedExercise.id,
+    const entry: OutboxEntry = {
       clientId,
+      ownerId: outboxOwner,
+      sessionId: session.id,
+      workoutExerciseId: selectedExercise.id,
       weightKg: weightKg ?? undefined,
       reps: reps ?? undefined,
       rpe: pendingRpe ?? undefined,
       notes: pendingNotes.trim() || undefined,
-    });
+      queuedAt: Date.now(),
+    };
+    // On the phone first, then sent — this screen owns it while sending.
+    markInFlight(clientId);
+    addToOutbox(entry);
+    logSetMutation.mutate(entry);
   };
 
   const addExerciseMutation = useMutation({

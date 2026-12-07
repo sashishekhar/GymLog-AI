@@ -24,6 +24,8 @@ const isPublicRoute = createRouteMatcher([
   "/api/demo/start",
   "/api/demo/session",
   "/api/demo/cleanup",
+  // Clerk → us. No session; the route verifies the Svix signature itself.
+  "/api/webhooks/clerk",
 ]);
 
 export default clerkMiddleware(async (auth, request) => {

@@ -135,5 +135,6 @@ export const api = {
     request<T>(path, withJsonBody("PATCH", body)),
   put: <T>(path: string, body?: unknown) =>
     request<T>(path, withJsonBody("PUT", body)),
-  del: <T>(path: string) => request<T>(path, { method: "DELETE" }),
+  del: <T>(path: string, body?: unknown) =>
+    request<T>(path, withJsonBody("DELETE", body)),
 };

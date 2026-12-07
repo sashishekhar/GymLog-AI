@@ -11,6 +11,7 @@ import {
 } from "@/components/navigation/mobile-nav";
 import { LandingGuard } from "@/components/navigation/landing-guard";
 import { ToastProvider } from "@/components/ui/toast";
+import { SetOutboxSync } from "@/components/workouts/set-outbox-sync";
 import { ExerciseInfoProvider } from "@/components/exercises/exercise-info";
 import { DemoBanner } from "@/components/demo/demo-banner";
 import { Analytics } from "@vercel/analytics/next";
@@ -56,6 +57,8 @@ export default function RootLayout({
                 {/* Demo mode strip — renders nothing outside a demo. */}
                 <LandingGuard>
                   <DemoBanner />
+                  {/* Sends sets logged offline that never reached the server. */}
+                  <SetOutboxSync />
                 </LandingGuard>
                 {/* The "How to" sheet: any screen can open it for an exercise. */}
                 <ExerciseInfoProvider>{children}</ExerciseInfoProvider>

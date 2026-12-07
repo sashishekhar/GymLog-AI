@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { Prisma } from "@/generated/prisma/client";
+import { deleteUserRows } from "@/lib/account";
 
 /**
  * A demo visitor's workspace is a local `User` row with `isDemo = true` and
@@ -27,13 +28,8 @@ export async function createDemoPrincipal(tx: Prisma.TransactionClient) {
 /**
  * Deletes a demo workspace and everything in it. Returns false (and deletes
  * nothing) when `userId` is not a demo user — this function can never remove
- * a real account, whatever id it is handed.
- *
- * Order matters: TemplateExercise/WorkoutExercise reference Exercise with
- * ON DELETE RESTRICT, so sessions and templates go before the user's cascade
- * reaches their custom exercises. Meal-parser "estimate" foods are ownerless
- * (userId null) and keyed by the user id, so the user cascade would leave them
- * behind; they are removed explicitly once the meals pointing at them are gone.
+ * a real account, whatever id it is handed. The delete order lives in
+ * deleteUserRows (shared with real account deletion).
  */
 export async function deleteDemoPrincipal(
   tx: Prisma.TransactionClient,
@@ -45,15 +41,6 @@ export async function deleteDemoPrincipal(
   });
   if (!demoUser) return false;
 
-  await tx.workoutSession.deleteMany({ where: { userId } });
-  await tx.workoutTemplate.deleteMany({ where: { userId } });
-  await tx.meal.deleteMany({ where: { userId } });
-  await tx.food.deleteMany({
-    where: { userId: null, sourceKey: { startsWith: `estimate:${userId}:` } },
-  });
-
-  const { count } = await tx.user.deleteMany({
-    where: { id: userId, isDemo: true },
-  });
-  return count === 1;
+  await deleteUserRows(tx, userId);
+  return true;
 }

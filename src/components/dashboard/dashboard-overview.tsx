@@ -17,6 +17,7 @@ import {
   Sparkles,
   CalendarDays,
   LogOut,
+  Settings,
   X,
 } from "lucide-react";
 
@@ -270,6 +271,16 @@ export function DashboardOverview() {
               <Flame className="mr-1 -ml-0.5 h-3 w-3" />
               {summary.streak} day streak
             </PillBadge>
+            <Link
+              href="/settings"
+              aria-label="Settings"
+              title="Settings"
+              // Phones reach Settings from the menu; here it would squeeze
+              // the greeting onto two lines.
+              className="hidden size-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#94a3b8] transition hover:border-white/20 hover:text-white sm:flex"
+            >
+              <Settings className="h-4 w-4" />
+            </Link>
             <button
               type="button"
               onClick={handleLogout}

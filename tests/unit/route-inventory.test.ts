@@ -18,6 +18,8 @@ const ALLOWLIST: Record<string, string> = {
   "demo/reset/route.ts":
     "validates the caller's own session via findDemoContext",
   "demo/cleanup/route.ts": "cron-only, CRON_SECRET-authenticated",
+  "webhooks/clerk/route.ts":
+    "Svix-signed Clerk webhook; acts only on the user id in the verified event",
 };
 
 const API_DIR = path.join(process.cwd(), "src", "app", "api");

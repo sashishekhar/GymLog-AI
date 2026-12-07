@@ -11,6 +11,7 @@ import {
   Sparkles,
   MoreHorizontal,
   Menu,
+  Settings,
   X,
 } from "lucide-react";
 
@@ -26,6 +27,7 @@ const tabs = [
   { id: "analytics", label: "Analytics", icon: BarChart3, href: "/analytics" },
   { id: "coaching", label: "Coaching", icon: Sparkles, href: "/coaching" },
   { id: "more", label: "More", icon: MoreHorizontal, href: "/exercises" },
+  { id: "settings", label: "Settings", icon: Settings, href: "/settings" },
 ];
 
 /**

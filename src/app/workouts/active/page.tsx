@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { api, getApiErrorMessage } from "@/lib/api";
+import { clearOutboxForSession } from "@/lib/set-outbox";
 import { queryKeys } from "@/lib/query-keys";
 import { tzOffset } from "@/lib/utils";
 
@@ -84,7 +85,9 @@ export default function ActiveWorkoutPage() {
   const discardMutation = useMutation({
     mutationFn: (sessionId: string) =>
       api.del(`/api/workouts/sessions/${sessionId}`),
-    onSuccess: () => {
+    onSuccess: (_data, sessionId) => {
+      // Its unsynced sets have nowhere to go now.
+      clearOutboxForSession(sessionId);
       toast.success("Workout discarded.");
       // Nothing is active any more — say so immediately, so the next visit
       // never flashes the discarded workout while re-checking.
