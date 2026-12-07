@@ -37,17 +37,25 @@ const SERIES = [
 const BodyMeasurementChart: React.FC<BodyMeasurementChartProps> = ({
   data,
 }) => {
-  const chartData = data.map((log) => ({
-    date: new Date(log.loggedAt).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-    }),
-    chest: Number(log.chestCm ?? 0),
-    waist: Number(log.waistCm ?? 0),
-    arms: Number(log.armsCm ?? 0),
-    thighs: Number(log.thighsCm ?? 0),
-    shoulders: Number(log.shouldersCm ?? 0),
-  }));
+  // Oldest → newest, left to right (the API lists newest first). A
+  // measurement left blank is a gap, not a drop to 0 cm.
+  const cm = (value: number | string | null) =>
+    value === null || value === "" ? null : Number(value);
+  const chartData = [...data]
+    .sort(
+      (a, b) => new Date(a.loggedAt).getTime() - new Date(b.loggedAt).getTime(),
+    )
+    .map((log) => ({
+      date: new Date(log.loggedAt).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+      }),
+      chest: cm(log.chestCm),
+      waist: cm(log.waistCm),
+      arms: cm(log.armsCm),
+      thighs: cm(log.thighsCm),
+      shoulders: cm(log.shouldersCm),
+    }));
 
   return (
     <ResponsiveContainer width="100%" height={300}>
@@ -88,6 +96,7 @@ const BodyMeasurementChart: React.FC<BodyMeasurementChartProps> = ({
             type="monotone"
             dataKey={series.key}
             name={`${series.name} (cm)`}
+            connectNulls
             stroke={series.color}
             strokeWidth={2.5}
             dot={{ r: 3, fill: series.color, strokeWidth: 0 }}

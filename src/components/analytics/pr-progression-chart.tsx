@@ -106,10 +106,9 @@ export function PRProgressionChart({
           />
           <YAxis
             dataKey="estimated1RM"
-            domain={[
-              (min: number) => Math.max(0, Math.floor(min * 0.95)),
-              (max: number) => Math.ceil(max * 1.03),
-            ]}
+            // "auto" bounds snap to round, evenly spaced ticks around the
+            // data (fixed ±% bounds gave uneven ones like 33, 35, 37, 39, 40).
+            domain={["auto", "auto"]}
             tickFormatter={(v: number) => `${Math.round(v)}`}
             tick={{ fill: CHART_DEFAULTS.tickColor, fontSize: 11 }}
             axisLine={false}

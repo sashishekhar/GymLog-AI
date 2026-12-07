@@ -22,13 +22,23 @@ interface WeightChartProps {
 }
 
 const WeightChart: React.FC<WeightChartProps> = ({ data }) => {
-  const chartData = data.map((log) => ({
-    date: new Date(log.loggedAt).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-    }),
-    weight: Number(log.weightKg ?? 0),
-  }));
+  // The API lists newest first; a trend reads left (oldest) to right. Empty
+  // readings are skipped, not drawn as 0 kg.
+  const chartData = data
+    .filter((log) => log.weightKg !== null && log.weightKg !== "")
+    .map((log) => ({
+      at: new Date(log.loggedAt),
+      weight: Number(log.weightKg),
+    }))
+    .filter((point) => Number.isFinite(point.weight))
+    .sort((a, b) => a.at.getTime() - b.at.getTime())
+    .map((point) => ({
+      date: point.at.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+      }),
+      weight: point.weight,
+    }));
 
   return (
     <ResponsiveContainer width="100%" height={300}>
@@ -54,6 +64,10 @@ const WeightChart: React.FC<WeightChartProps> = ({ data }) => {
           tickLine={false}
           axisLine={false}
           width={36}
+          // Fit the axis to the readings (from 0, a 77–79 kg history is a
+          // flat line), on round, evenly spaced ticks.
+          domain={["auto", "auto"]}
+          allowDecimals={false}
         />
         <Tooltip
           content={<GlassChartTooltip />}

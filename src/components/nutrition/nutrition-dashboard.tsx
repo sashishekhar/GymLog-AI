@@ -280,7 +280,7 @@ export function NutritionDashboard({
           </label>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           <GlassStat
             label="CALORIES"
             value={Math.round(summary.calories).toLocaleString()}

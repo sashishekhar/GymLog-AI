@@ -154,8 +154,7 @@ export function StrengthSection({
                           </span>
                         </p>
                         <p className="text-xs text-[#eeff00]">
-                          {signed(pr.estimated1RM - pr.previousBest)} kg vs
-                          previous best
+                          {signed(pr.estimated1RM - pr.previousBest)} kg vs best
                         </p>
                       </div>
                     </li>

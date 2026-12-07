@@ -86,24 +86,27 @@ export function BodySection({
                   </caption>
                   <thead>
                     <tr className="text-left text-xs tracking-wider text-[#94a3b8] uppercase">
-                      <th scope="col" className="px-4 py-2.5 font-semibold">
-                        Measurement
+                      <th
+                        scope="col"
+                        className="px-3 py-2.5 font-semibold sm:px-4"
+                      >
+                        Area (cm)
                       </th>
                       <th
                         scope="col"
-                        className="px-4 py-2.5 text-right font-semibold"
+                        className="px-3 py-2.5 text-right font-semibold sm:px-4"
                       >
                         First
                       </th>
                       <th
                         scope="col"
-                        className="px-4 py-2.5 text-right font-semibold"
+                        className="px-3 py-2.5 text-right font-semibold sm:px-4"
                       >
                         Latest
                       </th>
                       <th
                         scope="col"
-                        className="px-4 py-2.5 text-right font-semibold"
+                        className="px-3 py-2.5 text-right font-semibold sm:px-4"
                       >
                         Change
                       </th>
@@ -114,18 +117,18 @@ export function BodySection({
                       <tr key={c.field}>
                         <th
                           scope="row"
-                          className="px-4 py-2.5 text-left font-semibold text-white"
+                          className="px-3 py-2.5 text-left font-semibold text-white sm:px-4"
                         >
                           {c.label}
                         </th>
-                        <td className="px-4 py-2.5 text-right text-[#94a3b8]">
-                          {fmt(c.first)} cm
+                        <td className="px-3 py-2.5 text-right whitespace-nowrap text-[#94a3b8] tabular-nums sm:px-4">
+                          {fmt(c.first)}
                         </td>
-                        <td className="px-4 py-2.5 text-right text-white">
-                          {fmt(c.latest)} cm
+                        <td className="px-3 py-2.5 text-right whitespace-nowrap text-white tabular-nums sm:px-4">
+                          {fmt(c.latest)}
                         </td>
-                        <td className="px-4 py-2.5 text-right font-semibold text-white">
-                          {signed(c.delta)} cm
+                        <td className="px-3 py-2.5 text-right font-semibold whitespace-nowrap text-white tabular-nums sm:px-4">
+                          {signed(c.delta)}
                         </td>
                       </tr>
                     ))}
